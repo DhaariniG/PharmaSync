@@ -25,7 +25,6 @@ return [
     // Inventory and suppliers are read-only for Admin; the Inventory
     // Manager adds and edits them and raises purchase orders.
     'GET  /inventory/detail'    => ['AdminInventoryController', 'detail'],
-    'GET  /inventory/audit'     => ['AdminInventoryController', 'audit'],
     'GET  /inventory'           => ['AdminInventoryController', 'index'],
 
     'GET  /purchase-orders'     => ['AdminPurchaseOrderController', 'index'],

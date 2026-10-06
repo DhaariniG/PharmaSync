@@ -11,6 +11,7 @@
 //   prescription for 2 strips of Metformin buys 2 strips of Metformin, once,
 //   and nothing else. An approved prescription with no lines buys nothing.
 //   In MySQL this is prescription_items.prescribed_quantity.
+// TODO(step 4): move to database
 class Prescription extends Model
 {
     private static function seed(): array

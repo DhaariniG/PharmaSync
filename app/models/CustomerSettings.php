@@ -10,14 +10,11 @@
  *   notify_offers          show promotions and health tips
  *   password_changed_at    when the password was last changed from Settings
  *
- * Saved in MySQL when the customer tables are on and 007 has been imported,
- * so choices survive signing out. If the table isn't there yet, it falls
- * back to the session instead of breaking the page.
+ * A customer with no row yet simply gets DEFAULTS; the row is created the
+ * first time they save.
  */
 class CustomerSettings extends Model
 {
-    use UsesCustomerDatabase;
-
     /** What a new account starts with: everything useful on, offers off. */
     public const DEFAULTS = [
         'notify_orders'        => 1,
@@ -37,16 +34,11 @@ class CustomerSettings extends Model
 
     public function get(int $userId): array
     {
-        $row = null;
-        if ($this->tableReady()) {
-            $row = $this->fetchOne(
-                'SELECT notify_orders, notify_prescriptions, notify_refills, notify_offers, password_changed_at
-                   FROM customer_settings WHERE user_id = :id',
-                ['id' => $userId]
-            );
-        } else {
-            $row = $_SESSION['customer_settings'][$userId] ?? null;
-        }
+        $row = $this->fetchOne(
+            'SELECT notify_orders, notify_prescriptions, notify_refills, notify_offers, password_changed_at
+               FROM customer_settings WHERE user_id = :id',
+            ['id' => $userId]
+        );
 
         $settings = array_merge(self::DEFAULTS, $row ?? []);
         foreach (array_keys(self::NOTIFICATION_TYPES) as $key) {
@@ -60,44 +52,22 @@ class CustomerSettings extends Model
     {
         $settings = array_merge($this->get($userId), array_intersect_key($changes, self::DEFAULTS));
 
-        if ($this->tableReady()) {
-            $this->exec(
-                'INSERT INTO customer_settings
-                    (user_id, notify_orders, notify_prescriptions, notify_refills, notify_offers, password_changed_at)
-                 VALUES (:id, :o, :p, :r, :f, :pw)
-                 ON DUPLICATE KEY UPDATE
-                    notify_orders = VALUES(notify_orders), notify_prescriptions = VALUES(notify_prescriptions),
-                    notify_refills = VALUES(notify_refills), notify_offers = VALUES(notify_offers),
-                    password_changed_at = VALUES(password_changed_at)',
-                [
-                    'id' => $userId,
-                    'o'  => $settings['notify_orders'],
-                    'p'  => $settings['notify_prescriptions'],
-                    'r'  => $settings['notify_refills'],
-                    'f'  => $settings['notify_offers'],
-                    'pw' => $settings['password_changed_at'],
-                ]
-            );
-            return;
-        }
-
-        $_SESSION['customer_settings'][$userId] = $settings;
-    }
-
-    /** True when the settings table can be used (DB on and 007 imported). */
-    private function tableReady(): bool
-    {
-        static $ready = null;
-        if ($ready !== null) {
-            return $ready;
-        }
-        if (!$this->hasDb()) {
-            return $ready = false;
-        }
-        try {
-            return $ready = $this->fetchValue("SHOW TABLES LIKE 'customer_settings'") !== null;
-        } catch (Throwable $e) {
-            return $ready = false;
-        }
+        $this->exec(
+            'INSERT INTO customer_settings
+                (user_id, notify_orders, notify_prescriptions, notify_refills, notify_offers, password_changed_at)
+             VALUES (:id, :o, :p, :r, :f, :pw)
+             ON DUPLICATE KEY UPDATE
+                notify_orders = VALUES(notify_orders), notify_prescriptions = VALUES(notify_prescriptions),
+                notify_refills = VALUES(notify_refills), notify_offers = VALUES(notify_offers),
+                password_changed_at = VALUES(password_changed_at)',
+            [
+                'id' => $userId,
+                'o'  => $settings['notify_orders'],
+                'p'  => $settings['notify_prescriptions'],
+                'r'  => $settings['notify_refills'],
+                'f'  => $settings['notify_offers'],
+                'pw' => $settings['password_changed_at'],
+            ]
+        );
     }
 }

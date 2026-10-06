@@ -51,15 +51,6 @@
                 </div>
 
                 <div class="page-head-actions">
-
-                    <a
-                        href="<?= BASE_URL ?>/admin/inventory/audit"
-                        class="btn btn-outline"
-                    >
-                        <i data-lucide="file-bar-chart"></i>
-                        Generate Audit
-                    </a>
-
                 </div>
 
             </div>

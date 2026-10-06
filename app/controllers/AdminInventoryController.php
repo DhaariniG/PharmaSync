@@ -15,11 +15,4 @@ class AdminInventoryController extends Controller
         $this->requireRole('Admin');
         $this->render('inventory/detail', ['user' => $this->currentUser()]);
     }
-
-    public function audit(): void
-    {
-        $this->requireRole('Admin');
-        $this->render('inventory/audit', ['user' => $this->currentUser()]);
-    }
-
 }

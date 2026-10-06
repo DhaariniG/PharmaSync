@@ -71,10 +71,7 @@ document.getElementById('detailRoot').innerHTML = `
     </div>
     <div class="panel">
       <div class="panel-header"><h2><i data-lucide="eye"></i> View Only</h2></div>
-      <p class="readonly-note">Stock and batches are managed by the Inventory Manager. Admin can view them and run audits.</p>
-      <div class="action-list">
-        <a href="<?= BASE_URL ?>/admin/inventory/audit" class="btn btn-outline"><i data-lucide="file-bar-chart"></i> Generate Audit</a>
-      </div>
+      <p class="readonly-note">Stock and batches are managed by the Inventory Manager. Admin can only view them.</p>
     </div>
   </div>
 `;

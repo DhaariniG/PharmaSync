@@ -10,16 +10,6 @@
  */
 class PharmacistPrescription extends Model
 {
-    /**
-     * This module already has a real, populated database, so it always uses
-     * MySQL. The base class returns null while DB_ENABLED is false (that flag
-     * is shared by the whole team), so we skip that check for this model only.
-     */
-    protected function db(): ?PDO
-    {
-        return Database::getConnection();
-    }
-
     /** Prescriptions still waiting for the pharmacist, newest first. */
     public function getPendingQueue(): array
     {
@@ -31,8 +21,9 @@ class PharmacistPrescription extends Model
                FROM prescriptions p
                JOIN users u ON u.user_id = p.customer_id
                LEFT JOIN family_members fm ON fm.id = p.family_member_id
-              WHERE p.status = 'Pending'
-              ORDER BY p.prescription_id DESC"
+              WHERE p.status = :status
+              ORDER BY p.prescription_id DESC",
+            ['status' => Status::RX_PENDING]
         );
     }
 

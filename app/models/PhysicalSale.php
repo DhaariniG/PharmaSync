@@ -4,15 +4,16 @@
  */
 class PhysicalSale extends Model
 {
-    protected function db(): ?PDO
-    {
-        return Database::getConnection();
-    }
-
     public string $error = '';
 
+    /*
+     * The sale's label for the screens. A refunded payment means the sale
+     * was undone; cancelSale() writes "[Refunded: ..." or "[Cancelled: ..."
+     * into the notes, which tells the two apart. Every query that uses this
+     * must pass :refunded_status => Status::PAYMENT_REFUNDED.
+     */
     private const STATUS_SQL = "CASE
-            WHEN p.payment_status = 'Refunded' THEN
+            WHEN p.payment_status = :refunded_status THEN
                 CASE WHEN po.notes LIKE '%[Refunded:%' THEN 'Refunded' ELSE 'Cancelled' END
             ELSE 'Completed'
         END";
@@ -24,11 +25,12 @@ class PhysicalSale extends Model
                     sb.batch_id, sb.batch_number, sb.quantity, sb.expiry_date
                FROM stock_batches sb
                JOIN medicines m ON sb.medicine_id = m.medicine_id
-              WHERE sb.status = 'Available'
-                AND m.status = 'Active'
+              WHERE sb.status = :batch_status
+                AND m.status = :medicine_status
                 AND sb.quantity > 0
                 AND sb.expiry_date >= CURDATE()
-              ORDER BY sb.expiry_date ASC, m.name ASC"
+              ORDER BY sb.expiry_date ASC, m.name ASC",
+            ['batch_status' => Status::BATCH_AVAILABLE, 'medicine_status' => Status::MEDICINE_ACTIVE]
         );
     }
 
@@ -42,7 +44,8 @@ class PhysicalSale extends Model
                FROM physical_orders po
                JOIN users u ON po.pharmacist_id = u.user_id
                LEFT JOIN payments p ON po.order_id = p.physical_order_id
-              ORDER BY po.order_id DESC"
+              ORDER BY po.order_id DESC",
+            ['refunded_status' => Status::PAYMENT_REFUNDED]
         );
     }
 
@@ -57,7 +60,7 @@ class PhysicalSale extends Model
                JOIN users u ON po.pharmacist_id = u.user_id
                LEFT JOIN payments p ON po.order_id = p.physical_order_id
               WHERE po.order_id = :order_id",
-            ['order_id' => $orderId]
+            ['order_id' => $orderId, 'refunded_status' => Status::PAYMENT_REFUNDED]
         );
 
         if ($order === null) {
@@ -93,14 +96,14 @@ class PhysicalSale extends Model
                        FROM stock_batches sb
                        JOIN medicines m ON sb.medicine_id = m.medicine_id
                       WHERE sb.batch_id = :batch_id
-                        AND m.status = 'Active'",
-                    ['batch_id' => $item['batch_id']]
+                        AND m.status = :medicine_status",
+                    ['batch_id' => $item['batch_id'], 'medicine_status' => Status::MEDICINE_ACTIVE]
                 );
 
                 if ($batch === null) {
                     throw new RuntimeException('One of the selected medicines does not exist or is no longer active.');
                 }
-                if ($batch['status'] !== 'Available' || $batch['expiry_date'] < date('Y-m-d')) {
+                if ($batch['status'] !== Status::BATCH_AVAILABLE || $batch['expiry_date'] < date('Y-m-d')) {
                     throw new RuntimeException('One of the selected batches is expired or unavailable.');
                 }
 
@@ -142,7 +145,7 @@ class PhysicalSale extends Model
                     throw new RuntimeException('Not enough stock left in one of the batches.');
                 }
 
-                $this->logStockChange($line['batch_id'], $pharmacistId, 'Sale', -$line['quantity'], $orderId, 'POS Counter Sale');
+                $this->logStockChange($line['batch_id'], $pharmacistId, Status::CHANGE_SALE, -$line['quantity'], $orderId, 'POS Counter Sale');
             }
 
             $this->insertRow([
@@ -150,7 +153,7 @@ class PhysicalSale extends Model
                 'payment_method'    => $paymentMethod,
                 'collected_by'      => $pharmacistId,
                 'amount'            => $total,
-                'payment_status'    => 'Successful',
+                'payment_status'    => Status::PAYMENT_SUCCESSFUL,
             ], 'payments');
 
             $db->commit();
@@ -180,7 +183,7 @@ class PhysicalSale extends Model
             if ($payment === null) {
                 throw new RuntimeException('That sale was not found.');
             }
-            if ($payment['payment_status'] === 'Refunded') {
+            if ($payment['payment_status'] === Status::PAYMENT_REFUNDED) {
                 throw new RuntimeException('That sale is already cancelled.');
             }
 
@@ -191,7 +194,7 @@ class PhysicalSale extends Model
 
             foreach ($items as $item) {
                 $this->returnStock((int) $item['batch_id'], (int) $item['quantity']);
-                $this->logStockChange((int) $item['batch_id'], $userId, 'Return', (int) $item['quantity'], $orderId, "Order $status: $reason");
+                $this->logStockChange((int) $item['batch_id'], $userId, Status::CHANGE_RETURN, (int) $item['quantity'], $orderId, "Order $status: $reason");
             }
 
             $this->exec(
@@ -202,8 +205,8 @@ class PhysicalSale extends Model
             );
 
             $this->exec(
-                "UPDATE payments SET payment_status = 'Refunded' WHERE physical_order_id = :order_id",
-                ['order_id' => $orderId]
+                "UPDATE payments SET payment_status = :refunded_status WHERE physical_order_id = :order_id",
+                ['refunded_status' => Status::PAYMENT_REFUNDED, 'order_id' => $orderId]
             );
 
             $db->commit();
@@ -233,7 +236,7 @@ class PhysicalSale extends Model
             if ($payment === null) {
                 throw new RuntimeException('That sale was not found.');
             }
-            if ($payment['payment_status'] === 'Refunded') {
+            if ($payment['payment_status'] === Status::PAYMENT_REFUNDED) {
                 throw new RuntimeException('A cancelled sale cannot be edited.');
             }
 
@@ -261,7 +264,7 @@ class PhysicalSale extends Model
                     $this->returnStock((int) $item['batch_id'], -$delta);
                 }
 
-                $this->logStockChange((int) $item['batch_id'], $userId, 'Adjustment', -$delta, $orderId, 'POS Delta Quantity Adjustment');
+                $this->logStockChange((int) $item['batch_id'], $userId, Status::CHANGE_ADJUSTMENT, -$delta, $orderId, 'POS Delta Quantity Adjustment');
 
                 $this->exec(
                     "UPDATE physical_order_items SET quantity = :qty, subtotal = :subtotal WHERE item_id = :item_id",
@@ -301,8 +304,8 @@ class PhysicalSale extends Model
         );
 
         $this->exec(
-            "UPDATE stock_batches SET status = 'Depleted' WHERE batch_id = :batch_id AND quantity = 0",
-            ['batch_id' => $batchId]
+            "UPDATE stock_batches SET status = :depleted WHERE batch_id = :batch_id AND quantity = 0",
+            ['depleted' => Status::BATCH_DEPLETED, 'batch_id' => $batchId]
         );
 
         return $done > 0;
@@ -313,9 +316,14 @@ class PhysicalSale extends Model
         $this->exec(
             "UPDATE stock_batches
                 SET quantity = quantity + :qty,
-                    status = IF(expiry_date < CURDATE(), 'Expired', 'Available')
+                    status = IF(expiry_date < CURDATE(), :expired, :available)
               WHERE batch_id = :batch_id",
-            ['qty' => $qty, 'batch_id' => $batchId]
+            [
+                'qty'       => $qty,
+                'expired'   => Status::BATCH_EXPIRED,
+                'available' => Status::BATCH_AVAILABLE,
+                'batch_id'  => $batchId,
+            ]
         );
     }
 
@@ -327,7 +335,7 @@ class PhysicalSale extends Model
             'change_type'    => $type,
             'quantity'       => $qty,
             'reference_id'   => $orderId,
-            'reference_type' => 'Physical_Order',
+            'reference_type' => Status::REF_PHYSICAL_ORDER,
             'notes'          => $notes,
         ], 'stock_changes');
     }

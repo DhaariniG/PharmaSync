@@ -24,6 +24,7 @@
  * That needs two columns on online_orders: delivery_date DATE and
  * delivery_window TIME (the window's start). Group decision, not done here.
  */
+// TODO(step 4): move to database
 class DeliverySlot extends Model
 {
     /** Delivery windows, the same every day. 13:00-14:00 is the riders' lunch. */

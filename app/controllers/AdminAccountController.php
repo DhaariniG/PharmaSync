@@ -117,7 +117,7 @@ class AdminAccountController extends Controller
         *
         * User::create() hashes the password for us.
         */
-        $userModel->create([
+        $newId = $userModel->create([
             'full_name' => $fullName,
             'email'     => $email,
             'phone'     => $phone,
@@ -125,6 +125,9 @@ class AdminAccountController extends Controller
             'role'      => $role,
             'status'    => $status,
         ], $password);
+
+        (new AuditLog())->record(Status::ACTION_CREATE, Status::MODULE_USER_MANAGEMENT,
+            'Created ' . $role . ' account #' . $newId . ' "' . $fullName . '"');
 
         $this->flash('success', 'Account for "' . $fullName . '" was created.');
         $this->redirect('/admin/accounts');
@@ -255,6 +258,17 @@ class AdminAccountController extends Controller
         ]);
 
         /*
+        * Audit log. A status change to Inactive is a deactivation, so it
+        * gets its own clear description.
+        */
+        if ($status === Status::USER_INACTIVE && $account['status'] !== Status::USER_INACTIVE) {
+            $details = 'Deactivated account #' . $id . ' "' . $fullName . '"';
+        } else {
+            $details = 'Updated account #' . $id . ' "' . $fullName . '" (role ' . $role . ', status ' . $status . ')';
+        }
+        (new AuditLog())->record(Status::ACTION_UPDATE, Status::MODULE_USER_MANAGEMENT, $details);
+
+        /*
         * Return to the details page.
         */
         $this->flash('success', 'Account updated successfully.');
@@ -304,6 +318,8 @@ class AdminAccountController extends Controller
         */
         try {
             $userModel->delete($id);
+            (new AuditLog())->record(Status::ACTION_DELETE, Status::MODULE_USER_MANAGEMENT,
+                'Deleted account #' . $id . ' "' . $account['name'] . '"');
             $this->flash('success', 'Account for "' . $account['name'] . '" was deleted.');
         } catch (PDOException $e) {
             // MySQL refuses to delete a user that orders, sales, purchase

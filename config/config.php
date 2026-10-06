@@ -25,12 +25,6 @@ define('LIB_PATH',     ROOT_PATH . '/lib');
 define('STORAGE_PATH',            ROOT_PATH . '/storage');
 define('PRESCRIPTION_UPLOAD_DIR', STORAGE_PATH . '/prescriptions/');
 
-/*
- * Accounts file used by app/models/User.php while DB_ENABLED is false.
- * Created on first login with one demo account per role. Git-ignored.
- */
-define('USERS_STORE_FILE', STORAGE_PATH . '/users.json');
-
 /* ==========================================================================
    2. Base URL (auto-detected - nobody edits this)
    ==========================================================================
@@ -100,26 +94,26 @@ define('AUTH_SLUG', 'authentication');
 /* ==========================================================================
    4. Database
    ==========================================================================
-   DB_ENABLED stays false until the schema is imported and the models are
-   switched over. While it is false, Model::db() returns null and each
-   module serves its own sample data from the session.
+   Every model reaches MySQL the same way: Model::db() -> Database.
+   Schema and demo data: database/ and docs/SCHEMA.md.
 */
 define('DB_HOST',    'localhost');
 define('DB_NAME',    'pharmasync');
 define('DB_USER',    'root');
 define('DB_PASS',    '');            // default XAMPP root has no password
 define('DB_CHARSET', 'utf8mb4');
-define('DB_ENABLED', false);
-define('CUSTOMER_DB_ENABLED', true);
 
 /*
- * Sample data lives in the session until DB_ENABLED is true, and each model
- * only seeds when its session key is empty. An old browser session therefore
- * keeps serving data in the OLD shape after a seed changes.
+ * TODO(step 4): delete SEED_VERSION, DEMO_CUSTOMER_ID and
+ * SEEDED_SESSION_KEYS once the last session model (Cart, Order,
+ * Prescription, CustomerMedicine, Notification) reads from MySQL.
+ *
+ * Those models still keep sample data in the session, and only seed when
+ * their session key is empty. An old browser session therefore keeps
+ * serving data in the OLD shape after a seed changes.
  *
  * Bump this number whenever you change the shape of any seed array. Sessions
- * on an older number are re-seeded on their next request. Delete once every
- * model reads from MySQL.
+ * on an older number are re-seeded on their next request.
  */
 define('SEED_VERSION', 3);
 
@@ -137,7 +131,7 @@ define('DEMO_CUSTOMER_ID', 1);
  */
 define('SEEDED_SESSION_KEYS', [
     // customer
-    'orders', 'prescriptions', 'family_members', 'addresses', 'notifications',
+    'orders', 'prescriptions', 'notifications',
     'cart', 'saved_for_later', 'promo_code', 'recently_viewed',
     'reorder_prescription_id',
     // Add the session keys your own models seed, grouped by module, e.g.

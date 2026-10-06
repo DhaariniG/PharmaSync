@@ -1,6 +1,7 @@
 <?php
 
 // Orders live in the session, seeded with a few sample past orders.
+// TODO(step 4): move to database
 class Order extends Model
 {
     private static function seed(): array

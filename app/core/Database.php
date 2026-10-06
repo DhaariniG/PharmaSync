@@ -3,8 +3,7 @@
  * Database - one shared PDO connection per request.
  *
  * Never write `new PDO(...)` anywhere else in the project. Models reach the
- * connection through Model::db(), which returns null until DB_ENABLED is
- * switched on in config/config.php.
+ * connection through Model::db(), and nothing else.
  *
  * Rows are fetched as associative arrays. Every view in the project reads
  * $row['column'], so do not change the fetch mode.

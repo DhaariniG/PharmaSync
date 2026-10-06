@@ -1,0 +1,788 @@
+# PharmaSync – Database Schema (`pharmasync`)
+
+Generated from the **live database** (MariaDB 10.4, XAMPP) on 2026-10-06,
+after migrations up to `012`. The live database is the truth:
+if this file and the database disagree, the database wins. Regenerate
+this file after every new migration.
+
+**35 tables, 59 foreign keys.**
+
+Built from these files, in this order:
+`001_schema.sql`, `001a_seed_demo_users.sql`, `002_add_cart_tables.sql`,
+`003_add_customer_profile_tables.sql`, `004_link_prescriptions_to_family_members.sql`,
+`005_demo_data.sql`, `006_add_password_resets_table.sql`,
+`007_add_customer_settings_table.sql`, `008_online_prescriptions_insertions.sql`,
+`009_step1a_schema_additions.sql`, `010_seed_step1a_demo_data.sql`,
+`011_step1b_followup.sql`, `012_fix_demo_data.sql`.
+
+Placeholder prescription images: run
+`C:
+mpp\php\php.exe -d extension=gd database\make_placeholder_prescriptions.php`
+(the images are git-ignored).
+
+---
+
+## 1. Dev accounts (local development only)
+
+Every account below has the password **`Demo@1234`** (checked with
+`password_verify()` against the stored hashes on 2026-10-06).
+Change or delete these before any real deployment.
+
+| user_id | Role | Email | Name |
+|---|---|---|---|
+| 1 | Customer | customer@pharmasync.com | Nadeesha Perera |
+| 2 | Pharmacist | pharmacist@pharmasync.com | Dhaariniii |
+| 3 | Admin | admin@pharmasync.com | System Admin |
+| 4 | Inventory_Manager | inventory@pharmasync.com | Tharindu Jayasuriya |
+| 5 | Delivery_Partner | delivery@pharmasync.com | Kasun Bandara |
+| 10 | Customer | dilani.silva@gmail.com | Dilani Silva |
+| 11 | Customer | kavinda.perera@gmail.com | Kavinda Perera |
+| 12 | Customer | anusha.f@gmail.com | Anusha Fernando |
+
+All are `Active`. User 5 has a `delivery_partner_profiles` row; user 2
+has a `pharmacist_profiles` row.
+
+---
+
+## 2. Rules to remember when writing queries
+
+- **Primary keys** are `<table>_id` (e.g. `medicines.medicine_id`),
+  except `family_members.id`, `addresses.id` and
+  `family_member_health_flags.id` (from migration 003).
+- **Stock is not a column on `medicines`.** Available stock =
+  `SUM(stock_batches.quantity)` over batches with `status = 'Available'`
+  and `expiry_date >= CURDATE()`. Low stock = that sum `< medicines.reorder_level`.
+- **Expiry:** a batch can still say `Available` after its date has passed
+  (batch 7 did until data fix 012). Always also check `expiry_date >= CURDATE()`.
+- **FEFO:** when taking stock, use the Available, unexpired batch with the
+  earliest `expiry_date` first.
+- **Every stock change** writes one `stock_changes` row (positive = in,
+  negative = out). Never update or delete `stock_changes` rows.
+- **Selling price:** `stock_batches.selling_price` (per batch, added in 009).
+  `medicines.unit_price` is the default/list price.
+- **Two order tables:** `online_orders` (website) and `physical_orders`
+  (POS). `payments` links to exactly ONE of them (CHECK constraint).
+- **Cash on Delivery** = `payments.payment_method = 'Cash'`, status
+  `Pending` until the Delivery Partner collects it; then `Successful`,
+  `collected_by` = partner's user_id, `collected_at` = time.
+- **Prescription validity:** on approval set `approved_at = NOW()` and
+  `valid_until = NOW() + INTERVAL 24 HOUR`. Rx items can be ordered only
+  while `status = 'Approved' AND valid_until > NOW()`.
+- **Proxy orders:** `online_orders.family_member_id` /
+  `prescriptions.family_member_id`. NULL = for the account holder.
+- **Drug interactions:** the unique key is `(medicine1_id, medicine2_id)`;
+  store the smaller id first and search both directions.
+- **`online_order_items.batch_id` is NULL at checkout.** The Pharmacist
+  PREPARES the order: stock is allocated FEFO and deducted then. If one
+  batch is not enough, the item is split into several rows, one per batch.
+  Each deduction writes a `stock_changes` row (`reference_type = 'Online_Order'`).
+- **Online order flow.** Delivery: `Preparing` -> `Ready_for_dispatch` (a
+  `deliveries` row with status `Pending` is created) -> delivery `Assigned`
+  -> `Accepted` -> `In_transit` (order `Dispatched`) -> `Delivered` (order
+  `Delivered`). Pickup: `Preparing` -> `Ready_for_pickup` -> `Completed`.
+- **Prescription files:** `prescriptions.image_path` holds only the file
+  name (e.g. `rx_101.jpg`); the file is in `storage/prescriptions/`.
+- **Supplier returns** write `stock_changes` with `change_type = 'Return'`,
+  `reference_type = 'Supplier_Return'`, `reference_id = supplier_return_id`.
+- **Soft delete:** medicines and users are set `Inactive`, never deleted.
+- `family_member_health_flags.type` is lowercase (`allergy`, `condition`);
+  every other ENUM starts with a capital letter.
+
+---
+
+## 3. Tables by area
+
+| Area | Tables |
+|---|---|
+| Users | `users`, `customer_profiles`, `pharmacist_profiles`, `delivery_partner_profiles`, `password_resets`, `customer_settings`, `family_members`, `family_member_health_flags`, `addresses` |
+| Inventory | `medicine_categories`, `medicines`, `stock_batches`, `stock_changes`, `suppliers`, `purchase_orders`, `purchase_order_items`, `supplier_returns`, `stock_requests`, `drug_interactions`, `demand_forecasts` |
+| Prescriptions | `prescriptions`, `prescription_items` |
+| Orders and payment | `carts`, `cart_items`, `online_orders`, `online_order_items`, `physical_orders`, `physical_order_items`, `payments` |
+| Delivery | `deliveries`, `delivery_issues` |
+| System | `notifications`, `audit_log`, `system_settings`, `feedback` |
+
+---
+
+## 4. All ENUM (status) values
+
+| Table.column | Values |
+|---|---|
+| `audit_log.action` | `Create`, `Update`, `Delete`, `Login`, `Logout`, `Approve`, `Reject`, `Assign`, `Generate_report`, `Other` |
+| `audit_log.module` | `Authentication`, `Inventory`, `Prescription`, `Order`, `Delivery`, `Supplier`, `Report`, `User_management` |
+| `deliveries.status` | `Pending`, `Assigned`, `Accepted`, `In_transit`, `Delivered`, `Failed` |
+| `delivery_issues.issue_type` | `Wrong_address`, `Customer_unavailable`, `Package_damaged`, `Other` |
+| `delivery_partner_profiles.vehicle_type` | `Motorcycle`, `Three_wheeler`, `Car`, `Van`, `Other` |
+| `delivery_partner_profiles.availability_status` | `Available`, `Unavailable`, `On_delivery` |
+| `drug_interactions.severity` | `Low`, `Moderate`, `High`, `Critical` |
+| `family_members.relationship` | `Self`, `Father`, `Mother`, `Spouse`, `Child`, `Sibling`, `Other` |
+| `family_member_health_flags.type` | `allergy`, `condition` |
+| `feedback.type` | `Feedback`, `Complaint` |
+| `feedback.status` | `Pending`, `Resolved` |
+| `medicines.status` | `Active`, `Inactive`, `Discontinued` |
+| `online_orders.delivery_method` | `Pickup`, `Delivery` |
+| `online_orders.status` | `Pending_review`, `Approved`, `Preparing`, `Ready_for_dispatch`, `Ready_for_pickup`, `Dispatched`, `Delivered`, `Rejected`, `Cancelled`, `Completed` |
+| `payments.payment_method` | `Cash`, `Card`, `Online_Gateway` |
+| `payments.payment_status` | `Pending`, `Successful`, `Failed`, `Refunded` |
+| `prescriptions.status` | `Pending`, `Approved`, `Prepared`, `Rejected` |
+| `prescription_items.fulfillment_status` | `Pending`, `Available`, `Substitute_suggested`, `Substitute_approved`, `Awaiting_restock` |
+| `prescription_items.substitute_decision` | `Pending`, `Approved`, `Wait_for_restock` |
+| `purchase_orders.status` | `Pending`, `Approved`, `Rejected`, `Received`, `Cancelled` |
+| `stock_batches.status` | `Available`, `Expired`, `Depleted` |
+| `stock_changes.change_type` | `Purchase`, `Sale`, `Adjustment`, `Expired`, `Return`, `Other` |
+| `stock_changes.reference_type` | `Online_Order`, `Physical_Order`, `Purchase_Order`, `Supplier_Return` |
+| `stock_requests.status` | `Pending`, `Resolved` |
+| `suppliers.status` | `Active`, `Inactive` |
+| `supplier_returns.reason` | `Damaged`, `Expired`, `Other` |
+| `users.role` | `Customer`, `Pharmacist`, `Admin`, `Inventory_Manager`, `Delivery_Partner` |
+| `users.status` | `Active`, `Inactive`, `Suspended` |
+
+---
+
+## 5. Tables (alphabetical)
+
+### `addresses`
+
+Saved delivery addresses of a customer.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| `id` | int(10) unsigned | no |  | PK auto |
+| `user_id` | int(10) unsigned | no |  | index |
+| `label` | varchar(50) | no | 'Other' |  |
+| `line1` | varchar(255) | no |  |  |
+| `city` | varchar(100) | no |  |  |
+| `postcode` | varchar(20) | yes |  |  |
+| `phone` | varchar(30) | yes |  |  |
+| `is_default` | tinyint(1) | no | 0 |  |
+| `created_at` | datetime | no | current_timestamp() |  |
+
+Foreign keys:
+- `user_id` -> `users.user_id` (on delete cascade)
+
+### `audit_log`
+
+One row per important action (who, what, which module, when). Read by Admin.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| `log_id` | int(10) unsigned | no |  | PK auto |
+| `user_id` | int(10) unsigned | no |  | index |
+| `action` | enum('Create','Update','Delete','Login','Logout','Approve','Reject','Assign','Generate_report','Other') | no |  |  |
+| `module` | enum('Authentication','Inventory','Prescription','Order','Delivery','Supplier','Report','User_management') | no |  | index |
+| `table_affected` | varchar(100) | yes |  |  |
+| `record_id` | int(10) unsigned | yes |  |  |
+| `ip_address` | varchar(45) | yes |  |  |
+| `description` | text | yes |  |  |
+| `created_at` | datetime | no | current_timestamp() | index |
+
+Foreign keys:
+- `user_id` -> `users.user_id` (on delete restrict)
+
+### `carts`
+
+One open cart per customer.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| `cart_id` | int(10) unsigned | no |  | PK auto |
+| `customer_id` | int(10) unsigned | no |  | UNIQUE |
+| `created_at` | datetime | no | current_timestamp() |  |
+| `updated_at` | datetime | no | current_timestamp() |  |
+
+Foreign keys:
+- `customer_id` -> `users.user_id` (on delete cascade)
+
+Unique: `(customer_id)`
+
+### `cart_items`
+
+Medicines in a cart (no batch or price yet; fixed at checkout).
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| `cart_item_id` | int(10) unsigned | no |  | PK auto |
+| `cart_id` | int(10) unsigned | no |  | index |
+| `medicine_id` | int(10) unsigned | no |  | index |
+| `quantity` | int(10) unsigned | no | 1 |  |
+| `added_at` | datetime | no | current_timestamp() |  |
+
+Foreign keys:
+- `cart_id` -> `carts.cart_id` (on delete cascade)
+- `medicine_id` -> `medicines.medicine_id` (on delete cascade)
+
+Unique: `(cart_id,medicine_id)`
+
+### `customer_profiles`
+
+Extra details for a Customer (date of birth, allergies, conditions). 1:1 with users.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| `user_id` | int(10) unsigned | no |  | PK |
+| `date_of_birth` | date | yes |  |  |
+| `allergies` | text | yes |  |  |
+| `medical_conditions` | text | yes |  |  |
+
+Foreign keys:
+- `user_id` -> `users.user_id` (on delete cascade)
+
+### `customer_settings`
+
+A customer's notification switches and last password change.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| `user_id` | int(10) unsigned | no |  | PK |
+| `notify_orders` | tinyint(1) | no | 1 |  |
+| `notify_prescriptions` | tinyint(1) | no | 1 |  |
+| `notify_refills` | tinyint(1) | no | 1 |  |
+| `notify_offers` | tinyint(1) | no | 0 |  |
+| `password_changed_at` | datetime | yes |  |  |
+| `updated_at` | datetime | no | current_timestamp() |  |
+
+Foreign keys:
+- `user_id` -> `users.user_id` (on delete cascade)
+
+### `deliveries`
+
+A delivery order assigned by Admin to a Delivery Partner, with its status and COD collection.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| `delivery_id` | int(10) unsigned | no |  | PK auto |
+| `order_id` | int(10) unsigned | no |  | index |
+| `delivery_agent_id` | int(10) unsigned | no |  | index |
+| `assigned_by` | int(10) unsigned | no |  | index |
+| `contact_number` | varchar(20) | no |  |  |
+| `status` | enum('Pending','Assigned','Accepted','In_transit','Delivered','Failed') | no | 'Pending' | index |
+| `notes` | text | yes |  |  |
+| `issue_description` | text | yes |  |  |
+| `is_payment_collected` | tinyint(1) | no | 0 |  |
+| `payment_amount` | decimal(12,2) | yes |  |  |
+| `assigned_at` | datetime | yes |  |  |
+| `delivered_at` | datetime | yes |  |  |
+| `created_at` | datetime | no | current_timestamp() |  |
+
+Foreign keys:
+- `assigned_by` -> `users.user_id` (on delete restrict)
+- `delivery_agent_id` -> `users.user_id` (on delete restrict)
+- `order_id` -> `online_orders.order_id` (on delete restrict)
+
+### `delivery_issues`
+
+Problems a Delivery Partner reports (wrong address, customer unavailable, ...).
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| `delivery_issue_id` | int(10) unsigned | no |  | PK auto |
+| `delivery_id` | int(10) unsigned | no |  | index |
+| `issue_type` | enum('Wrong_address','Customer_unavailable','Package_damaged','Other') | no |  |  |
+| `description` | text | yes |  |  |
+| `reported_by` | int(10) unsigned | no |  | index |
+| `reported_at` | datetime | no | current_timestamp() |  |
+
+Foreign keys:
+- `delivery_id` -> `deliveries.delivery_id` (on delete restrict)
+- `reported_by` -> `users.user_id` (on delete restrict)
+
+### `delivery_partner_profiles`
+
+Extra details for a Delivery Partner (vehicle, availability). 1:1 with users.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| `user_id` | int(10) unsigned | no |  | PK |
+| `vehicle_type` | enum('Motorcycle','Three_wheeler','Car','Van','Other') | no |  |  |
+| `vehicle_number` | varchar(20) | no |  |  |
+| `availability_status` | enum('Available','Unavailable','On_delivery') | no | 'Unavailable' |  |
+
+Foreign keys:
+- `user_id` -> `users.user_id` (on delete cascade)
+
+### `demand_forecasts`
+
+Forecast quantity per medicine per period (not used by any screen yet).
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| `forecast_id` | int(10) unsigned | no |  | PK auto |
+| `medicine_id` | int(10) unsigned | no |  | index |
+| `forecasted_quantity` | int(10) unsigned | no |  |  |
+| `period_start` | date | no |  |  |
+| `period_end` | date | no |  |  |
+| `generated_date` | datetime | no | current_timestamp() |  |
+
+Foreign keys:
+- `medicine_id` -> `medicines.medicine_id` (on delete cascade)
+
+### `drug_interactions`
+
+Pairs of medicines that interact, with severity, for the pharmacist warning.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| `interaction_id` | int(10) unsigned | no |  | PK auto |
+| `medicine1_id` | int(10) unsigned | no |  | index |
+| `medicine2_id` | int(10) unsigned | no |  | index |
+| `severity` | enum('Low','Moderate','High','Critical') | no |  |  |
+| `description` | text | yes |  |  |
+
+Foreign keys:
+- `medicine1_id` -> `medicines.medicine_id` (on delete cascade)
+- `medicine2_id` -> `medicines.medicine_id` (on delete cascade)
+
+Unique: `(medicine1_id,medicine2_id)`
+
+### `family_members`
+
+People a customer orders for (proxy ordering), including a "Self" row.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| `id` | int(10) unsigned | no |  | PK auto |
+| `user_id` | int(10) unsigned | no |  | index |
+| `name` | varchar(80) | no |  |  |
+| `relationship` | enum('Self','Father','Mother','Spouse','Child','Sibling','Other') | no | 'Other' |  |
+| `date_of_birth` | date | yes |  |  |
+| `notes` | varchar(255) | yes |  |  |
+| `created_at` | datetime | no | current_timestamp() |  |
+| `updated_at` | datetime | no | current_timestamp() |  |
+
+Foreign keys:
+- `user_id` -> `users.user_id` (on delete cascade)
+
+### `family_member_health_flags`
+
+Allergies / conditions recorded per family member.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| `id` | int(10) unsigned | no |  | PK auto |
+| `member_id` | int(10) unsigned | no |  | index |
+| `type` | enum('allergy','condition') | no |  |  |
+| `value` | varchar(120) | no |  |  |
+| `created_at` | datetime | no | current_timestamp() |  |
+
+Foreign keys:
+- `member_id` -> `family_members.id` (on delete cascade)
+
+Unique: `(member_id,type,value)`
+
+### `feedback`
+
+Customer feedback and complaints, optionally about an order.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| `feedback_id` | int(10) unsigned | no |  | PK auto |
+| `customer_id` | int(10) unsigned | no |  | index |
+| `order_id` | int(10) unsigned | yes |  | index |
+| `type` | enum('Feedback','Complaint') | no |  |  |
+| `message` | text | no |  |  |
+| `status` | enum('Pending','Resolved') | no | 'Pending' | index |
+| `created_at` | datetime | no | current_timestamp() |  |
+
+Foreign keys:
+- `customer_id` -> `users.user_id` (on delete restrict)
+- `order_id` -> `online_orders.order_id` (on delete set null)
+
+### `medicines`
+
+The medicine master list (price, Rx or OTC, reorder level, status). Stock is NOT here: it is the sum of batches.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| `medicine_id` | int(10) unsigned | no |  | PK auto |
+| `category_id` | int(10) unsigned | no |  | index |
+| `name` | varchar(150) | no |  | index |
+| `generic_name` | varchar(150) | yes |  |  |
+| `description` | text | yes |  |  |
+| `unit_price` | decimal(10,2) | no |  |  |
+| `requires_prescription` | tinyint(1) | no | 0 |  |
+| `reorder_level` | int(10) unsigned | no | 0 |  |
+| `image` | varchar(255) | yes |  |  |
+| `status` | enum('Active','Inactive','Discontinued') | no | 'Active' | index |
+| `created_at` | datetime | no | current_timestamp() |  |
+
+Foreign keys:
+- `category_id` -> `medicine_categories.category_id` (on delete restrict)
+
+### `medicine_categories`
+
+Medicine groups used by the category dropdown and catalog filter.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| `category_id` | int(10) unsigned | no |  | PK auto |
+| `category_name` | varchar(100) | no |  | UNIQUE |
+| `description` | text | yes |  |  |
+
+Unique: `(category_name)`
+
+### `notifications`
+
+In-app messages for a user.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| `notification_id` | int(10) unsigned | no |  | PK auto |
+| `user_id` | int(10) unsigned | no |  | index |
+| `medicine_id` | int(10) unsigned | yes |  | index |
+| `title` | varchar(150) | no |  |  |
+| `message` | text | no |  |  |
+| `is_read` | tinyint(1) | no | 0 |  |
+| `created_at` | datetime | no | current_timestamp() |  |
+
+Foreign keys:
+- `medicine_id` -> `medicines.medicine_id` (on delete set null)
+- `user_id` -> `users.user_id` (on delete cascade)
+
+### `online_orders`
+
+Orders placed on the website (Pickup or Delivery).
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| `order_id` | int(10) unsigned | no |  | PK auto |
+| `customer_id` | int(10) unsigned | no |  | index |
+| `family_member_id` | int(10) unsigned | yes |  | index |
+| `prescription_id` | int(10) unsigned | yes |  | index |
+| `order_reference` | varchar(50) | no |  | UNIQUE |
+| `delivery_method` | enum('Pickup','Delivery') | no |  |  |
+| `delivery_address` | varchar(255) | yes |  |  |
+| `status` | enum('Pending_review','Approved','Preparing','Ready_for_dispatch','Ready_for_pickup','Dispatched','Delivered','Rejected','Cancelled','Completed') | no | 'Pending_review' | index |
+| `subtotal` | decimal(12,2) | no | 0.00 |  |
+| `delivery_fee` | decimal(10,2) | no | 0.00 |  |
+| `tax` | decimal(10,2) | no | 0.00 |  |
+| `total_amount` | decimal(12,2) | no | 0.00 |  |
+| `notes` | text | yes |  |  |
+| `created_at` | datetime | no | current_timestamp() |  |
+| `updated_at` | datetime | no | current_timestamp() |  |
+
+Foreign keys:
+- `customer_id` -> `users.user_id` (on delete restrict)
+- `family_member_id` -> `family_members.id` (on delete set null)
+- `prescription_id` -> `prescriptions.prescription_id` (on delete set null)
+
+Unique: `(order_reference)`
+
+### `online_order_items`
+
+Medicine lines of an online order, with batch and price snapshot.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| `item_id` | int(10) unsigned | no |  | PK auto |
+| `order_id` | int(10) unsigned | no |  | index |
+| `medicine_id` | int(10) unsigned | no |  | index |
+| `batch_id` | int(10) unsigned | yes |  | index |
+| `quantity` | int(10) unsigned | no |  |  |
+| `unit_price` | decimal(10,2) | no |  |  |
+| `subtotal` | decimal(12,2) | no |  |  |
+
+Foreign keys:
+- `batch_id` -> `stock_batches.batch_id` (on delete restrict)
+- `medicine_id` -> `medicines.medicine_id` (on delete restrict)
+- `order_id` -> `online_orders.order_id` (on delete cascade)
+
+### `password_resets`
+
+One-time tokens for the forgot / reset password flow.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| `id` | int(10) unsigned | no |  | PK auto |
+| `email` | varchar(150) | no |  | index |
+| `token` | varchar(255) | no |  | UNIQUE |
+| `expires_at` | datetime | no |  |  |
+| `created_at` | datetime | no | current_timestamp() |  |
+
+Unique: `(token)`
+
+### `payments`
+
+Payments for either an online or a physical order (exactly one is set). COD = Cash.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| `payment_id` | int(10) unsigned | no |  | PK auto |
+| `online_order_id` | int(10) unsigned | yes |  | index |
+| `physical_order_id` | int(10) unsigned | yes |  | index |
+| `payment_method` | enum('Cash','Card','Online_Gateway') | no |  |  |
+| `transaction_reference` | varchar(100) | yes |  |  |
+| `collected_by` | int(10) unsigned | yes |  | index |
+| `collected_at` | datetime | yes |  |  |
+| `amount` | decimal(12,2) | no |  |  |
+| `payment_status` | enum('Pending','Successful','Failed','Refunded') | no | 'Pending' |  |
+| `payment_date` | datetime | no | current_timestamp() |  |
+
+Foreign keys:
+- `collected_by` -> `users.user_id` (on delete set null)
+- `online_order_id` -> `online_orders.order_id` (on delete restrict)
+- `physical_order_id` -> `physical_orders.order_id` (on delete restrict)
+
+### `pharmacist_profiles`
+
+Extra details for a Pharmacist (licence number). 1:1 with users.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| `user_id` | int(10) unsigned | no |  | PK |
+| `license_number` | varchar(50) | no |  | UNIQUE |
+
+Foreign keys:
+- `user_id` -> `users.user_id` (on delete cascade)
+
+Unique: `(license_number)`
+
+### `physical_orders`
+
+Counter (POS) sales made by a pharmacist.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| `order_id` | int(10) unsigned | no |  | PK auto |
+| `pharmacist_id` | int(10) unsigned | no |  | index |
+| `customer_id` | int(10) unsigned | yes |  | index |
+| `customer_name` | varchar(150) | yes |  |  |
+| `total_amount` | decimal(12,2) | no | 0.00 |  |
+| `notes` | text | yes |  |  |
+| `sale_date` | datetime | no | current_timestamp() |  |
+
+Foreign keys:
+- `customer_id` -> `users.user_id` (on delete set null)
+- `pharmacist_id` -> `users.user_id` (on delete restrict)
+
+### `physical_order_items`
+
+Medicine lines of a POS sale.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| `item_id` | int(10) unsigned | no |  | PK auto |
+| `order_id` | int(10) unsigned | no |  | index |
+| `medicine_id` | int(10) unsigned | no |  | index |
+| `batch_id` | int(10) unsigned | no |  | index |
+| `quantity` | int(10) unsigned | no |  |  |
+| `prescribed_quantity` | int(10) unsigned | yes |  |  |
+| `frequency` | varchar(50) | yes |  |  |
+| `unit_price` | decimal(10,2) | no |  |  |
+| `subtotal` | decimal(12,2) | no |  |  |
+
+Foreign keys:
+- `batch_id` -> `stock_batches.batch_id` (on delete restrict)
+- `medicine_id` -> `medicines.medicine_id` (on delete restrict)
+- `order_id` -> `physical_orders.order_id` (on delete cascade)
+
+### `prescriptions`
+
+Uploaded prescription images and the pharmacist's decision (valid 24 h after approval).
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| `prescription_id` | int(10) unsigned | no |  | PK auto |
+| `customer_id` | int(10) unsigned | no |  | index |
+| `family_member_id` | int(10) unsigned | yes |  | index |
+| `pharmacist_id` | int(10) unsigned | yes |  | index |
+| `image_path` | varchar(255) | no |  |  |
+| `pharmacist_notes` | text | yes |  |  |
+| `status` | enum('Pending','Approved','Prepared','Rejected') | no | 'Pending' | index |
+| `uploaded_at` | datetime | no | current_timestamp() |  |
+| `reviewed_at` | datetime | yes |  |  |
+| `approved_at` | datetime | yes |  |  |
+| `valid_until` | datetime | yes |  |  |
+| `customer_confirmed_at` | datetime | yes |  |  |
+
+Foreign keys:
+- `customer_id` -> `users.user_id` (on delete restrict)
+- `family_member_id` -> `family_members.id` (on delete set null)
+- `pharmacist_id` -> `users.user_id` (on delete set null)
+
+### `prescription_items`
+
+Medicines the pharmacist reads off a prescription, with substitute handling.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| `prescription_item_id` | int(10) unsigned | no |  | PK auto |
+| `prescription_id` | int(10) unsigned | no |  | index |
+| `medicine_id` | int(10) unsigned | no |  | index |
+| `prescribed_quantity` | int(10) unsigned | no |  |  |
+| `prescribed_dosage` | varchar(100) | yes |  |  |
+| `instructions` | text | yes |  |  |
+| `fulfillment_status` | enum('Pending','Available','Substitute_suggested','Substitute_approved','Awaiting_restock') | no | 'Pending' |  |
+| `substitute_medicine_id` | int(10) unsigned | yes |  | index |
+| `substitute_decision` | enum('Pending','Approved','Wait_for_restock') | yes |  |  |
+
+Foreign keys:
+- `medicine_id` -> `medicines.medicine_id` (on delete restrict)
+- `prescription_id` -> `prescriptions.prescription_id` (on delete cascade)
+- `substitute_medicine_id` -> `medicines.medicine_id` (on delete restrict)
+
+### `purchase_orders`
+
+Orders to suppliers: raised by the Inventory Manager, approved/rejected by Admin, then received.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| `purchase_id` | int(10) unsigned | no |  | PK auto |
+| `supplier_id` | int(10) unsigned | no |  | index |
+| `created_by` | int(10) unsigned | no |  | index |
+| `total_amount` | decimal(12,2) | no | 0.00 |  |
+| `status` | enum('Pending','Approved','Rejected','Received','Cancelled') | no | 'Pending' |  |
+| `approved_by` | int(10) unsigned | yes |  | index |
+| `approved_at` | datetime | yes |  |  |
+| `rejection_note` | text | yes |  |  |
+| `created_at` | datetime | no | current_timestamp() |  |
+
+Foreign keys:
+- `approved_by` -> `users.user_id` (on delete restrict)
+- `created_by` -> `users.user_id` (on delete restrict)
+- `supplier_id` -> `suppliers.supplier_id` (on delete restrict)
+
+### `purchase_order_items`
+
+Medicine lines of a purchase order.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| `item_id` | int(10) unsigned | no |  | PK auto |
+| `purchase_id` | int(10) unsigned | no |  | index |
+| `medicine_id` | int(10) unsigned | no |  | index |
+| `quantity_ordered` | int(10) unsigned | no |  |  |
+| `unit_price` | decimal(10,2) | no |  |  |
+| `subtotal` | decimal(12,2) | no |  |  |
+
+Foreign keys:
+- `medicine_id` -> `medicines.medicine_id` (on delete restrict)
+- `purchase_id` -> `purchase_orders.purchase_id` (on delete cascade)
+
+### `stock_batches`
+
+Physical stock: one row per received batch with its quantity, expiry and prices. FEFO uses expiry_date.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| `batch_id` | int(10) unsigned | no |  | PK auto |
+| `medicine_id` | int(10) unsigned | no |  | index |
+| `supplier_id` | int(10) unsigned | no |  | index |
+| `batch_number` | varchar(50) | no |  |  |
+| `quantity` | int(10) unsigned | no | 0 |  |
+| `initial_quantity` | int(10) unsigned | no |  |  |
+| `manufacture_date` | date | yes |  |  |
+| `expiry_date` | date | no |  | index |
+| `purchase_price` | decimal(10,2) | no |  |  |
+| `selling_price` | decimal(10,2) | no | 0.00 |  |
+| `received_date` | date | no |  |  |
+| `status` | enum('Available','Expired','Depleted') | no | 'Available' | index |
+
+Foreign keys:
+- `medicine_id` -> `medicines.medicine_id` (on delete restrict)
+- `supplier_id` -> `suppliers.supplier_id` (on delete restrict)
+
+### `stock_changes`
+
+Append-only stock log: every stock in/out with who, why and which order/PO.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| `change_id` | int(10) unsigned | no |  | PK auto |
+| `batch_id` | int(10) unsigned | no |  | index |
+| `user_id` | int(10) unsigned | no |  | index |
+| `change_type` | enum('Purchase','Sale','Adjustment','Expired','Return','Other') | no |  |  |
+| `quantity` | int(11) | no |  |  |
+| `reference_id` | int(10) unsigned | yes |  |  |
+| `reference_type` | enum('Online_Order','Physical_Order','Purchase_Order','Supplier_Return') | yes |  | index |
+| `notes` | text | yes |  |  |
+| `created_at` | datetime | no | current_timestamp() |  |
+
+Foreign keys:
+- `batch_id` -> `stock_batches.batch_id` (on delete restrict)
+- `user_id` -> `users.user_id` (on delete restrict)
+
+### `stock_requests`
+
+Customer "Notify me when available" requests for out-of-stock medicines.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| `stock_request_id` | int(10) unsigned | no |  | PK auto |
+| `customer_id` | int(10) unsigned | no |  | index |
+| `medicine_id` | int(10) unsigned | no |  | index |
+| `status` | enum('Pending','Resolved') | no | 'Pending' | index |
+| `requested_at` | datetime | no | current_timestamp() |  |
+| `resolved_at` | datetime | yes |  |  |
+| `resolved_by` | int(10) unsigned | yes |  | index |
+
+Foreign keys:
+- `customer_id` -> `users.user_id` (on delete restrict)
+- `medicine_id` -> `medicines.medicine_id` (on delete restrict)
+- `resolved_by` -> `users.user_id` (on delete restrict)
+
+### `suppliers`
+
+Companies the pharmacy buys from.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| `supplier_id` | int(10) unsigned | no |  | PK auto |
+| `name` | varchar(150) | no |  |  |
+| `email` | varchar(150) | yes |  |  |
+| `phone` | varchar(20) | no |  |  |
+| `address` | varchar(255) | yes |  |  |
+| `status` | enum('Active','Inactive') | no | 'Active' |  |
+| `created_at` | datetime | no | current_timestamp() |  |
+
+### `supplier_returns`
+
+Damaged/expired stock sent back to a supplier (reduces a batch).
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| `supplier_return_id` | int(10) unsigned | no |  | PK auto |
+| `supplier_id` | int(10) unsigned | no |  | index |
+| `batch_id` | int(10) unsigned | no |  | index |
+| `quantity` | int(10) unsigned | no |  |  |
+| `reason` | enum('Damaged','Expired','Other') | no |  |  |
+| `notes` | text | yes |  |  |
+| `returned_at` | datetime | no | current_timestamp() |  |
+| `created_by` | int(10) unsigned | no |  | index |
+
+Foreign keys:
+- `batch_id` -> `stock_batches.batch_id` (on delete restrict)
+- `created_by` -> `users.user_id` (on delete restrict)
+- `supplier_id` -> `suppliers.supplier_id` (on delete restrict)
+
+### `system_settings`
+
+Key/value settings (e.g. near-expiry window).
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| `setting_id` | int(10) unsigned | no |  | PK auto |
+| `setting_key` | varchar(100) | no |  | UNIQUE |
+| `setting_value` | text | yes |  |  |
+| `description` | text | yes |  |  |
+
+Unique: `(setting_key)`
+
+### `users`
+
+Every account (all 5 roles). `role` says which kind; staff/customer extras live in the *_profiles tables.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| `user_id` | int(10) unsigned | no |  | PK auto |
+| `full_name` | varchar(150) | no |  |  |
+| `email` | varchar(150) | no |  | UNIQUE |
+| `phone` | varchar(20) | no |  |  |
+| `address` | varchar(255) | yes |  |  |
+| `password_hash` | varchar(255) | no |  |  |
+| `role` | enum('Customer','Pharmacist','Admin','Inventory_Manager','Delivery_Partner') | no |  | index |
+| `last_login` | datetime | yes |  |  |
+| `status` | enum('Active','Inactive','Suspended') | no | 'Active' | index |
+| `created_at` | datetime | no | current_timestamp() |  |
+| `updated_at` | datetime | no | current_timestamp() |  |
+
+Unique: `(email)`
+

@@ -1,6 +1,7 @@
 <?php
 
 // Cart lives in the session for now (would become a cart_items table later).
+// TODO(step 4): move to database
 class Cart extends Model
 {
     /**

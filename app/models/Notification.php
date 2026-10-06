@@ -5,6 +5,7 @@
 // The switches on the Settings page decide which types are SHOWN (the list,
 // the tabs and the unread badge). Hidden ones are kept, not deleted, so
 // switching a type back on brings them back.
+// TODO(step 4): move to database
 class Notification extends Model
 {
     private static function seed(): array

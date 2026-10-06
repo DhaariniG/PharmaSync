@@ -10,16 +10,6 @@ class InventoryMedicine extends Model
     protected string $table = 'medicines';
 
     /**
-     * This module already has a real, populated database, so it always uses
-     * MySQL. The base class returns null while DB_ENABLED is false (that flag
-     * is shared by the whole team), so we skip that check for this model only.
-     */
-    protected function db(): ?PDO
-    {
-        return Database::getConnection();
-    }
-
-    /**
      * Every medicine, with its category name and its total stock.
      * Stock = the sum of quantity over that medicine's Available batches.
      * LEFT JOIN means a medicine with no batches still appears (stock 0).
@@ -35,9 +25,10 @@ class InventoryMedicine extends Model
                FROM medicines m
                JOIN medicine_categories c ON c.category_id = m.category_id
           LEFT JOIN stock_batches b ON b.medicine_id = m.medicine_id
-                                   AND b.status = 'Available'
+                                   AND b.status = :batch_status
            GROUP BY m.medicine_id
-           ORDER BY m.name" . $paging
+           ORDER BY m.name" . $paging,
+            ['batch_status' => Status::BATCH_AVAILABLE]
         );
     }
 

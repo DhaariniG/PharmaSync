@@ -16,6 +16,7 @@ Thumbs.db
 
 # Local database dumps
 *.sql.bak
+backups/
 
 # Personal mail credentials (see config/local.example.php)
 config/local.php

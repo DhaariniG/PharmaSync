@@ -91,6 +91,9 @@ class PharmacistSaleController extends Controller
             $this->fail('/pharmacist/sales', $model->error);
         }
 
+        (new AuditLog())->record(Status::ACTION_CREATE, Status::MODULE_ORDER,
+            'POS sale #POS-' . $orderId . ' created (' . count($items) . ' item(s), ' . $paymentMethod . ')');
+
         $this->redirect('/pharmacist/sales/' . $orderId . '/completed');
     }
 
@@ -177,6 +180,9 @@ class PharmacistSaleController extends Controller
             $this->fail($back, $model->error);
         }
 
+        (new AuditLog())->record(Status::ACTION_UPDATE, Status::MODULE_ORDER,
+            'POS sale #POS-' . $order['order_id'] . ' quantities edited');
+
         $this->flash('success', 'Quantities updated.');
         $this->redirect('/pharmacist/sales/' . $order['order_id'] . '/bill');
     }
@@ -203,6 +209,9 @@ class PharmacistSaleController extends Controller
         if (!$model->cancelSale((int) $order['order_id'], (int) Session::id(), $type, $reason)) {
             $this->fail('/pharmacist/history', $model->error);
         }
+
+        (new AuditLog())->record(Status::ACTION_UPDATE, Status::MODULE_ORDER,
+            'POS sale #POS-' . $order['order_id'] . ' ' . strtolower($type) . ': ' . $reason);
 
         $this->flash('success', 'Sale #POS-' . $order['order_id'] . ' marked as ' . strtolower($type) . '. Stock was restored.');
         $this->redirect('/pharmacist/history');

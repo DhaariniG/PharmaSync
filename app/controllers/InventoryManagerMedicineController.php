@@ -66,7 +66,9 @@ class InventoryManagerMedicineController extends Controller
             return;
         }
 
-        $model->create($data);
+        $newId = $model->create($data);
+        (new AuditLog())->record(Status::ACTION_CREATE, Status::MODULE_INVENTORY,
+            'Added medicine #' . $newId . ' "' . $data['name'] . '"');
         $this->flash('success', 'Medicine "' . $data['name'] . '" was added.');
         $this->redirect('/InventoryManager/medicines');
     }
@@ -107,6 +109,8 @@ class InventoryManagerMedicineController extends Controller
         }
 
         $model->update($id, $data);
+        (new AuditLog())->record(Status::ACTION_UPDATE, Status::MODULE_INVENTORY,
+            'Updated medicine #' . $id . ' "' . $data['name'] . '" (status ' . $data['status'] . ')');
         $this->flash('success', 'Medicine "' . $data['name'] . '" was updated.');
         $this->redirect('/InventoryManager/medicines');
     }
@@ -125,6 +129,8 @@ class InventoryManagerMedicineController extends Controller
 
         try {
             $model->delete((int) $id);
+            (new AuditLog())->record(Status::ACTION_DELETE, Status::MODULE_INVENTORY,
+                'Deleted medicine #' . (int) $id . ' "' . $medicine['name'] . '"');
             $this->flash('success', 'Medicine "' . $medicine['name'] . '" was deleted.');
         } catch (PDOException $e) {
             // MySQL refuses to delete a medicine that batches, orders or

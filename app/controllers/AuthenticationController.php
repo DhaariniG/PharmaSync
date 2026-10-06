@@ -55,15 +55,23 @@ class AuthenticationController extends Controller
         $valid = password_verify($password, $user['password_hash'] ?? self::DUMMY_HASH);
 
         if (!$user || !$valid) {
+            // Only a known email can be logged: audit_log.user_id is required.
+            if ($user) {
+                (new AuditLog())->record(Status::ACTION_OTHER, Status::MODULE_AUTHENTICATION,
+                    'Failed login: wrong password', (int) $user['user_id']);
+            }
             $this->backTo('login', 'Invalid email or password.');
         }
 
         if (($user['status'] ?? 'Active') !== 'Active') {
+            (new AuditLog())->record(Status::ACTION_OTHER, Status::MODULE_AUTHENTICATION,
+                'Failed login: account is ' . $user['status'], (int) $user['user_id']);
             $this->backTo('login', 'Your account is suspended or inactive. Please contact the pharmacy.');
         }
 
         Session::login(User::toSessionUser($user));
         $userModel->recordLogin((int) $user['user_id']);
+        (new AuditLog())->record(Status::ACTION_LOGIN, Status::MODULE_AUTHENTICATION, 'Logged in');
 
         // Send them back to the page they originally asked for, if it was
         // one of their own pages. requireAuth() stores it.
@@ -247,6 +255,9 @@ class AuthenticationController extends Controller
     public function logout(): void
     {
         $this->verifyCsrf();
+
+        // Record before the session is cleared, while we still know who it is.
+        (new AuditLog())->record(Status::ACTION_LOGOUT, Status::MODULE_AUTHENTICATION, 'Logged out');
 
         Session::logout();
 

@@ -7,10 +7,8 @@
  *   - ALWAYS use the helpers below or your own prepared statement.
  *     Never concatenate a variable into a query string.
  *
- * While DB_ENABLED is false, db() returns null and each model serves its
- * own sample data from the session. The shape of that sample data must
- * match the columns in database/001_schema.sql, so that switching the flag
- * on later changes the model and nothing else.
+ * There is ONE way to reach the database: $this->db(), which returns the
+ * shared Database connection. Models must not override it.
  *
  * Rows come back as ASSOCIATIVE ARRAYS ($row['name']), not objects. Every
  * view in the project is written that way - do not change it.
@@ -20,20 +18,14 @@ class Model
     /** Child classes may set this, e.g. protected string $table = 'medicines'; */
     protected string $table = '';
 
-    /** PDO connection, or null while the project still runs on sample data. */
-    protected function db(): ?PDO
+    /** The shared PDO connection (one per request, see app/core/Database.php). */
+    protected function db(): PDO
     {
-        return DB_ENABLED ? Database::getConnection() : null;
-    }
-
-    /** True when this model should read from MySQL rather than the session. */
-    protected function hasDb(): bool
-    {
-        return DB_ENABLED;
+        return Database::getConnection();
     }
 
     /* ==================================================================
-     * Query helpers - only usable once DB_ENABLED is true
+     * Query helpers
      * ================================================================== */
 
     /*
@@ -116,32 +108,5 @@ class Model
         $data['__id'] = $id;
 
         return $this->exec($sql, $data);
-    }
-
-    /* ==================================================================
-     * Sample data helpers - delete once DB_ENABLED is true
-     * ================================================================== */
-
-    /**
-     * Read a session key, seeding it the first time.
-     *
-     *   $orders = $this->seeded('orders', fn() => $this->sampleOrders());
-     *
-     * Stale sample data is cleared by the SEED_VERSION check in
-     * public/index.php, so remember to list your keys in
-     * SEEDED_SESSION_KEYS and to bump SEED_VERSION when a shape changes.
-     */
-    protected function seeded(string $key, callable $seed): array
-    {
-        if (!isset($_SESSION[$key])) {
-            $_SESSION[$key] = $seed();
-        }
-        return $_SESSION[$key];
-    }
-
-    /** Overwrite a session key. */
-    protected function sessionPut(string $key, array $value): void
-    {
-        $_SESSION[$key] = $value;
     }
 }

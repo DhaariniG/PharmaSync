@@ -29,6 +29,7 @@
  *   The shared `medicines` table has no pack columns yet. When the DB is
  *   on, the Inventory Manager's table needs these three (group decision).
  */
+// TODO(step 4): move to database
 class CustomerMedicine extends Model
 {
     /** Plural of each pack unit, for "2 strips", "3 boxes". */

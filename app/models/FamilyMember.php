@@ -16,16 +16,11 @@
  * simply the member whose relationship is 'Self', so the Health Profile card
  * on the profile page and a member's own card use the same storage.
  *
- * Both paths are written: while DB_ENABLED is false the data lives in the
- * session, and the moment it is true the same methods run SQL against
- * family_members and family_member_health_flags
- * (database/003_add_customer_profile_tables.sql). Controllers and views do
- * not change either way.
+ * Tables: family_members and family_member_health_flags
+ * (database/003_add_customer_profile_tables.sql).
  */
 class FamilyMember extends Model
 {
-    use UsesCustomerDatabase;   // MySQL when CUSTOMER_DB_ENABLED is on
-
     protected string $table = 'family_members';
 
     /** Health flags are a child table, so they need their own name. */
@@ -36,58 +31,9 @@ class FamilyMember extends Model
     /** A health flag is one of these. 'allergy' and 'condition' match the ENUM. */
     public const FLAG_TYPES = ['allergy', 'condition'];
 
-    /* ==================================================================
-     * Sample data (used only while DB_ENABLED is false)
-     * ================================================================== */
-
-    private static function seed(int $userId): array
-    {
-        // Only the demo customer (user 1) gets the sample family. Anyone who
-        // registered gets just their own 'Self' record, built from their
-        // account, so a new account never shows Nadeesha's family.
-        if ($userId !== DEMO_CUSTOMER_ID) {
-            $me = Session::user() ?? [];
-            return [[
-                'id' => 1, 'user_id' => $userId, 'name' => (string) ($me['name'] ?? 'Me'),
-                'relationship' => 'Self', 'date_of_birth' => (string) ($me['dob'] ?? ''),
-                'notes' => '', 'flags' => [],
-            ]];
-        }
-
-        return [
-            [
-                'id' => 1, 'user_id' => $userId, 'name' => 'Nadeesha Perera',
-                'relationship' => 'Self', 'date_of_birth' => '1990-05-14', 'notes' => '',
-                'flags' => [
-                    ['id' => 1, 'type' => 'allergy',   'value' => 'Penicillin'],
-                    ['id' => 2, 'type' => 'allergy',   'value' => 'Peanuts'],
-                    ['id' => 3, 'type' => 'condition', 'value' => 'Hypertension'],
-                ],
-            ],
-            [
-                'id' => 2, 'user_id' => $userId, 'name' => 'Kamal Wijesinghe',
-                'relationship' => 'Father', 'date_of_birth' => '1958-02-20',
-                'notes' => 'Takes Metformin for diabetes.',
-                'flags' => [
-                    ['id' => 4, 'type' => 'condition', 'value' => 'Type 2 Diabetes'],
-                    ['id' => 5, 'type' => 'allergy',   'value' => 'Sulfa drugs'],
-                ],
-            ],
-        ];
-    }
-
-    private function &store(int $userId): array
-    {
-        if (!isset($_SESSION['family_members']) || !is_array($_SESSION['family_members'])) {
-            $_SESSION['family_members'] = self::seed($userId);
-        }
-        return $_SESSION['family_members'];
-    }
-
     /**
-     * Fill in any key an older session might be missing, so a browser that
-     * was open before this feature was added does not throw undefined-index
-     * notices. Saves the group a SEED_VERSION bump.
+     * Turn NULL notes / date_of_birth into '' so the views can print them
+     * without checking for NULL first.
      */
     private function normalise(array $member): array
     {
@@ -97,18 +43,6 @@ class FamilyMember extends Model
         return $member;
     }
 
-    /** Next free flag id across every member of this account. */
-    private function nextFlagId(int $userId): int
-    {
-        $max = 0;
-        foreach ($this->store($userId) as $m) {
-            foreach (($m['flags'] ?? []) as $f) {
-                $max = max($max, (int) $f['id']);
-            }
-        }
-        return $max + 1;
-    }
-
     /* ==================================================================
      * READ
      * ================================================================== */
@@ -116,51 +50,30 @@ class FamilyMember extends Model
     /** Every member on this account, the account holder first. */
     public function forUser(int $userId): array
     {
-        if ($this->hasDb()) {
-            $members = $this->fetchAll(
-                "SELECT id, user_id, name, relationship, date_of_birth, notes
-                   FROM {$this->table}
-                  WHERE user_id = :user_id
-               ORDER BY (relationship = 'Self') DESC, name",
-                ['user_id' => $userId]
-            );
-
-            // Every account has a 'Self' record. A newly registered account
-            // gets it here, the first time anything asks for its members.
-            if (!in_array('Self', array_column($members, 'relationship'), true)
-                && $this->createAccountHolder($userId)) {
-                return $this->forUser($userId);
-            }
-
-            foreach ($members as $i => $m) {
-                $members[$i] = $this->normalise($m);
-                $members[$i]['flags'] = $this->fetchAll(
-                    "SELECT id, type, value
-                       FROM {$this->flagTable}
-                      WHERE member_id = :member_id
-                   ORDER BY type, value",
-                    ['member_id' => (int) $m['id']]
-                );
-            }
-
-            return $members;
-        }
-
-        $members = array_filter(
-            $this->store($userId),
-            fn($m) => (int) $m['user_id'] === $userId
+        $members = $this->fetchAll(
+            "SELECT id, user_id, name, relationship, date_of_birth, notes
+               FROM {$this->table}
+              WHERE user_id = :user_id
+           ORDER BY (relationship = 'Self') DESC, name",
+            ['user_id' => $userId]
         );
 
-        // Account holder first, then everyone else by name.
-        usort($members, function ($a, $b) {
-            $selfA = $a['relationship'] === 'Self' ? 0 : 1;
-            $selfB = $b['relationship'] === 'Self' ? 0 : 1;
-            return $selfA === $selfB ? strcasecmp($a['name'], $b['name']) : $selfA <=> $selfB;
-        });
+        // Every account has a 'Self' record. A newly registered account
+        // gets it here, the first time anything asks for its members.
+        if (!in_array('Self', array_column($members, 'relationship'), true)
+            && $this->createAccountHolder($userId)) {
+            return $this->forUser($userId);
+        }
 
-        $members = array_values($members);
         foreach ($members as $i => $m) {
             $members[$i] = $this->normalise($m);
+            $members[$i]['flags'] = $this->fetchAll(
+                "SELECT id, type, value
+                   FROM {$this->flagTable}
+                  WHERE member_id = :member_id
+               ORDER BY type, value",
+                ['member_id' => (int) $m['id']]
+            );
         }
 
         return $members;
@@ -211,7 +124,7 @@ class FamilyMember extends Model
      * ================================================================== */
 
     /**
-     * Insert the 'Self' row for an account from its users row (DB only).
+     * Insert the 'Self' row for an account from its users row.
      * Returns false if the account does not exist.
      */
     private function createAccountHolder(int $userId): bool
@@ -252,31 +165,16 @@ class FamilyMember extends Model
         $dob   = self::cleanDate($data['date_of_birth'] ?? '');
         $notes = mb_substr(trim((string) ($data['notes'] ?? '')), 0, 255);
 
-        if ($this->hasDb()) {
-            $id = $this->insertRow([
-                'user_id'       => $userId,
-                'name'          => $name,
-                'relationship'  => $relationship,
-                'date_of_birth' => $dob !== '' ? $dob : null,
-                'notes'         => $notes,
-            ]);
+        $id = $this->insertRow([
+            'user_id'       => $userId,
+            'name'          => $name,
+            'relationship'  => $relationship,
+            'date_of_birth' => $dob !== '' ? $dob : null,
+            'notes'         => $notes,
+        ]);
 
-            return $this->find($userId, $id) ?? [
-                'id'            => $id,
-                'user_id'       => $userId,
-                'name'          => $name,
-                'relationship'  => $relationship,
-                'date_of_birth' => $dob,
-                'notes'         => $notes,
-                'flags'         => [],
-            ];
-        }
-
-        $store = &$this->store($userId);
-        $ids   = array_column($store, 'id');
-
-        $member = [
-            'id'            => ($ids ? max($ids) : 0) + 1,
+        return $this->find($userId, $id) ?? [
+            'id'            => $id,
             'user_id'       => $userId,
             'name'          => $name,
             'relationship'  => $relationship,
@@ -284,9 +182,6 @@ class FamilyMember extends Model
             'notes'         => $notes,
             'flags'         => [],
         ];
-
-        $store[] = $member;
-        return $member;
     }
 
     /* ==================================================================
@@ -326,37 +221,24 @@ class FamilyMember extends Model
             return null;
         }
 
-        if ($this->hasDb()) {
-            $this->exec(
-                "UPDATE {$this->table}
-                    SET name = :name,
-                        relationship = :relationship,
-                        date_of_birth = :date_of_birth,
-                        notes = :notes
-                  WHERE id = :id AND user_id = :user_id",
-                [
-                    'name'          => $changes['name'],
-                    'relationship'  => $changes['relationship'],
-                    'date_of_birth' => $changes['date_of_birth'] !== '' ? $changes['date_of_birth'] : null,
-                    'notes'         => $changes['notes'],
-                    'id'            => $id,
-                    'user_id'       => $userId,
-                ]
-            );
+        $this->exec(
+            "UPDATE {$this->table}
+                SET name = :name,
+                    relationship = :relationship,
+                    date_of_birth = :date_of_birth,
+                    notes = :notes
+              WHERE id = :id AND user_id = :user_id",
+            [
+                'name'          => $changes['name'],
+                'relationship'  => $changes['relationship'],
+                'date_of_birth' => $changes['date_of_birth'] !== '' ? $changes['date_of_birth'] : null,
+                'notes'         => $changes['notes'],
+                'id'            => $id,
+                'user_id'       => $userId,
+            ]
+        );
 
-            return $this->find($userId, $id);
-        }
-
-        $store = &$this->store($userId);
-        foreach ($store as &$m) {
-            if ((int) $m['id'] === $id && (int) $m['user_id'] === $userId) {
-                $m = array_merge($this->normalise($m), $changes);
-                return $m;
-            }
-        }
-        unset($m);
-
-        return null;
+        return $this->find($userId, $id);
     }
 
     /* ==================================================================
@@ -375,29 +257,16 @@ class FamilyMember extends Model
             return false;
         }
 
-        if ($this->hasDb()) {
-            // Flags go first in case the FK is created without ON DELETE CASCADE.
-            $this->exec(
-                "DELETE FROM {$this->flagTable} WHERE member_id = :member_id",
-                ['member_id' => $id]
-            );
+        // Flags go first in case the FK is created without ON DELETE CASCADE.
+        $this->exec(
+            "DELETE FROM {$this->flagTable} WHERE member_id = :member_id",
+            ['member_id' => $id]
+        );
 
-            return $this->exec(
-                "DELETE FROM {$this->table} WHERE id = :id AND user_id = :user_id",
-                ['id' => $id, 'user_id' => $userId]
-            ) > 0;
-        }
-
-        $store = &$this->store($userId);
-        foreach ($store as $i => $m) {
-            if ((int) $m['id'] === $id && (int) $m['user_id'] === $userId) {
-                unset($store[$i]);
-                $store = array_values($store);
-                return true;
-            }
-        }
-
-        return false;
+        return $this->exec(
+            "DELETE FROM {$this->table} WHERE id = :id AND user_id = :user_id",
+            ['id' => $id, 'user_id' => $userId]
+        ) > 0;
     }
 
     /** The account holder's own record must always exist. */
@@ -455,29 +324,13 @@ class FamilyMember extends Model
             }
         }
 
-        if ($this->hasDb()) {
-            $id = $this->insertRow([
-                'member_id' => $memberId,
-                'type'      => $type,
-                'value'     => $value,
-            ], $this->flagTable);
+        $id = $this->insertRow([
+            'member_id' => $memberId,
+            'type'      => $type,
+            'value'     => $value,
+        ], $this->flagTable);
 
-            return ['id' => $id, 'type' => $type, 'value' => $value];
-        }
-
-        $flag  = ['id' => $this->nextFlagId($userId), 'type' => $type, 'value' => $value];
-        $store = &$this->store($userId);
-
-        foreach ($store as &$m) {
-            if ((int) $m['id'] === $memberId && (int) $m['user_id'] === $userId) {
-                $m = $this->normalise($m);
-                $m['flags'][] = $flag;
-                return $flag;
-            }
-        }
-        unset($m);
-
-        return null;
+        return ['id' => $id, 'type' => $type, 'value' => $value];
     }
 
     /** Remove one allergy or condition from one member. */
@@ -487,30 +340,10 @@ class FamilyMember extends Model
             return false;
         }
 
-        if ($this->hasDb()) {
-            return $this->exec(
-                "DELETE FROM {$this->flagTable} WHERE id = :id AND member_id = :member_id",
-                ['id' => $flagId, 'member_id' => $memberId]
-            ) > 0;
-        }
-
-        $store = &$this->store($userId);
-
-        foreach ($store as &$m) {
-            if ((int) $m['id'] === $memberId && (int) $m['user_id'] === $userId) {
-                $m = $this->normalise($m);
-                foreach ($m['flags'] as $i => $f) {
-                    if ((int) $f['id'] === $flagId) {
-                        unset($m['flags'][$i]);
-                        $m['flags'] = array_values($m['flags']);
-                        return true;
-                    }
-                }
-            }
-        }
-        unset($m);
-
-        return false;
+        return $this->exec(
+            "DELETE FROM {$this->flagTable} WHERE id = :id AND member_id = :member_id",
+            ['id' => $flagId, 'member_id' => $memberId]
+        ) > 0;
     }
 
     /* ==================================================================
