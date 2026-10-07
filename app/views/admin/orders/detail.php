@@ -1,88 +1,175 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>PharmaSync — Order Details</title>
-<link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/Admin/tokens.css" />
-<link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/Admin/chrome.css" />
-<link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/Admin/pages.css" />
-</head>
-<body data-page="orders" data-user-name="Admin User" data-user-role="Administrator" data-user-initials="AU">
+<?php
+/**
+ * Order detail (monitor only). Variables: $order, $items, $payments,
+ * $delivery (or null), $issues. No write controls on this screen.
+ *
+ * The schema has no separate rejection / cancellation reason column, so
+ * online_orders.notes is shown (the Pharmacist / Customer steps write the
+ * reason there).
+ */
+require __DIR__ . '/../partials/badges.php';
+$itemsTotal = 0;
+foreach ($items as $item) {
+    $itemsTotal += (float) $item['subtotal'];
+}
+$stopped = in_array($order['status'], [Status::ORDER_REJECTED, Status::ORDER_CANCELLED], true);
+require __DIR__ . '/../partials/layout_top.php';
+?>
 
-<div class="app-shell">
-  <div id="sidebar-root">
-    <?php require APP_PATH . '/views/admin/partials/sidebar.php'; ?>
-  </div>
+<a class="back-link" href="<?= url('/admin/orders') ?>"><i data-lucide="arrow-left"></i> Back to Orders</a>
 
-  <div class="main-col">
-    <div id="topbar-root">
-      <?php require APP_PATH . '/views/admin/partials/topbar.php'; ?>
+<div class="page-head">
+    <div>
+        <h1>Order <?= e($order['order_reference']) ?></h1>
+        <p>Placed <?= e(dt($order['created_at'], 'M d, Y g:i a')) ?> &middot; <?= e($order['delivery_method']) ?>
+           &middot; last updated <?= e(dt($order['updated_at'], 'M d, Y g:i a')) ?></p>
     </div>
-
-    <main class="page-content">
-      <a class="back-link" href="<?= BASE_URL ?>/admin/orders"><i data-lucide="arrow-left"></i> Back to Orders</a>
-
-      <div id="detailRoot"></div>
-
-    </main>
-  </div>
+    <span class="badge <?= $orderBadge[$order['status']] ?? 'badge-gray' ?> badge-lg"><?= e($statusText($order['status'])) ?></span>
 </div>
 
-<script src="<?= asset('assets/js/lucide.min.js') ?>"></script>
-<script src="<?= BASE_URL ?>/assets/js/partials.js"></script>
-<script>
-const ORDERS = {
-  'ORD-9021': { facility:'St. Jude Medical Center', item:'Insulin Glargine (100 Units/mL) - 50 Vials', badge:'badge-amber', badgeLabel:'Urgent', status:'Pending Fulfillment', placed:'12 mins ago', address:'St. Jude Medical Center, Wing C' },
-  'ORD-9022': { facility:'Green Valley Pharmacy', item:'Amoxicillin 500mg - 200 Capsules', badge:'badge-gray', badgeLabel:'Normal', status:'Pending Fulfillment', placed:'45 mins ago', address:'Green Valley Pharmacy, Main St' },
-  'ORD-8995': { facility:'Northside General', item:'Epinephrine Auto-Injectors - 12 Units', badge:'badge-cyan', badgeLabel:'Dispatched', status:'In Transit — 75% (3.2km to destination)', placed:'1 hour ago', address:'Northside General Hospital' },
-  'ORD-8991': { facility:'City Wellness Clinic', item:'Lisinopril 10mg - 15 Bottles', badge:'badge-cyan', badgeLabel:'Dispatched', status:'In Transit — 20% (12.5km to destination)', placed:'40 mins ago', address:'City Wellness Clinic' },
-  'ORD-8940': { facility:'Metro Health Hub', item:'Mixed Pharmaceutical Supplies - Bulk', badge:'badge-teal', badgeLabel:'Delivered', status:'Confirmed by Nurse R. Sims', placed:'1 hour ago', address:'Metro Health Hub' },
-  'ORD-8938': { facility:'Pioneer Rehab Center', item:'Gabapentin 300mg - 400 Units', badge:'badge-teal', badgeLabel:'Delivered', status:'Auto-confirmed (Geofence)', placed:'2 hours ago', address:'Pioneer Rehab Center' },
-  'ORD-4452': { facility:'Address Verification Needed', item:'Flagged shipment — driver on hold', badge:'badge-red', badgeLabel:'Delayed', status:'Address Verification Required', placed:'—', address:'Unverified address' },
-  'ORD-8843': { facility:'David Chen', item:'General pharmacy order', badge:'badge-gray', badgeLabel:'In Transit', status:'Driver: Mike R.', placed:'—', address:"15 King's Cross Road" },
-  'ORD-9110': { facility:'Hospital Central', item:'General pharmacy order', badge:'badge-gray', badgeLabel:'Normal', status:'ETA 12m', placed:'—', address:'Medical Zone, Wing B' },
-  'ORD-7756': { facility:'Anna Richards', item:'General pharmacy order', badge:'badge-red', badgeLabel:'Urgent', status:'Delivered 5m ago', placed:'—', address:'422 Oak Street, Suite 10' },
-};
-
-const id = getParam('id') || 'ORD-9021';
-const o = ORDERS[id] || ORDERS['ORD-9021'];
-
-document.getElementById('detailRoot').innerHTML = `
-  <a class="back-link" style="display:none;"></a>
-  <div class="page-head">
+<?php if ($stopped): ?>
+<div class="callout-critical">
+    <i data-lucide="circle-x"></i>
     <div>
-      <h1>Order ${id}</h1>
-      <p>${o.facility}</p>
+        <div class="t">This order was <?= e(strtolower($order['status'])) ?></div>
+        <div class="b">Reason / notes: <?= e($order['notes'] ?: 'No reason was recorded.') ?></div>
     </div>
-    <div class="page-head-actions">
-      <span class="badge ${o.badge}">${o.badgeLabel}</span>
+</div>
+<?php endif; ?>
+
+<div class="detail-grid">
+    <div>
+        <section class="panel">
+            <div class="panel-header"><h2><i data-lucide="pill"></i> Items</h2></div>
+            <table class="data-table">
+                <thead>
+                    <tr><th>Medicine</th><th>Batch</th><th>Qty</th><th>Unit Price</th><th>Subtotal</th></tr>
+                </thead>
+                <tbody>
+                    <?php if (empty($items)): ?>
+                    <tr><td colspan="5" class="empty-row">This order has no items.</td></tr>
+                    <?php endif; ?>
+                    <?php foreach ($items as $item): ?>
+                    <tr>
+                        <td>
+                            <div class="u-name"><?= e($item['medicine_name']) ?></div>
+                            <?php if ($item['requires_prescription']): ?><div class="u-sub">Prescription item</div><?php endif; ?>
+                        </td>
+                        <td>
+                            <?php if ($item['batch_number']): ?>
+                                <?= e($item['batch_number']) ?>
+                                <div class="u-sub">exp. <?= e(dt($item['expiry_date'], 'M d, Y')) ?></div>
+                            <?php else: ?>
+                                <span class="u-sub">Not allocated yet</span>
+                            <?php endif; ?>
+                        </td>
+                        <td><?= (int) $item['quantity'] ?></td>
+                        <td class="nowrap"><?= money($item['unit_price']) ?></td>
+                        <td class="nowrap"><?= money($item['subtotal']) ?></td>
+                    </tr>
+                    <?php endforeach; ?>
+                </tbody>
+            </table>
+            <div class="detail-section totals">
+                <div class="detail-row"><span class="k">Items</span><span class="v"><?= money($itemsTotal) ?></span></div>
+                <div class="detail-row"><span class="k">Subtotal (order)</span><span class="v"><?= money($order['subtotal']) ?></span></div>
+                <div class="detail-row"><span class="k">Delivery fee</span><span class="v"><?= money($order['delivery_fee']) ?></span></div>
+                <div class="detail-row"><span class="k">Tax</span><span class="v"><?= money($order['tax']) ?></span></div>
+                <div class="detail-row grand"><span class="k">Total</span><span class="v"><?= money($order['total_amount']) ?></span></div>
+            </div>
+        </section>
+
+        <section class="panel section-gap">
+            <div class="panel-header"><h2><i data-lucide="credit-card"></i> Payments</h2></div>
+            <table class="data-table">
+                <thead>
+                    <tr><th>Date</th><th>Method</th><th>Reference</th><th>Amount</th><th>Status</th><th>Collected</th></tr>
+                </thead>
+                <tbody>
+                    <?php if (empty($payments)): ?>
+                    <tr><td colspan="6" class="empty-row">No payment has been recorded for this order.</td></tr>
+                    <?php endif; ?>
+                    <?php foreach ($payments as $payment): ?>
+                    <tr>
+                        <td class="nowrap"><?= e(dt($payment['payment_date'], 'M d, Y g:i a')) ?></td>
+                        <td><?= e($statusText($payment['payment_method'])) ?></td>
+                        <td><?= e($payment['transaction_reference'] ?? '-') ?></td>
+                        <td class="nowrap"><?= money($payment['amount']) ?></td>
+                        <td><span class="badge <?= $paymentBadge[$payment['payment_status']] ?? 'badge-gray' ?>"><?= e($payment['payment_status']) ?></span></td>
+                        <td>
+                            <?php if ($payment['collected_by_name']): ?>
+                                <?= e($payment['collected_by_name']) ?>
+                                <div class="u-sub"><?= e(dt($payment['collected_at'], 'M d, Y g:i a')) ?></div>
+                            <?php else: ?>
+                                <span class="u-sub">-</span>
+                            <?php endif; ?>
+                        </td>
+                    </tr>
+                    <?php endforeach; ?>
+                </tbody>
+            </table>
+        </section>
     </div>
-  </div>
-  <div class="detail-grid">
-    <div class="panel">
-      <div class="detail-section">
-        <h3>Order Details</h3>
-        <div class="detail-row"><span class="k">Item</span><span class="v">${o.item}</span></div>
-        <div class="detail-row"><span class="k">Delivery Address</span><span class="v">${o.address}</span></div>
-        <div class="detail-row"><span class="k">Placed</span><span class="v">${o.placed}</span></div>
-        <div class="detail-row"><span class="k">Status</span><span class="v">${o.status}</span></div>
-      </div>
-    </div>
-    <div class="panel">
-      <div class="panel-header"><h2>Actions</h2></div>
-      <div class="action-list">
-        <button class="btn btn-primary" id="packBtn"><i data-lucide="package"></i> Mark as Packed</button>
-        <button class="btn btn-outline" id="trackBtn"><i data-lucide="map-pin"></i> Track GPS</button>
-        <button class="btn btn-outline" id="cancelBtn"><i data-lucide="x"></i> Cancel Order</button>
-      </div>
-    </div>
-  </div>
-`;
-if (window.lucide) lucide.createIcons();
-document.getElementById('packBtn').addEventListener('click', () => showToast('Order ' + id + ' marked as packed'));
-document.getElementById('trackBtn').addEventListener('click', () => showToast('Opening live GPS tracking…'));
-document.getElementById('cancelBtn').addEventListener('click', () => showToast('Order ' + id + ' cancelled', '<?= BASE_URL ?>/admin/orders'));
-</script>
-</body>
-</html>
+
+    <aside>
+        <section class="panel">
+            <div class="panel-header"><h2><i data-lucide="user"></i> Customer</h2></div>
+            <div class="detail-section">
+                <div class="detail-row"><span class="k">Name</span><span class="v"><?= e($order['customer_name']) ?></span></div>
+                <div class="detail-row"><span class="k">Email</span><span class="v"><?= e($order['customer_email']) ?></span></div>
+                <div class="detail-row"><span class="k">Phone</span><span class="v"><?= e($order['customer_phone']) ?></span></div>
+                <div class="detail-row">
+                    <span class="k">Ordered for</span>
+                    <span class="v">
+                        <?= $order['family_member_name']
+                            ? e($order['family_member_name'] . ' (' . $order['family_member_relationship'] . ')')
+                            : 'The account holder' ?>
+                    </span>
+                </div>
+                <?php if ($order['prescription_id']): ?>
+                <div class="detail-row"><span class="k">Prescription</span><span class="v">#<?= (int) $order['prescription_id'] ?></span></div>
+                <?php endif; ?>
+                <?php if (!$stopped && $order['notes']): ?>
+                <div class="detail-row"><span class="k">Notes</span><span class="v"><?= e($order['notes']) ?></span></div>
+                <?php endif; ?>
+            </div>
+        </section>
+
+        <section class="panel section-gap">
+            <div class="panel-header"><h2><i data-lucide="truck"></i> Delivery</h2></div>
+            <div class="detail-section">
+                <?php if ($order['delivery_method'] !== Status::METHOD_DELIVERY): ?>
+                    <p class="muted-note">Pickup order: collected at the pharmacy, no delivery.</p>
+                <?php else: ?>
+                    <div class="detail-row"><span class="k">Address</span><span class="v"><?= e($order['delivery_address'] ?? '-') ?></span></div>
+                    <?php if (!$delivery): ?>
+                        <p class="muted-note">No delivery record yet. It is created when the order is Ready for dispatch.</p>
+                    <?php else: ?>
+                        <div class="detail-row">
+                            <span class="k">Status</span>
+                            <span class="v"><span class="badge <?= $deliveryBadge[$delivery['status']] ?? 'badge-gray' ?>"><?= e($statusText($delivery['status'])) ?></span></span>
+                        </div>
+                        <div class="detail-row"><span class="k">Delivery Partner</span><span class="v"><?= e($delivery['partner_name'] ?? 'Not assigned') ?></span></div>
+                        <div class="detail-row"><span class="k">Assigned</span><span class="v"><?= e(dt($delivery['assigned_at'], 'M d, Y g:i a')) ?></span></div>
+                        <div class="detail-row"><span class="k">Delivered</span><span class="v"><?= e(dt($delivery['delivered_at'], 'M d, Y g:i a')) ?></span></div>
+                        <a class="panel-footer-link" href="<?= url('/admin/deliveries/detail?id=' . (int) $delivery['delivery_id']) ?>">Open delivery #<?= (int) $delivery['delivery_id'] ?></a>
+                    <?php endif; ?>
+                <?php endif; ?>
+            </div>
+            <?php if ($issues): ?>
+            <div class="detail-section">
+                <h3>Delivery issues</h3>
+                <?php foreach ($issues as $issue): ?>
+                    <div class="issue">
+                        <b><?= e($statusText($issue['issue_type'])) ?></b>
+                        <span class="u-sub"><?= e(dt($issue['reported_at'], 'M d, Y g:i a')) ?> by <?= e($issue['reported_by_name']) ?></span>
+                        <div><?= e($issue['description'] ?? '') ?></div>
+                    </div>
+                <?php endforeach; ?>
+            </div>
+            <?php endif; ?>
+        </section>
+    </aside>
+</div>
+
+<?php require __DIR__ . '/../partials/layout_bottom.php'; ?>

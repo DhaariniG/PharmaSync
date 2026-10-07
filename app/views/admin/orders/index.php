@@ -1,689 +1,195 @@
-<!DOCTYPE html>
-<html lang="en">
+<?php
+/**
+ * Orders (monitor only). Variables: $orders (online tab), $counter_sales
+ * (counter tab), $counts (per status), $filters, $statuses, $methods, paging.
+ * There are no write controls on this screen.
+ */
+require __DIR__ . '/../partials/badges.php';
+$isCounter = $filters['tab'] === 'counter';
 
-<head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+// Link to the online tab with one status picked, keeping the other filters.
+$statusLink = function (string $status) use ($filters): string {
+    $query = array_filter([
+        'status'    => $status,
+        'method'    => $filters['method'],
+        'date_from' => $filters['date_from'],
+        'date_to'   => $filters['date_to'],
+        'q'         => $filters['q'],
+    ], fn($value) => $value !== '');
+    return url('/admin/orders') . ($query ? '?' . http_build_query($query) : '');
+};
+require __DIR__ . '/../partials/layout_top.php';
+?>
 
-    <title>PharmaSync — Orders Management</title>
-
-    <link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/Admin/tokens.css" />
-    <link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/Admin/chrome.css" />
-    <link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/Admin/pages.css" />
-</head>
-
-<body
-    data-page="orders"
-    data-user-name="Admin User"
-    data-user-role="Administrator"
-    data-user-initials="AU"
->
-
-<div class="app-shell">
-
-    <!-- =========================
-         SIDEBAR
-    ========================== -->
-    <div id="sidebar-root">
-        <?php require APP_PATH . '/views/admin/partials/sidebar.php'; ?>
+<div class="page-head">
+    <div>
+        <h1>Orders</h1>
+        <p>Monitor online orders and counter sales. Orders are handled by the Pharmacist, the Customer and the Delivery Partner.</p>
     </div>
-
-
-    <!-- =========================
-         MAIN COLUMN
-    ========================== -->
-    <div class="main-col">
-
-        <!-- Topbar -->
-        <div id="topbar-root">
-            <?php require APP_PATH . '/views/admin/partials/topbar.php'; ?>
-        </div>
-
-
-        <!-- =========================
-             PAGE CONTENT
-        ========================== -->
-        <main class="page-content">
-
-
-            <!-- =========================
-                 PAGE HEADER
-            ========================== -->
-            <div class="page-head">
-
-                <div>
-                    <h1>Orders Management</h1>
-
-                    <p>
-                        Real-time pharmaceutical supply chain monitoring.
-                    </p>
-                </div>
-
-
-                <div class="page-head-actions">
-
-                    <button class="btn btn-outline">
-                        <i data-lucide="filter"></i>
-                        Filter View
-                    </button>
-
-                    <a
-                        href="<?= BASE_URL ?>/admin/orders/create"
-                        class="btn btn-primary"
-                    >
-                        <i data-lucide="plus"></i>
-                        Create New Order
-                    </a>
-
-                </div>
-
-            </div>
-
-
-
-            <!-- =========================
-                 ORDER STATISTICS
-            ========================== -->
-            <div class="stat-grid cols-4">
-
-
-                <!-- Active Orders -->
-                <div class="stat-card">
-
-                    <div class="stat-label">
-
-                        Active Orders
-
-                        <i
-                            data-lucide="shopping-basket"
-                            style="
-                                width:16px;
-                                height:16px;
-                                color:var(--teal-600);
-                            "
-                        ></i>
-
-                    </div>
-
-                    <div class="stat-value">
-                        1,284
-                    </div>
-
-                </div>
-
-
-
-                <!-- Pending Fulfillment -->
-                <div class="stat-card">
-
-                    <div class="stat-label">
-
-                        Pending Fulfillment
-
-                        <i
-                            data-lucide="clipboard"
-                            style="
-                                width:16px;
-                                height:16px;
-                                color:#b45309;
-                            "
-                        ></i>
-
-                    </div>
-
-                    <div class="stat-value">
-                        42
-                    </div>
-
-                </div>
-
-
-
-                <!-- In Transit -->
-                <div class="stat-card">
-
-                    <div class="stat-label">
-
-                        In Transit
-
-                        <i
-                            data-lucide="truck"
-                            style="
-                                width:16px;
-                                height:16px;
-                                color:var(--teal-600);
-                            "
-                        ></i>
-
-                    </div>
-
-                    <div class="stat-value">
-                        156
-                    </div>
-
-                </div>
-
-
-
-                <!-- Completed -->
-                <div class="stat-card">
-
-                    <div class="stat-label">
-
-                        Completed (24H)
-
-                        <i
-                            data-lucide="circle-check"
-                            style="
-                                width:16px;
-                                height:16px;
-                                color:var(--green-600);
-                            "
-                        ></i>
-
-                    </div>
-
-                    <div class="stat-value">
-                        892
-                    </div>
-
-                </div>
-
-            </div>
-
-
-
-            <!-- =========================
-                 URGENT ORDERS WARNING
-            ========================== -->
-            <div class="banner-warn orders-banner">
-
-                <div class="banner-warn-left">
-
-                    <i data-lucide="triangle-alert"></i>
-
-                    <div>
-
-                        <div class="banner-warn-title">
-                            Urgent Orders Attention Required
-                        </div>
-
-                        <div class="banner-warn-body">
-                            3 Life-critical medication orders have exceeded
-                            the 30-minute fulfillment window.
-                        </div>
-
-                    </div>
-
-                </div>
-
-
-                <a
-                    href="<?= BASE_URL ?>/admin/orders/urgent"
-                    class="btn btn-dark"
-                >
-                    View Urgent Queue
-                </a>
-
-            </div>
-
-
-
-            <!-- ==================================================
-                 ORDER KANBAN GRID
-
-                 Row 1:
-                 Pending Fulfillment | In Transit
-
-                 Row 2:
-                 Completed Orders - Full Width
-            =================================================== -->
-            <div class="kanban-grid">
-
-
-                <!-- =============================================
-                     PENDING FULFILLMENT
-                ============================================== -->
-                <div class="kanban-col">
-
-                    <div class="kanban-col-header">
-
-                        <div class="kanban-col-title">
-
-                            <span class="dot dot-amber"></span>
-
-                            Pending Fulfillment
-
-                            <span class="kanban-col-count">
-                                14
-                            </span>
-
-                        </div>
-
-
-                        <button
-                            class="icon-btn"
-                            style="
-                                border:none;
-                                width:26px;
-                                height:26px;
-                            "
-                        >
-                            <i
-                                data-lucide="more-vertical"
-                                style="
-                                    width:16px;
-                                    height:16px;
-                                "
-                            ></i>
-                        </button>
-
-                    </div>
-
-
-                    <div class="kanban-col-body">
-
-
-                        <!-- Pending Order 1 -->
-                        <div class="order-card">
-
-                            <div class="order-card-top">
-
-                                <span class="badge badge-amber">
-                                    Urgent
-                                </span>
-
-                                <span class="oc-id">
-                                    #ORD-9021
-                                </span>
-
-                            </div>
-
-
-                            <div class="oc-title">
-                                22, Kotte Road, Kotte
-                            </div>
-
-
-                            <div class="oc-desc">
-                                Insulin Glargine - 50 Vials
-                            </div>
-
-
-                            <div class="oc-meta">
-
-                                <span></span>
-
-                                <a
-                                    class="oc-link"
-                                    href="<?= BASE_URL ?>/admin/orders/detail?id=ORD-9021"
-                                >
-                                    Begin Packing
-                                </a>
-
-                            </div>
-
-                        </div>
-
-
-
-                        <!-- Pending Order 2 -->
-                        <div class="order-card">
-
-                            <div class="order-card-top">
-
-                                <span class="badge badge-gray">
-                                    Normal
-                                </span>
-
-                                <span class="oc-id">
-                                    #ORD-9022
-                                </span>
-
-                            </div>
-
-
-                            <div class="oc-title">
-                                64, Navinna Road
-                            </div>
-
-
-                            <div class="oc-desc">
-                                Amoxicillin 500mg - 200 Capsules
-                            </div>
-
-
-                            <div class="oc-meta">
-
-                                <span></span>
-
-                                <a
-                                    class="oc-link"
-                                    href="<?= BASE_URL ?>/admin/orders/detail?id=ORD-9022"
-                                >
-                                    Begin Packing
-                                </a>
-
-                            </div>
-
-                        </div>
-
-                    </div>
-
-                </div>
-
-
-
-                <!-- =============================================
-                     IN TRANSIT
-                ============================================== -->
-                <div class="kanban-col">
-
-                    <div class="kanban-col-header">
-
-                        <div class="kanban-col-title">
-
-                            <span class="dot dot-cyan"></span>
-
-                            In Transit
-
-                            <span class="kanban-col-count">
-                                28
-                            </span>
-
-                        </div>
-
-
-                        <button
-                            class="icon-btn"
-                            style="
-                                border:none;
-                                width:26px;
-                                height:26px;
-                            "
-                        >
-
-                            <i
-                                data-lucide="more-vertical"
-                                style="
-                                    width:16px;
-                                    height:16px;
-                                "
-                            ></i>
-
-                        </button>
-
-                    </div>
-
-
-                    <div class="kanban-col-body">
-
-
-                        <!-- Transit Order 1 -->
-                        <div class="order-card">
-
-                            <div class="order-card-top">
-
-                                <span class="badge badge-cyan">
-                                    Dispatched
-                                </span>
-
-                                <span class="oc-id">
-                                    #ORD-8995
-                                </span>
-
-                            </div>
-
-
-                            <div class="oc-title">
-                                23, Astoria, Re de Mel R
-                            </div>
-
-
-                            <div class="oc-desc">
-                                Epinephrine Auto-Injectors - 12 Units
-                            </div>
-
-
-                            <div class="oc-progress-row">
-                                <b></b>
-                            </div>
-
-
-                            <!-- Corrected Progress Bar -->
-                            <div class="bar-track">
-
-                                <div
-                                    class="bar-fill"
-                                    style="width:75%;"
-                                ></div>
-
-                            </div>
-
-
-                            <div class="oc-loc">
-
-                                <span></span>
-
-                                <a
-                                    class="oc-link"
-                                    href="<?= BASE_URL ?>/admin/orders/detail?id=ORD-8995"
-                                ></a>
-
-                            </div>
-
-                        </div>
-
-
-
-                        <!-- Transit Order 2 -->
-                        <div class="order-card">
-
-                            <div class="order-card-top">
-
-                                <span class="badge badge-cyan">
-                                    Dispatched
-                                </span>
-
-                                <span class="oc-id">
-                                    #ORD-8991
-                                </span>
-
-                            </div>
-
-
-                            <div class="oc-title">
-                                24, Reid Avenue
-                            </div>
-
-
-                            <div class="oc-desc">
-                                Lisinopril 10mg - 15 Bottles
-                            </div>
-
-
-                            <!-- Corrected Progress Bar -->
-                            <div class="bar-track">
-
-                                <div
-                                    class="bar-fill"
-                                    style="width:20%;"
-                                ></div>
-
-                            </div>
-
-
-                            <div class="oc-loc">
-
-                                <span></span>
-
-                                <a
-                                    class="oc-link"
-                                    href="<?= BASE_URL ?>/admin/orders/detail?id=ORD-8991"
-                                ></a>
-
-                            </div>
-
-                        </div>
-
-                    </div>
-
-                </div>
-
-
-
-                <!-- =============================================
-                     COMPLETED ORDERS
-                     This section spans BOTH grid columns
-                ============================================== -->
-                <div class="kanban-col completed-orders">
-
-                    <div class="kanban-col-header">
-
-                        <div class="kanban-col-title">
-
-                            <span class="dot dot-green"></span>
-
-                            Completed Orders
-
-                            <span class="kanban-col-count">
-                                452
-                            </span>
-
-                        </div>
-
-
-                        <button
-                            class="icon-btn"
-                            style="
-                                border:none;
-                                width:26px;
-                                height:26px;
-                            "
-                        >
-
-                            <i
-                                data-lucide="more-vertical"
-                                style="
-                                    width:16px;
-                                    height:16px;
-                                "
-                            ></i>
-
-                        </button>
-
-                    </div>
-
-
-                    <div class="kanban-col-body">
-
-
-                        <!-- Completed Order 1 -->
-                        <div class="order-card">
-
-                            <div class="order-card-top">
-
-                                <span class="badge badge-teal">
-                                    Delivered
-                                </span>
-
-                                <span class="oc-id">
-                                    #ORD-8940
-                                </span>
-
-                            </div>
-
-
-                            <div class="oc-title">
-                                Science Faculty,UOC
-                            </div>
-
-
-                            <div class="oc-desc">
-                                Mixed Pharmaceutical Supplies - Bulk
-                            </div>
-
-
-                            <div class="oc-meta">
-
-                                
-
-
-                                <a
-                                    class="oc-link"
-                                    href="<?= BASE_URL ?>/admin/orders/detail?id=ORD-8940"
-                                >
-                                    View
-                                </a>
-
-                            </div>
-
-                        </div>
-
-
-
-                        <!-- Completed Order 2 -->
-                        <div class="order-card">
-
-                            <div class="order-card-top">
-
-                                <span class="badge badge-teal">
-                                    Delivered
-                                </span>
-
-                                <span class="oc-id">
-                                    #ORD-8938
-                                </span>
-
-                            </div>
-
-
-                            <div class="oc-title">
-                                Faculty of Arts, UOC
-                            </div>
-
-
-                            <div class="oc-desc">
-                                Gabapentin 300mg - 400 Units
-                            </div>
-
-
-                            <div class="oc-meta">
-
-                                
-
-
-                                <a
-                                    class="oc-link"
-                                    href="<?= BASE_URL ?>/admin/orders/detail?id=ORD-8938"
-                                >
-                                    View
-                                </a>
-
-                            </div>
-
-                        </div>
-
-                    </div>
-
-                </div>
-
-            </div>
-            <!-- END KANBAN GRID -->
-
-
-        </main>
-        <!-- END PAGE CONTENT -->
-
-    </div>
-    <!-- END MAIN COLUMN -->
-
 </div>
-<!-- END APP SHELL -->
 
+<div class="panel">
+    <div class="tabs">
+        <a class="tab<?= !$isCounter ? ' active' : '' ?>" href="<?= url('/admin/orders') ?>">
+            Online Orders <span class="tab-count"><?= (int) array_sum($counts) ?></span>
+        </a>
+        <a class="tab<?= $isCounter ? ' active' : '' ?>" href="<?= url('/admin/orders?tab=counter') ?>">
+            Counter Sales
+        </a>
+    </div>
 
-<script src="<?= asset('assets/js/lucide.min.js') ?>"></script>
-<script src="<?= BASE_URL ?>/assets/js/partials.js"></script>
+<?php if (!$isCounter): ?>
+    <!-- Count per status. Each chip is a link that filters the list. -->
+    <div class="status-chips">
+        <a class="chip<?= $filters['status'] === '' ? ' active' : '' ?>" href="<?= e($statusLink('')) ?>">
+            All <b><?= (int) array_sum($counts) ?></b>
+        </a>
+        <?php foreach ($statuses as $status): ?>
+            <a class="chip<?= $filters['status'] === $status ? ' active' : '' ?>" href="<?= e($statusLink($status)) ?>">
+                <?= e($statusText($status)) ?> <b><?= (int) $counts[$status] ?></b>
+            </a>
+        <?php endforeach; ?>
+    </div>
 
-</body>
-</html>
+    <form class="filter-bar filter-form" method="get" action="<?= url('/admin/orders') ?>">
+        <select name="status" aria-label="Status">
+            <option value="">All statuses</option>
+            <?php foreach ($statuses as $status): ?>
+                <option value="<?= e($status) ?>" <?= $filters['status'] === $status ? 'selected' : '' ?>><?= e($statusText($status)) ?></option>
+            <?php endforeach; ?>
+        </select>
+        <select name="method" aria-label="Type">
+            <option value="">Pickup and delivery</option>
+            <?php foreach ($methods as $method): ?>
+                <option value="<?= e($method) ?>" <?= $filters['method'] === $method ? 'selected' : '' ?>><?= e($method) ?></option>
+            <?php endforeach; ?>
+        </select>
+        <input type="date" name="date_from" value="<?= e($filters['date_from']) ?>" aria-label="From date">
+        <input type="date" name="date_to" value="<?= e($filters['date_to']) ?>" aria-label="To date">
+        <input type="text" name="q" value="<?= e($filters['q']) ?>" placeholder="Order ref or customer name">
+        <button type="submit" class="btn btn-primary btn-sm">Filter</button>
+        <a class="link-clear" href="<?= url('/admin/orders') ?>">Clear</a>
+    </form>
+
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th>Order Ref</th>
+                <th>Customer</th>
+                <th>Type</th>
+                <th>Total</th>
+                <th>Payment</th>
+                <th>Status</th>
+                <th>Date</th>
+                <th>View</th>
+            </tr>
+        </thead>
+        <tbody>
+            <?php if (empty($orders)): ?>
+            <tr><td colspan="8" class="empty-row">No orders match these filters.</td></tr>
+            <?php endif; ?>
+
+            <?php foreach ($orders as $order): ?>
+            <tr>
+                <td><span class="order-ref"><?= e($order['order_reference']) ?></span></td>
+                <td>
+                    <div class="u-name"><?= e($order['customer_name']) ?></div>
+                    <?php if ($order['family_member_name']): ?>
+                        <div class="u-sub">for <?= e($order['family_member_name']) ?></div>
+                    <?php endif; ?>
+                </td>
+                <td><?= e($order['delivery_method']) ?></td>
+                <td class="nowrap"><?= money($order['total_amount']) ?></td>
+                <td>
+                    <?php if ($order['payment_status']): ?>
+                        <span class="badge <?= $paymentBadge[$order['payment_status']] ?? 'badge-gray' ?>"><?= e($order['payment_status']) ?></span>
+                    <?php else: ?>
+                        <span class="u-sub">No payment</span>
+                    <?php endif; ?>
+                </td>
+                <td><span class="badge <?= $orderBadge[$order['status']] ?? 'badge-gray' ?>"><?= e($statusText($order['status'])) ?></span></td>
+                <td class="nowrap"><?= e(dt($order['created_at'], 'M d, Y')) ?></td>
+                <td>
+                    <div class="row-actions">
+                        <a href="<?= url('/admin/orders/detail?id=' . (int) $order['order_id']) ?>" title="View order"><i data-lucide="eye"></i></a>
+                    </div>
+                </td>
+            </tr>
+            <?php endforeach; ?>
+        </tbody>
+    </table>
+
+    <?php
+    $shown   = count($orders);
+    $label   = 'orders';
+    $baseUrl = url('/admin/orders');
+    $filters = ['status' => $filters['status'], 'method' => $filters['method'], 'date_from' => $filters['date_from'],
+                'date_to' => $filters['date_to'], 'q' => $filters['q']];
+    require __DIR__ . '/../partials/pagination.php';
+    ?>
+
+<?php else: ?>
+    <!-- Counter sales: read only. They are made by the Pharmacist at the POS. -->
+    <form class="filter-bar filter-form" method="get" action="<?= url('/admin/orders') ?>">
+        <input type="hidden" name="tab" value="counter">
+        <input type="date" name="date_from" value="<?= e($filters['date_from']) ?>" aria-label="From date">
+        <input type="date" name="date_to" value="<?= e($filters['date_to']) ?>" aria-label="To date">
+        <input type="text" name="q" value="<?= e($filters['q']) ?>" placeholder="Customer name">
+        <button type="submit" class="btn btn-primary btn-sm">Filter</button>
+        <a class="link-clear" href="<?= url('/admin/orders?tab=counter') ?>">Clear</a>
+    </form>
+
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th>Sale #</th>
+                <th>Customer</th>
+                <th>Pharmacist</th>
+                <th>Items</th>
+                <th>Total</th>
+                <th>Payment</th>
+                <th>Date</th>
+            </tr>
+        </thead>
+        <tbody>
+            <?php if (empty($counter_sales)): ?>
+            <tr><td colspan="7" class="empty-row">No counter sales match these filters.</td></tr>
+            <?php endif; ?>
+
+            <?php foreach ($counter_sales as $sale): ?>
+            <tr>
+                <td><span class="order-ref">POS-<?= (int) $sale['order_id'] ?></span></td>
+                <td>
+                    <div class="u-name"><?= e($sale['customer_name'] ?: 'Walk-in customer') ?></div>
+                    <?php if ($sale['notes']): ?>
+                        <div class="u-sub"><?= e(trim($sale['notes'])) ?></div>
+                    <?php endif; ?>
+                </td>
+                <td><?= e($sale['pharmacist_name']) ?></td>
+                <td><?= (int) $sale['item_count'] ?></td>
+                <td class="nowrap"><?= money($sale['total_amount']) ?></td>
+                <td>
+                    <?php if ($sale['payment_status']): ?>
+                        <span class="badge <?= $paymentBadge[$sale['payment_status']] ?? 'badge-gray' ?>"><?= e($sale['payment_status']) ?></span>
+                        <div class="u-sub"><?= e($statusText($sale['payment_method'])) ?></div>
+                    <?php else: ?>
+                        <span class="u-sub">No payment</span>
+                    <?php endif; ?>
+                </td>
+                <td class="nowrap"><?= e(dt($sale['sale_date'], 'M d, Y g:i a')) ?></td>
+            </tr>
+            <?php endforeach; ?>
+        </tbody>
+    </table>
+
+    <?php
+    $shown   = count($counter_sales);
+    $label   = 'counter sales';
+    $baseUrl = url('/admin/orders');
+    $filters = ['tab' => 'counter', 'date_from' => $filters['date_from'], 'date_to' => $filters['date_to'], 'q' => $filters['q']];
+    require __DIR__ . '/../partials/pagination.php';
+    ?>
+<?php endif; ?>
+</div>
+
+<?php require __DIR__ . '/../partials/layout_bottom.php'; ?>

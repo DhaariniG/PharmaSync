@@ -48,7 +48,8 @@ class AuditLog extends Model
                 'action'      => $action,
                 'module'      => $module,
                 'ip_address'  => $_SERVER['REMOTE_ADDR'] ?? null,
-                'description' => $details,
+                // Keep descriptions short; a TEXT column holds at most 64 KB.
+                'description' => $details === null ? null : mb_substr($details, 0, 1000),
             ]);
         } catch (Throwable $e) {
             error_log('AuditLog::record failed: ' . $e->getMessage());

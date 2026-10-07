@@ -139,14 +139,6 @@ define('SEEDED_SESSION_KEYS', [
     //   'dispense_queue',
 ]);
 
-/*
- * Temporary: signs in a demo user so a module can be opened without the
- * shared login. Set to false (or delete the block in public/index.php) as
- * soon as authentication is merged.
- */
-define('AUTO_SIGN_IN_DEMO_USER', false);
-define('AUTO_SIGN_IN_DEMO_ROLE', 'Inventory_Manager');   // change while testing your own role
-
 /* ==========================================================================
    5. Uploads
    ========================================================================== */
@@ -168,6 +160,9 @@ define('ALLOWED_IMAGE_MIME', ['image/jpeg', 'image/png', 'image/webp']);
 define('DELIVERY_FEE', 150.00);
 define('TAX_RATE',     0.02);
 define('CURRENCY',     'Rs.');
+
+/* A batch that expires within this many days shows on Expiry Alerts. */
+define('NEAR_EXPIRY_DAYS', 30);
 
 /* Store pickup (single branch) */
 define('STORE_NAME',    'PharmaSync Pharmacy - Colombo');

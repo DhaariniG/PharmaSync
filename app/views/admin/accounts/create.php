@@ -1,245 +1,123 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>PharmaSync — Create Account</title>
+<?php
+/**
+ * Create Staff Account. Staff roles only; customers register themselves.
+ * The licence number / vehicle fields belong to the role's profile table
+ * and are saved in the same transaction as the account.
+ *
+ * Variables: $old, $errors, $staff_roles, $vehicle_types
+ */
+$fieldError = function (string $field) use ($errors): string {
+    return isset($errors[$field]) ? '<span class="field-error">' . e($errors[$field]) . '</span>' : '';
+};
+$role = $old['role'] ?? '';
+require __DIR__ . '/../partials/layout_top.php';
+?>
 
-<link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/Admin/tokens.css" />
-<link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/Admin/chrome.css" />
-<link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/Admin/pages.css" />
-</head>
+<a href="<?= url('/admin/accounts') ?>" class="back-link"><i data-lucide="arrow-left"></i> Back to Accounts</a>
 
-<body
-    data-page="accounts"
-    data-user-name="<?= htmlspecialchars($user['name'] ?? 'Admin User') ?>"
-    data-user-role="Administrator"
-    data-user-initials="AU"
->
-
-<div class="app-shell">
-
-    <div id="sidebar-root">
-        <?php require APP_PATH . '/views/admin/partials/sidebar.php'; ?>
+<div class="page-head">
+    <div>
+        <h1>Create Staff Account</h1>
+        <p>For pharmacists, inventory managers and delivery partners. Customers create their own accounts.</p>
     </div>
-
-    <div class="main-col">
-
-        <div id="topbar-root">
-            <?php require APP_PATH . '/views/admin/partials/topbar.php'; ?>
-        </div>
-
-        <main class="page-content">
-
-            <a class="back-link" href="<?= BASE_URL ?>/admin/accounts">
-                <i data-lucide="arrow-left"></i>
-                Back to Accounts
-            </a>
-
-            <div class="page-head">
-                <div>
-                    <h1>Create New Account</h1>
-                    <p>Add a new user to the PharmaSync system.</p>
-                </div>
-            </div>
-
-            <?php require APP_PATH . '/views/admin/partials/flash.php'; ?>
-
-            <?php if (!empty($error)): ?>
-                <div style="
-                    padding: 14px 18px;
-                    margin-bottom: 20px;
-                    background: #fee2e2;
-                    color: #b91c1c;
-                    border-radius: 8px;
-                ">
-                    <?= htmlspecialchars($error) ?>
-                </div>
-            <?php endif; ?>
-
-            <form
-                  method="POST"
-                  action="<?= BASE_URL ?>/admin/accounts/create"
-                  style="display:block !important; visibility:visible !important; opacity:1 !important; background:white; padding:30px; margin-top:20px;"
-              >
-                <?= csrf_field() ?>
-
-                
-
-                <div style="display:block !important; visibility:visible !important; opacity:1 !important;">
-                
-
-                    <div class="form-group">
-                        <label for="full_name">Full Name *</label>
-
-                        <input
-                            type="text"
-                            id="full_name"
-                            name="full_name"
-                            value="<?= e($old['full_name'] ?? '') ?>"
-                            placeholder="e.g. Nadeesha Perera"
-                            required
-                        >
-                    </div>
-
-
-                    <div class="form-group">
-                        <label for="role">Role *</label>
-
-                        <select id="role" name="role" required>
-
-                            <option value="">Select a role</option>
-
-                            <option value="Customer" <?= ($old['role'] ?? '') === 'Customer' ? 'selected' : '' ?>>
-                                Customer
-                            </option>
-
-                            <option value="Pharmacist" <?= ($old['role'] ?? '') === 'Pharmacist' ? 'selected' : '' ?>>
-                                Pharmacist
-                            </option>
-
-                            <option value="Admin" <?= ($old['role'] ?? '') === 'Admin' ? 'selected' : '' ?>>
-                                Administrator
-                            </option>
-
-                            <option value="Inventory_Manager" <?= ($old['role'] ?? '') === 'Inventory_Manager' ? 'selected' : '' ?>>
-                                Inventory Manager
-                            </option>
-
-                            <option value="Delivery_Partner" <?= ($old['role'] ?? '') === 'Delivery_Partner' ? 'selected' : '' ?>>
-                                Delivery Partner
-                            </option>
-
-                        </select>
-                    </div>
-
-
-                    <div class="form-group">
-                        <label for="email">Email Address *</label>
-
-                        <input
-                            type="email"
-                            id="email"
-                            name="email"
-                            value="<?= e($old['email'] ?? '') ?>"
-                            placeholder="name@example.com"
-                            required
-                        >
-                    </div>
-
-
-                    <div class="form-group">
-                        <label for="phone">Phone Number *</label>
-
-                        <input
-                            type="tel"
-                            id="phone"
-                            name="phone"
-                            value="<?= e($old['phone'] ?? '') ?>"
-                            placeholder="+94 77 123 4567"
-                            required
-                        >
-                    </div>
-
-
-                    <div class="form-group full">
-                        <label for="address">Address</label>
-
-                        <input
-                            type="text"
-                            id="address"
-                            name="address"
-                            value="<?= e($old['address'] ?? '') ?>"
-                            placeholder="Enter address"
-                        >
-                    </div>
-
-
-                    <div class="form-group">
-                        <label for="status">Initial Status *</label>
-
-                        <select id="status" name="status" required>
-
-                            <option value="Active" <?= ($old['status'] ?? '') === 'Active' ? 'selected' : '' ?>>
-                                Active
-                            </option>
-
-                            <option value="Inactive" <?= ($old['status'] ?? '') === 'Inactive' ? 'selected' : '' ?>>
-                                Inactive
-                            </option>
-
-                            <option value="Suspended" <?= ($old['status'] ?? '') === 'Suspended' ? 'selected' : '' ?>>
-                                Suspended
-                            </option>
-
-                        </select>
-                    </div>
-
-
-                    <div class="form-group">
-                        <label for="password">Password *</label>
-
-                        <input
-                            type="password"
-                            id="password"
-                            name="password"
-                            minlength="8"
-                            required
-                        >
-                    </div>
-
-
-                    <div class="form-group">
-                        <label for="confirm_password">
-                            Confirm Password *
-                        </label>
-
-                        <input
-                            type="password"
-                            id="confirm_password"
-                            name="confirm_password"
-                            minlength="8"
-                            required
-                        >
-                    </div>
-
-                </div>
-
-
-                <div class="form-actions">
-
-                    <a
-                        href="<?= BASE_URL ?>/admin/accounts"
-                        class="btn btn-outline"
-                    >
-                        Cancel
-                    </a>
-
-                    <button
-                        type="submit"
-                        class="btn btn-primary"
-                    >
-                        <i data-lucide="user-plus"></i>
-                        Create Account
-                    </button>
-
-                </div>
-
-            </form>
-
-        </main>
-
-    </div>
-
 </div>
 
-<script src="<?= asset('assets/js/lucide.min.js') ?>"></script>
+<form class="panel" method="post" action="<?= url('/admin/accounts/create') ?>" autocomplete="off">
+    <?= csrf_field() ?>
+    <div class="form-panel">
+        <?php if (isset($errors['form'])): ?>
+            <div class="form-error"><?= e($errors['form']) ?></div>
+        <?php endif; ?>
+
+        <div class="form-grid">
+            <div class="form-section-title">Account</div>
+
+            <div class="form-group">
+                <label for="full_name">Full Name *</label>
+                <input type="text" id="full_name" name="full_name" maxlength="150" value="<?= old('full_name', $old) ?>">
+                <?= $fieldError('full_name') ?>
+            </div>
+            <div class="form-group">
+                <label for="role">Role *</label>
+                <select id="role" name="role">
+                    <option value="">Select a staff role</option>
+                    <?php foreach ($staff_roles as $staffRole): ?>
+                        <option value="<?= e($staffRole) ?>" <?= $role === $staffRole ? 'selected' : '' ?>><?= e(str_replace('_', ' ', $staffRole)) ?></option>
+                    <?php endforeach; ?>
+                </select>
+                <?= $fieldError('role') ?>
+            </div>
+            <div class="form-group">
+                <label for="email">Email Address *</label>
+                <input type="email" id="email" name="email" maxlength="150" value="<?= old('email', $old) ?>">
+                <?= $fieldError('email') ?>
+            </div>
+            <div class="form-group">
+                <label for="phone">Phone Number *</label>
+                <input type="tel" id="phone" name="phone" maxlength="20" placeholder="+94 77 123 4567" value="<?= old('phone', $old) ?>">
+                <?= $fieldError('phone') ?>
+            </div>
+            <div class="form-group full">
+                <label for="address">Address</label>
+                <input type="text" id="address" name="address" maxlength="255" value="<?= old('address', $old) ?>">
+                <?= $fieldError('address') ?>
+            </div>
+
+            <!-- Only for Pharmacists (pharmacist_profiles) -->
+            <div class="form-group full role-fields" data-role="<?= e(Status::ROLE_PHARMACIST) ?>">
+                <label for="license_number">Pharmacist Licence Number *</label>
+                <input type="text" id="license_number" name="license_number" maxlength="50" value="<?= old('license_number', $old) ?>">
+                <?= $fieldError('license_number') ?>
+            </div>
+
+            <!-- Only for Delivery Partners (delivery_partner_profiles) -->
+            <div class="form-group role-fields" data-role="<?= e(Status::ROLE_DELIVERY_PARTNER) ?>">
+                <label for="vehicle_type">Vehicle Type *</label>
+                <select id="vehicle_type" name="vehicle_type">
+                    <option value="">Select</option>
+                    <?php foreach ($vehicle_types as $type): ?>
+                        <option value="<?= e($type) ?>" <?= ($old['vehicle_type'] ?? '') === $type ? 'selected' : '' ?>><?= e(str_replace('_', ' ', $type)) ?></option>
+                    <?php endforeach; ?>
+                </select>
+                <?= $fieldError('vehicle_type') ?>
+            </div>
+            <div class="form-group role-fields" data-role="<?= e(Status::ROLE_DELIVERY_PARTNER) ?>">
+                <label for="vehicle_number">Vehicle Number *</label>
+                <input type="text" id="vehicle_number" name="vehicle_number" maxlength="20" placeholder="WP BAX-1234" value="<?= old('vehicle_number', $old) ?>">
+                <?= $fieldError('vehicle_number') ?>
+            </div>
+
+            <div class="form-section-title">Password</div>
+            <div class="form-group">
+                <label for="password">Password * <span class="hint">(at least 8 characters)</span></label>
+                <input type="password" id="password" name="password" minlength="8" autocomplete="new-password">
+                <?= $fieldError('password') ?>
+            </div>
+            <div class="form-group">
+                <label for="confirm_password">Confirm Password *</label>
+                <input type="password" id="confirm_password" name="confirm_password" minlength="8" autocomplete="new-password">
+                <?= $fieldError('confirm_password') ?>
+            </div>
+        </div>
+    </div>
+
+    <div class="form-actions">
+        <a href="<?= url('/admin/accounts') ?>" class="btn btn-outline">Cancel</a>
+        <button type="submit" class="btn btn-primary"><i data-lucide="user-plus"></i> Create Account</button>
+    </div>
+</form>
 
 <script>
-    if (window.lucide) {
-        lucide.createIcons();
+    // Show only the extra fields that belong to the chosen role.
+    // (The server checks them again; this only keeps the form tidy.)
+    const roleSelect = document.getElementById('role');
+    function showRoleFields() {
+        document.querySelectorAll('.role-fields').forEach(function (field) {
+            field.hidden = field.dataset.role !== roleSelect.value;
+        });
     }
+    roleSelect.addEventListener('change', showRoleFields);
+    showRoleFields();
 </script>
 
-</body>
-</html>
+<?php require __DIR__ . '/../partials/layout_bottom.php'; ?>

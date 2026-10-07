@@ -1,0 +1,9 @@
+/* =====================================================================
+   Settings screen (settings/index.php).
+   Base look comes from tokens.css, chrome.css and pages.css.
+   ===================================================================== */
+
+.setting-row { max-width: 520px; padding: 6px 0 22px; border-bottom: 1px solid var(--ink-100); margin-bottom: 18px; }
+.setting-row:last-child { border-bottom: none; margin-bottom: 0; }
+.setting-row input { max-width: 160px; }
+.setting-meta { font-size: 12px; color: var(--ink-400); }

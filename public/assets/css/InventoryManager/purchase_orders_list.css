@@ -132,31 +132,11 @@
 }
 .search-box input:focus { border-color: var(--color-secondary); }
 
-.status-select-wrap {
-    position: relative;
-    width: 160px;
-}
 
-.status-select-wrap select {
-    width: 100%;
-    padding: var(--space-sm) 36px var(--space-sm) var(--space-md);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-lg);
-    background-color: var(--color-white);
-    font-family: var(--font-body);
-    font-size: 14px;
-    appearance: none;
-    outline: none;
-}
 
-.status-select-wrap .material-symbols-outlined {
-    position: absolute;
-    right: var(--space-md);
-    top: 50%;
-    transform: translateY(-50%);
-    color: var(--color-text-muted);
-    pointer-events: none;
-}
+
+
+
 
 /* --- Table --- */
 .table-card {
@@ -259,16 +239,8 @@
     gap: var(--space-xs);
 }
 
-.page-text-btn {
-    padding: 4px var(--space-md);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-default);
-    background-color: var(--color-white);
-    font-size: 14px;
-    font-weight: 500;
-    cursor: pointer;
-}
-.page-text-btn:hover { background-color: #F7FAFC; }
+
+
 
 .page-btn {
     width: 32px;
@@ -289,5 +261,28 @@
     color: var(--color-white);
     border-color: var(--color-secondary);
 }
-.page-btn.dots { border: none; cursor: default; }
-.page-btn.dots:hover { background-color: transparent; }
+
+
+/* Cancelled orders and the Admin's rejection note (read only) */
+.status-pill.cancelled { background-color: #F1F5F9; color: var(--color-text-muted); }
+.td-rejection-note {
+    display: block;
+    margin-top: var(--space-xs);
+    font-size: var(--text-small);
+    color: var(--color-error);
+}
+
+/* "Receive" action on an Approved order */
+.btn-row-action {
+    display: inline-block;
+    padding: 6px 12px;
+    border-radius: var(--radius-lg);
+    background-color: var(--color-secondary);
+    color: var(--color-white);
+    font-size: var(--text-small);
+    font-weight: 500;
+}
+.btn-row-action:hover { filter: brightness(0.95); }
+
+/* Each small grey line (category, "by ...", approver) on its own line */
+.td-medicine-category { display: block; }

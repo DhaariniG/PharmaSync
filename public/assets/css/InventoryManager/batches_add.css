@@ -265,3 +265,34 @@
     font-size: 12px;
     color: var(--color-text-muted);
 }
+/* --- Validation messages (Add Batch and Stock Correction forms) --- */
+.field-error {
+    margin-top: var(--space-xs);
+    font-size: var(--text-small);
+    color: var(--color-error);
+}
+.field-hint {
+    font-size: var(--text-small);
+    color: var(--color-text-muted);
+}
+.form-error {
+    margin-bottom: var(--space-md);
+    padding: var(--space-md);
+    border-radius: var(--radius-lg);
+    background-color: var(--color-error-bg);
+    color: var(--color-error);
+    font-size: var(--text-body);
+}
+
+/* --- Stock Correction: the batch being corrected --- */
+.info-card .info-value {
+    font-size: var(--text-h2);
+    font-weight: 600;
+    color: var(--color-text-main);
+}
+
+/* Cancel is a link (<a>) now, so it needs flex to centre its text. */
+a.btn-cancel {
+    display: inline-flex;
+    align-items: center;
+}

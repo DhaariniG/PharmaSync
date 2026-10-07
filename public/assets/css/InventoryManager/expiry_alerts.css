@@ -213,3 +213,6 @@
     cursor: pointer;
 }
 .btn-dispose:hover { background-color: #EF4444; color: var(--color-white); }
+/* Two action links side by side (Return to supplier + Dispose / History) */
+.btn-dispose { display: inline-block; }
+.btn-dispose + .btn-dispose { margin-left: 6px; }

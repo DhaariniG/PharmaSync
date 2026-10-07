@@ -88,25 +88,25 @@
                             </div>
                         </div>
 
-                        <?php $status = $medicine['status'] ?? 'Active'; ?>
+                        <?php $status = $medicine['status'] ?? Status::MEDICINE_ACTIVE; ?>
                         <div class="form-field">
                             <label>Status</label>
                             <div class="option-group">
-                                <label class="option-radio <?= $status === 'Active' ? 'selected' : '' ?>">
+                                <label class="option-radio <?= $status === Status::MEDICINE_ACTIVE ? 'selected' : '' ?>">
                                     <div class="option-left">
                                         <?= icon('circle-check', 'material-symbols-outlined') ?>
                                         <span>Active</span>
                                     </div>
-                                    <input type="radio" name="status" value="Active" <?= $status === 'Active' ? 'checked' : '' ?>>
+                                    <input type="radio" name="status" value="<?= e(Status::MEDICINE_ACTIVE) ?>" <?= $status === Status::MEDICINE_ACTIVE ? 'checked' : '' ?>>
                                 </label>
-                                <label class="option-radio <?= $status === 'Inactive' ? 'selected' : '' ?>">
+                                <label class="option-radio <?= $status === Status::MEDICINE_INACTIVE ? 'selected' : '' ?>">
                                     <div class="option-left">
                                         <?= icon('x', 'material-symbols-outlined') ?>
                                         <span>Inactive</span>
                                     </div>
-                                    <input type="radio" name="status" value="Inactive" <?= $status === 'Inactive' ? 'checked' : '' ?>>
+                                    <input type="radio" name="status" value="<?= e(Status::MEDICINE_INACTIVE) ?>" <?= $status === Status::MEDICINE_INACTIVE ? 'checked' : '' ?>>
                                 </label>
-                                <?php if ($status === 'Discontinued'): ?>
+                                <?php if ($status === Status::MEDICINE_DISCONTINUED): ?>
                                 <!-- Only shown when editing a medicine that is already Discontinued,
                                      so saving it does not silently change its status -->
                                 <label class="option-radio selected">
@@ -114,7 +114,7 @@
                                         <?= icon('minus', 'material-symbols-outlined') ?>
                                         <span>Discontinued</span>
                                     </div>
-                                    <input type="radio" name="status" value="Discontinued" checked>
+                                    <input type="radio" name="status" value="<?= e(Status::MEDICINE_DISCONTINUED) ?>" checked>
                                 </label>
                                 <?php endif; ?>
                             </div>

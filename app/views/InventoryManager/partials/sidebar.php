@@ -29,6 +29,10 @@ $active_page = $active_page ?? '';
             <?= icon('truck', 'material-symbols-outlined') ?>
             <span>Suppliers</span>
         </a>
+        <a href="<?= url('/InventoryManager/supplier-returns') ?>" class="nav-link <?= $active_page === 'supplier_returns' ? 'active' : '' ?>">
+            <?= icon('rotate-cw', 'material-symbols-outlined') ?>
+            <span>Supplier Returns</span>
+        </a>
         <div class="sidebar-section-label with-border">Alerts</div>
         <a href="<?= url('/InventoryManager/low-stock') ?>" class="nav-link <?= $active_page === 'low_stock' ? 'active' : '' ?>">
             <?= icon('triangle-alert', 'material-symbols-outlined') ?>
@@ -37,6 +41,10 @@ $active_page = $active_page ?? '';
         <a href="<?= url('/InventoryManager/expiry-alerts') ?>" class="nav-link <?= $active_page === 'expiry_alerts' ? 'active' : '' ?>">
             <?= icon('bell', 'material-symbols-outlined') ?>
             <span>Expiry Alerts</span>
+        </a>
+        <a href="<?= url('/InventoryManager/stock-requests') ?>" class="nav-link <?= $active_page === 'stock_requests' ? 'active' : '' ?>">
+            <?= icon('hand', 'material-symbols-outlined') ?>
+            <span>Stock Requests</span>
         </a>
         <div class="sidebar-section-label with-border">Activity</div>
         <a href="<?= url('/InventoryManager/stock-movements') ?>" class="nav-link <?= $active_page === 'stock_movements' ? 'active' : '' ?>">

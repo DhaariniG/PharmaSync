@@ -98,12 +98,7 @@
     gap: var(--space-md);
 }
 
-.action-bar-left {
-    display: flex;
-    align-items: center;
-    gap: var(--space-md);
-    flex-wrap: wrap;
-}
+
 
 .search-box {
     position: relative;
@@ -127,45 +122,14 @@
 }
 .search-box input:focus { border-color: var(--color-secondary); box-shadow: 0 0 0 2px rgba(0,139,139,0.15); }
 
-.type-select {
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-default);
-    padding: var(--space-sm) var(--space-md);
-    font-family: var(--font-body);
-    font-size: 14px;
-    outline: none;
-}
-.type-select:focus { border-color: var(--color-secondary); }
 
-.date-range-chip {
-    display: flex;
-    align-items: center;
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-default);
-    padding: var(--space-sm) var(--space-md);
-    font-size: 14px;
-    color: var(--color-text-main);
-}
-.date-range-chip .material-symbols-outlined {
-    margin-right: var(--space-sm);
-    color: var(--color-text-muted);
-    font-size: 18px;
-}
 
-.btn-export {
-    background-color: var(--color-primary);
-    color: var(--color-text-main);
-    border: none;
-    padding: var(--space-sm) var(--space-lg);
-    border-radius: var(--radius-default);
-    font-size: 14px;
-    font-weight: 500;
-    display: flex;
-    align-items: center;
-    gap: var(--space-sm);
-    cursor: pointer;
-}
-.btn-export:hover { filter: brightness(0.95); }
+
+
+
+
+
+
 
 /* --- Table --- */
 .table-card {
@@ -272,7 +236,7 @@
     color: var(--color-secondary);
     font-weight: 700;
 }
-.page-dots { color: var(--color-text-muted); padding: 0 4px; }
+
 
 /* --- Bottom widgets row --- */
 .widgets-row {
@@ -312,12 +276,35 @@
 }
 .widget-header .view-all-link:hover { text-decoration: underline; }
 
-.live-update-tag {
-    background-color: #DBEAFE;
-    color: #1D4ED8;
-    font-size: 11px;
-    padding: 2px 8px;
-    border-radius: var(--radius-default);
+
+
+
+
+/* --- Side widgets: recent disposals and purchase order counts --- */
+.disposal-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: var(--space-sm) 0;
+    border-bottom: 1px solid var(--color-border);
 }
+.disposal-item:last-child { border-bottom: none; }
+.disposal-item-left {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+}
+.disposal-icon { color: var(--color-text-muted); }
+.disposal-med-name { font-size: var(--text-body); font-weight: 500; }
+.disposal-batch,
+.disposal-time { font-size: var(--text-small); color: var(--color-text-muted); }
+.disposal-qty { font-size: var(--text-body); font-weight: 600; color: var(--color-error); text-align: right; }
 
-
+.status-row {
+    display: flex;
+    justify-content: space-between;
+    padding: var(--space-sm) 0;
+    font-size: var(--text-body);
+}
+.status-row .label { color: var(--color-text-muted); }
+.status-row .value { font-weight: 600; }

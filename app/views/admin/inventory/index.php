@@ -1,534 +1,101 @@
-<!DOCTYPE html>
-<html lang="en">
+<?php
+/**
+ * Inventory (read only). Variables: $medicines, $summary, $filters, $statuses, paging.
+ * Stock = sellable stock (InventoryBatch::SELLABLE).
+ */
+$statusBadge = [
+    Status::MEDICINE_ACTIVE       => 'badge-green',
+    Status::MEDICINE_INACTIVE     => 'badge-gray',
+    Status::MEDICINE_DISCONTINUED => 'badge-red',
+];
+require __DIR__ . '/../partials/layout_top.php';
+?>
 
-<head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-
-    <title>PharmaSync — Inventory Control</title>
-
-    <link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/Admin/tokens.css" />
-    <link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/Admin/chrome.css" />
-    <link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/Admin/pages.css" />
-</head>
-
-<body
-    data-page="inventory"
-    data-user-name="Admin User"
-    data-user-role="Administrator"
-    data-user-initials="AU"
->
-
-<div class="app-shell">
-
-    <!-- SIDEBAR -->
-    <div id="sidebar-root">
-        <?php require APP_PATH . '/views/admin/partials/sidebar.php'; ?>
+<div class="page-head">
+    <div>
+        <h1>Inventory</h1>
+        <p>View only. Medicines, batches and stock are managed by the Inventory Manager.</p>
     </div>
-
-
-    <!-- MAIN COLUMN -->
-    <div class="main-col">
-
-        <!-- TOPBAR -->
-        <div id="topbar-root">
-            <?php require APP_PATH . '/views/admin/partials/topbar.php'; ?>
-        </div>
-
-
-        <!-- PAGE CONTENT -->
-        <main class="page-content">
-
-
-            <!-- PAGE HEADER -->
-            <div class="page-head">
-
-                <div>
-                    <h1>Inventory Control</h1>
-                    <p>
-                        Real-time pharmaceutical stock monitoring and batch management.
-                    </p>
-                </div>
-
-                <div class="page-head-actions">
-                </div>
-
-            </div>
-
-
-            <!-- CRITICAL STOCK ALERT -->
-            <div class="callout-critical">
-
-                <i data-lucide="triangle-alert"></i>
-
-                <div>
-
-                    <div class="t">
-                        Critical Stock Alert
-                    </div>
-
-                    <div class="b">
-                        4 vaccine batches at Warehouse A are reaching expiration
-                        within 72 hours. Immediate redistribution or disposal required.
-                    </div>
-
-                </div>
-
-            </div>
-
-
-            <!-- INVENTORY STATISTICS -->
-            <div class="stat-grid cols-3">
-
-
-                <!-- TOTAL SKUs -->
-                <div class="stat-card">
-
-                    <div
-                        class="stat-label"
-                        style="
-                            text-transform:uppercase;
-                            font-size:11.5px;
-                            font-weight:700;
-                        "
-                    >
-                        Total SKUs
-                    </div>
-
-                    <div class="stat-value">
-                        1,248
-                    </div>
-
-                </div>
-
-
-                <!-- LOW STOCK ITEMS -->
-                <div class="stat-card">
-
-                    <div
-                        class="stat-label"
-                        style="
-                            text-transform:uppercase;
-                            font-size:11.5px;
-                            font-weight:700;
-                        "
-                    >
-                        Low Stock Items
-                    </div>
-
-                    <div class="stat-value">
-                        42
-                    </div>
-
-                </div>
-
-
-                <!-- EXPIRING BATCHES -->
-                <div class="stat-card">
-
-                    <div
-                        class="stat-label"
-                        style="
-                            text-transform:uppercase;
-                            font-size:11.5px;
-                            font-weight:700;
-                        "
-                    >
-                        Expiring Batches (30D)
-
-                        <span class="badge badge-amber">
-                            Critical
-                        </span>
-
-                    </div>
-
-                    <div class="stat-value">
-                        18
-                    </div>
-
-                </div>
-
-            </div>
-
-
-            <!-- =========================================
-                 DETAILED INVENTORY STATUS
-            ========================================== -->
-            <div
-                class="panel"
-                style="margin-bottom:20px;"
-            >
-
-                <!-- PANEL HEADER -->
-                <div class="panel-header">
-
-                    <h2>
-                        Detailed Inventory Status
-                    </h2>
-
-                    <div
-                        style="
-                            display:flex;
-                            gap:8px;
-                        "
-                    >
-
-                        <button class="icon-btn">
-                            <i data-lucide="filter"></i>
-                        </button>
-
-                        <button class="icon-btn">
-                            <i data-lucide="download"></i>
-                        </button>
-
-                    </div>
-
-                </div>
-
-
-                <!-- =========================================
-                     INVENTORY TABLE
-                ========================================== -->
-                <table class="data-table">
-
-                    <thead>
-
-                        <tr>
-                            <th>Batch ID</th>
-                            <th>Product Name</th>
-                            <th>Stock Qty</th>
-                            <th>Expiration Date</th>
-                            <th>Status</th>
-                            <th>Actions</th>
-                        </tr>
-
-                    </thead>
-
-
-                    <tbody>
-
-
-                        <!-- ROW 1 -->
-                        <tr>
-
-                            <td
-                                style="
-                                    color:var(--teal-700);
-                                    font-weight:700;
-                                "
-                            >
-                                #BT-99021-X
-                            </td>
-
-                            <td>
-                                Amoxicillin 500mg Caps
-                            </td>
-
-                            <td>
-                                4,500 Units
-                            </td>
-
-                            <td>
-                                Oct 12, 2025
-                            </td>
-
-                            <td>
-                                <span class="badge badge-teal">
-                                    Optimal
-                                </span>
-                            </td>
-
-                            <td>
-
-                                <a
-                                    href="<?= BASE_URL ?>/admin/inventory/detail?id=BT-99021-X"
-                                    class="icon-btn"
-                                    style="border:none;"
-                                >
-                                    <i data-lucide="eye"></i>
-                                </a>
-
-                            </td>
-
-                        </tr>
-
-
-                        <!-- ROW 2 -->
-                        <tr>
-
-                            <td
-                                style="
-                                    color:var(--teal-700);
-                                    font-weight:700;
-                                "
-                            >
-                                #BT-11204-Y
-                            </td>
-
-                            <td>
-                                Insulin Glargine 100U
-                            </td>
-
-                            <td
-                                style="
-                                    color:var(--red-600);
-                                    font-weight:700;
-                                "
-                            >
-                                120 Units
-                            </td>
-
-                            <td>
-                                Aug 04, 2024
-                            </td>
-
-                            <td>
-                                <span class="badge badge-red">
-                                    Low Stock
-                                </span>
-                            </td>
-
-                            <td>
-
-                                <a
-                                    href="<?= BASE_URL ?>/admin/inventory/detail?id=BT-11204-Y"
-                                    class="icon-btn"
-                                    style="border:none;"
-                                >
-                                    <i data-lucide="eye"></i>
-                                </a>
-
-                            </td>
-
-                        </tr>
-
-
-                        <!-- ROW 3 -->
-                        <tr>
-
-                            <td
-                                style="
-                                    color:var(--teal-700);
-                                    font-weight:700;
-                                "
-                            >
-                                #BT-55670-Z
-                            </td>
-
-                            <td>
-                                Lisinopril 10mg Tabs
-                            </td>
-
-                            <td>
-                                12,800 Units
-                            </td>
-
-                            <td
-                                style="
-                                    color:#b45309;
-                                    font-weight:700;
-                                "
-                            >
-                                Mar 15, 2024
-                            </td>
-
-                            <td>
-                                <span class="badge badge-amber">
-                                    Expiring Soon
-                                </span>
-                            </td>
-
-                            <td>
-
-                                <a
-                                    href="<?= BASE_URL ?>/admin/inventory/detail?id=BT-55670-Z"
-                                    class="icon-btn"
-                                    style="border:none;"
-                                >
-                                    <i data-lucide="eye"></i>
-                                </a>
-
-                            </td>
-
-                        </tr>
-
-
-                        <!-- ROW 4 -->
-                        <tr>
-
-                            <td
-                                style="
-                                    color:var(--teal-700);
-                                    font-weight:700;
-                                "
-                            >
-                                #BT-88432-A
-                            </td>
-
-                            <td>
-                                Metformin HCl 850mg
-                            </td>
-
-                            <td>
-                                8,200 Units
-                            </td>
-
-                            <td>
-                                Nov 22, 2026
-                            </td>
-
-                            <td>
-                                <span class="badge badge-teal">
-                                    Optimal
-                                </span>
-                            </td>
-
-                            <td>
-
-                                <a
-                                    href="<?= BASE_URL ?>/admin/inventory/detail?id=BT-88432-A"
-                                    class="icon-btn"
-                                    style="border:none;"
-                                >
-                                    <i data-lucide="eye"></i>
-                                </a>
-
-                            </td>
-
-                        </tr>
-
-
-                        <!-- ROW 5 -->
-                        <tr>
-
-                            <td
-                                style="
-                                    color:var(--teal-700);
-                                    font-weight:700;
-                                "
-                            >
-                                #BT-23419-B
-                            </td>
-
-                            <td>
-                                Atorvastatin 20mg
-                            </td>
-
-                            <td
-                                style="
-                                    color:var(--red-600);
-                                    font-weight:700;
-                                "
-                            >
-                                150 Units
-                            </td>
-
-                            <td>
-                                Jan 30, 2025
-                            </td>
-
-                            <td>
-                                <span class="badge badge-red">
-                                    Critical Stock
-                                </span>
-                            </td>
-
-                            <td>
-
-                                <a
-                                    href="<?= BASE_URL ?>/admin/inventory/detail?id=BT-23419-B"
-                                    class="icon-btn"
-                                    style="border:none;"
-                                >
-                                    <i data-lucide="eye"></i>
-                                </a>
-
-                            </td>
-
-                        </tr>
-
-
-                    </tbody>
-
-                </table>
-
-
-                <!-- =========================================
-                     PAGINATION
-                ========================================== -->
-                <div class="pager">
-
-                    <span>
-                        Showing 1-10 of 1,248 items
-                    </span>
-
-
-                    <div class="pager-btns">
-
-                        <button>
-                            <i
-                                data-lucide="chevron-left"
-                                style="
-                                    width:14px;
-                                    height:14px;
-                                "
-                            ></i>
-                        </button>
-
-
-                        <button class="active">
-                            1
-                        </button>
-
-                        <button>
-                            2
-                        </button>
-
-                        <button>
-                            3
-                        </button>
-
-
-                        <button>
-                            <i
-                                data-lucide="chevron-right"
-                                style="
-                                    width:14px;
-                                    height:14px;
-                                "
-                            ></i>
-                        </button>
-
-                    </div>
-
-                </div>
-
-            </div>
-
-
-            <!-- BODY GRID -->
-            <div
-                class="body-grid"
-                style="grid-template-columns: 1fr 320px;"
-            >
-
-            </div>
-
-
-        </main>
-        <!-- END PAGE CONTENT -->
-
-    </div>
-    <!-- END MAIN COLUMN -->
-
 </div>
-<!-- END APP SHELL -->
 
+<div class="stat-grid cols-3">
+    <a class="stat-card accent-red" href="<?= url('/admin/inventory?stock=low') ?>">
+        <div class="stat-label">Low Stock (Active medicines)</div>
+        <div class="stat-value"><?= (int) $summary['low_stock'] ?></div>
+    </a>
+    <div class="stat-card accent-amber">
+        <div class="stat-label">Batches Expiring in <?= (int) $near_expiry_days ?> Days</div>
+        <div class="stat-value"><?= (int) $summary['expiring'] ?></div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-label">Sellable Stock Value</div>
+        <div class="stat-value"><?= money($summary['stock_value']) ?></div>
+    </div>
+</div>
 
-<!-- JAVASCRIPT -->
-<script src="<?= asset('assets/js/lucide.min.js') ?>"></script>
-<script src="<?= BASE_URL ?>/assets/js/partials.js"></script>
+<div class="panel">
+    <form class="filter-bar filter-form" method="get" action="<?= url('/admin/inventory') ?>">
+        <span class="label">Filter by:</span>
+        <input type="text" name="q" value="<?= e($filters['q']) ?>" placeholder="Medicine or generic name">
+        <select name="status" aria-label="Status">
+            <option value="">All statuses</option>
+            <?php foreach ($statuses as $status): ?>
+                <option value="<?= e($status) ?>" <?= $filters['status'] === $status ? 'selected' : '' ?>><?= e($status) ?></option>
+            <?php endforeach; ?>
+        </select>
+        <select name="stock" aria-label="Stock level">
+            <option value="">Any stock level</option>
+            <option value="low" <?= $filters['stock'] === 'low' ? 'selected' : '' ?>>Below reorder level</option>
+        </select>
+        <button type="submit" class="btn btn-primary btn-sm">Search</button>
+        <a class="link-clear" href="<?= url('/admin/inventory') ?>">Clear</a>
+    </form>
 
-</body>
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th>Medicine</th>
+                <th>Category</th>
+                <th>Sellable Stock</th>
+                <th>Reorder Level</th>
+                <th>Nearest Expiry</th>
+                <th>Status</th>
+                <th>View</th>
+            </tr>
+        </thead>
+        <tbody>
+            <?php if (empty($medicines)): ?>
+            <tr><td colspan="7" class="empty-row">No medicines found.</td></tr>
+            <?php endif; ?>
 
-</html>
+            <?php foreach ($medicines as $medicine): ?>
+            <?php $low = $medicine['stock'] < $medicine['reorder_level'] || (int) $medicine['stock'] === 0; ?>
+            <tr>
+                <td>
+                    <div class="u-name"><?= e($medicine['name']) ?></div>
+                    <div class="u-sub"><?= e($medicine['generic_name'] ?? '') ?></div>
+                </td>
+                <td><?= e($medicine['category_name']) ?></td>
+                <td class="<?= $low ? 'stock-low' : '' ?>"><?= (int) $medicine['stock'] ?></td>
+                <td><?= (int) $medicine['reorder_level'] ?></td>
+                <td><?= $medicine['nearest_expiry'] ? e(dt($medicine['nearest_expiry'], 'M d, Y')) : '<span class="u-sub">No stock</span>' ?></td>
+                <td><span class="badge <?= $statusBadge[$medicine['status']] ?? 'badge-gray' ?>"><?= e($medicine['status']) ?></span></td>
+                <td>
+                    <div class="row-actions">
+                        <a href="<?= url('/admin/inventory/detail?id=' . (int) $medicine['medicine_id']) ?>" title="View batches and movements"><i data-lucide="eye"></i></a>
+                    </div>
+                </td>
+            </tr>
+            <?php endforeach; ?>
+        </tbody>
+    </table>
+
+    <?php
+    $shown   = count($medicines);
+    $label   = 'medicines';
+    $baseUrl = url('/admin/inventory');
+    require __DIR__ . '/../partials/pagination.php';
+    ?>
+</div>
+
+<?php require __DIR__ . '/../partials/layout_bottom.php'; ?>

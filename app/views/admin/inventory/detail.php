@@ -1,81 +1,110 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>PharmaSync — Batch Details</title>
-<link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/Admin/tokens.css" />
-<link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/Admin/chrome.css" />
-<link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/Admin/pages.css" />
-</head>
-<body data-page="inventory" data-user-name="Admin User" data-user-role="Administrator" data-user-initials="AU">
+<?php
+/**
+ * One medicine (read only): its batches and its recent stock movements.
+ * Variables: $medicine, $batches, $movements
+ */
+$batchBadge = [
+    Status::BATCH_AVAILABLE => 'badge-green',
+    Status::BATCH_EXPIRED   => 'badge-red',
+    Status::BATCH_DEPLETED  => 'badge-gray',
+];
+require __DIR__ . '/../partials/layout_top.php';
+?>
 
-<div class="app-shell">
-  <div id="sidebar-root">
-    <?php require APP_PATH . '/views/admin/partials/sidebar.php'; ?>
-  </div>
+<a class="back-link" href="<?= url('/admin/inventory') ?>"><i data-lucide="arrow-left"></i> Back to Inventory</a>
 
-  <div class="main-col">
-    <div id="topbar-root">
-      <?php require APP_PATH . '/views/admin/partials/topbar.php'; ?>
-    </div>
-
-    <main class="page-content">
-      <a class="back-link" href="<?= BASE_URL ?>/admin/inventory"><i data-lucide="arrow-left"></i> Back to Inventory</a>
-
-      <div id="detailRoot"></div>
-
-    </main>
-  </div>
-</div>
-
-<script src="<?= asset('assets/js/lucide.min.js') ?>"></script>
-<script src="<?= BASE_URL ?>/assets/js/partials.js"></script>
-<script>
-const ITEMS = {
-  'BT-99021-X': { name:'Amoxicillin 500mg Caps', qty:'4,500 Units', expiry:'Oct 12, 2025', location:'WH-Alpha-R4', badge:'badge-teal', status:'Optimal' },
-  'BT-11204-Y': { name:'Insulin Glargine 100U', qty:'120 Units', expiry:'Aug 04, 2024', location:'Cold-Storage-C1', badge:'badge-red', status:'Low Stock' },
-  'BT-55670-Z': { name:'Lisinopril 10mg Tabs', qty:'12,800 Units', expiry:'Mar 15, 2024', location:'WH-Gamma-R12', badge:'badge-amber', status:'Expiring Soon' },
-  'BT-88432-A': { name:'Metformin HCl 850mg', qty:'8,200 Units', expiry:'Nov 22, 2026', location:'WH-Alpha-R9', badge:'badge-teal', status:'Optimal' },
-  'BT-23419-B': { name:'Atorvastatin 20mg', qty:'150 Units', expiry:'Jan 30, 2025', location:'WH-Beta-R2', badge:'badge-red', status:'Critical Stock' },
-};
-
-const id = getParam('id') || 'BT-99021-X';
-const it = ITEMS[id] || ITEMS['BT-99021-X'];
-
-function fieldRow(label, value) {
-  return `<div class="detail-row"><span class="k">${label}</span><span class="v">${value}</span></div>`;
-}
-
-document.getElementById('detailRoot').innerHTML = `
-  <div class="page-head">
+<div class="page-head">
     <div>
-      <h1>${it.name}</h1>
-      <p>Batch ${id}</p>
+        <h1><?= e($medicine['name']) ?></h1>
+        <p><?= e($medicine['generic_name'] ?? '') ?> &middot; <?= e($medicine['category_name']) ?> &middot; <?= money($medicine['unit_price']) ?></p>
     </div>
     <div class="page-head-actions">
-      <span class="badge ${it.badge}">${it.status}</span>
+        <span class="badge <?= $medicine['status'] === Status::MEDICINE_ACTIVE ? 'badge-green' : 'badge-gray' ?>"><?= e($medicine['status']) ?></span>
     </div>
-  </div>
-  <div class="detail-grid">
-    <div class="panel">
-      <div class="detail-section">
-        <h3>Batch Details</h3>
-        <div>
-          ${fieldRow('Stock Quantity', it.qty)}
-          ${fieldRow('Expiration Date', it.expiry)}
-          ${fieldRow('Warehouse Location', it.location)}
-          ${fieldRow('Status', it.status)}
-        </div>
-      </div>
+</div>
+
+<div class="stat-grid cols-3">
+    <div class="stat-card<?= $medicine['stock'] < $medicine['reorder_level'] ? ' accent-red' : '' ?>">
+        <div class="stat-label">Sellable Stock</div>
+        <div class="stat-value"><?= (int) $medicine['stock'] ?></div>
     </div>
-    <div class="panel">
-      <div class="panel-header"><h2><i data-lucide="eye"></i> View Only</h2></div>
-      <p class="readonly-note">Stock and batches are managed by the Inventory Manager. Admin can only view them.</p>
+    <div class="stat-card">
+        <div class="stat-label">Reorder Level</div>
+        <div class="stat-value"><?= (int) $medicine['reorder_level'] ?></div>
     </div>
-  </div>
-`;
-if (window.lucide) lucide.createIcons();
-</script>
-</body>
-</html>
+    <div class="stat-card">
+        <div class="stat-label">Nearest Expiry</div>
+        <div class="stat-value"><?= $medicine['nearest_expiry'] ? e(dt($medicine['nearest_expiry'], 'M d, Y')) : '-' ?></div>
+    </div>
+</div>
+
+<div class="panel">
+    <div class="panel-header"><h2><i data-lucide="package"></i> Batches</h2></div>
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th>Batch</th>
+                <th>Supplier</th>
+                <th>Expiry</th>
+                <th>Quantity</th>
+                <th>Purchase Price</th>
+                <th>Selling Price</th>
+                <th>Status</th>
+            </tr>
+        </thead>
+        <tbody>
+            <?php if (empty($batches)): ?>
+            <tr><td colspan="7" class="empty-row">This medicine has no batches.</td></tr>
+            <?php endif; ?>
+            <?php foreach ($batches as $batch): ?>
+            <tr>
+                <td><?= e($batch['batch_number']) ?></td>
+                <td><?= e($batch['supplier_name']) ?></td>
+                <td><?= e(dt($batch['expiry_date'], 'M d, Y')) ?></td>
+                <td><?= (int) $batch['quantity'] ?></td>
+                <td><?= money($batch['purchase_price']) ?></td>
+                <td><?= money($batch['selling_price']) ?></td>
+                <td><span class="badge <?= $batchBadge[$batch['status']] ?? 'badge-gray' ?>"><?= e($batch['status']) ?></span></td>
+            </tr>
+            <?php endforeach; ?>
+        </tbody>
+    </table>
+</div>
+
+<div class="panel section-gap">
+    <div class="panel-header"><h2><i data-lucide="shuffle"></i> Recent Stock Movements</h2></div>
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th>Date</th>
+                <th>Batch</th>
+                <th>Type</th>
+                <th>Quantity</th>
+                <th>Reference</th>
+                <th>By</th>
+                <th>Notes</th>
+            </tr>
+        </thead>
+        <tbody>
+            <?php if (empty($movements)): ?>
+            <tr><td colspan="7" class="empty-row">No stock movements yet.</td></tr>
+            <?php endif; ?>
+            <?php foreach ($movements as $movement): ?>
+            <?php $quantity = (int) $movement['quantity']; ?>
+            <tr>
+                <td><?= e(dt($movement['created_at'], 'M d, Y g:i a')) ?></td>
+                <td><?= e($movement['batch_number']) ?></td>
+                <td><?= e($movement['change_type']) ?></td>
+                <td class="<?= $quantity < 0 ? 'stock-low' : 'stock-in' ?>"><?= $quantity > 0 ? '+' . $quantity : $quantity ?></td>
+                <td><?= e(InventoryStockMovement::referenceLabel($movement['reference_type'], $movement['reference_id'])) ?></td>
+                <td><?= e($movement['user_name']) ?></td>
+                <td class="u-sub"><?= e($movement['notes'] ?? '') ?></td>
+            </tr>
+            <?php endforeach; ?>
+        </tbody>
+    </table>
+</div>
+
+<p class="readonly-note">View only. Stock and batches are managed by the Inventory Manager.</p>
+
+<?php require __DIR__ . '/../partials/layout_bottom.php'; ?>

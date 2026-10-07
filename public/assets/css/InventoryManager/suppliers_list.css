@@ -248,16 +248,8 @@
     gap: var(--space-sm);
 }
 
-.page-text-btn {
-    padding: 4px var(--space-sm);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-default);
-    background-color: var(--color-white);
-    font-size: 14px;
-    color: var(--color-text-muted);
-    cursor: pointer;
-}
-.page-text-btn:hover { background-color: #F7FAFC; }
+
+
 
 .page-btn {
     width: 32px;
@@ -279,3 +271,5 @@
     border-color: var(--color-secondary);
     font-weight: 700;
 }
+/* Muted text, e.g. "None yet" in the Medicines Supplied column */
+.td-muted { color: var(--color-text-muted); font-size: var(--text-small); }

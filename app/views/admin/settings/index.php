@@ -1,104 +1,58 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>PharmaSync — Settings</title>
-<link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/Admin/tokens.css" />
-<link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/Admin/chrome.css" />
-<link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/Admin/pages.css" />
-</head>
-<body
-  data-page="settings"
-  data-user-name="<?= htmlspecialchars($user['name'] ?? 'Admin User') ?>"
-  data-user-role="Administrator"
-  data-user-initials="AU"
->
+<?php
+/**
+ * Settings. Variables: $values (key => value in the box), $errors (key => message),
+ * $rows (key => system_settings row), $ranges (key => [min, max]).
+ * Only settings that really exist in system_settings are shown.
+ * The Admin's own name, email and password are on the Profile screen.
+ */
+$fields = [
+    SystemSetting::NEAR_EXPIRY_DAYS => [
+        'label' => 'Near-expiry window (days)',
+        'help'  => 'A batch that expires within this many days shows on the Inventory Manager\'s Expiry Alerts and dashboard.',
+    ],
+    SystemSetting::PRESCRIPTION_VALID_HOURS => [
+        'label' => 'Prescription valid for (hours)',
+        'help'  => 'How long an approved prescription can be ordered against. Used by the Pharmacist when approving.',
+    ],
+];
+require __DIR__ . '/../partials/layout_top.php';
+?>
 
-<div class="app-shell">
-  <div id="sidebar-root">
-    <?php require APP_PATH . '/views/admin/partials/sidebar.php'; ?>
-  </div>
-
-  <div class="main-col">
-    <div id="topbar-root">
-      <?php require APP_PATH . '/views/admin/partials/topbar.php'; ?>
+<div class="page-head">
+    <div>
+        <h1>System Settings</h1>
+        <p>Business rules the Admin can change without editing code. Every change is written to the audit log.</p>
     </div>
-
-    <main class="page-content">
-      <div class="page-head">
-        <div>
-          <h1>Settings</h1>
-          <p>Manage your administrator account and system preferences.</p>
-        </div>
-      </div>
-
-      <div class="detail-grid">
-        <section class="panel">
-          <div class="panel-header">
-            <h2><i data-lucide="user"></i> Account Settings</h2>
-          </div>
-
-          <div class="form-panel">
-            <div class="form-grid">
-              <div class="form-group">
-                <label for="settings-name">Full Name</label>
-                <input id="settings-name" type="text" value="<?= htmlspecialchars($user['name'] ?? 'Admin User') ?>" />
-              </div>
-
-              <div class="form-group">
-                <label for="settings-email">Email Address</label>
-                <input id="settings-email" type="email" value="<?= htmlspecialchars($user['email'] ?? 'admin@example.com') ?>" />
-              </div>
-
-              <div class="form-group">
-                <label for="settings-role">Role</label>
-                <input id="settings-role" type="text" value="Administrator" disabled />
-              </div>
-
-              <div class="form-group">
-                <label for="settings-password">New Password <span class="hint">Optional</span></label>
-                <input id="settings-password" type="password" placeholder="Enter a new password" />
-              </div>
-            </div>
-          </div>
-
-          <div class="form-actions">
-            <button type="button" class="btn btn-primary" onclick="showToast('Settings saved successfully')">
-              <i data-lucide="save"></i> Save Changes
-            </button>
-          </div>
-        </section>
-
-        <aside class="panel">
-          <div class="panel-header">
-            <h2><i data-lucide="shield-check"></i> Session</h2>
-          </div>
-          <div class="detail-section">
-            <div class="detail-row">
-              <span class="k">Signed in as</span>
-              <span class="v"><?= htmlspecialchars($user['name'] ?? 'Admin User') ?></span>
-            </div>
-            <div class="detail-row">
-              <span class="k">Access level</span>
-              <span class="v">Administrator</span>
-            </div>
-          </div>
-          <div class="action-list">
-            <form method="post" action="<?= url('/' . AUTH_SLUG . '/logout') ?>">
-              <?= csrf_field() ?>
-              <button type="submit" class="btn btn-outline" data-logout-open>
-                <i data-lucide="log-out"></i> Logout
-              </button>
-            </form>
-          </div>
-        </aside>
-      </div>
-    </main>
-  </div>
+    <div class="page-head-actions">
+        <a class="btn btn-outline" href="<?= url('/admin/profile') ?>"><i data-lucide="user"></i> My Profile</a>
+    </div>
 </div>
 
-<script src="<?= asset('assets/js/lucide.min.js') ?>"></script>
-<script src="<?= BASE_URL ?>/assets/js/partials.js"></script>
-</body>
-</html>
+<form class="panel" method="post" action="<?= url('/admin/settings') ?>" novalidate>
+    <?= csrf_field() ?>
+    <div class="form-panel">
+        <?php foreach ($fields as $key => $field): ?>
+        <?php $row = $rows[$key] ?? null; ?>
+        <div class="form-group setting-row">
+            <label for="<?= e($key) ?>"><?= e($field['label']) ?></label>
+            <input id="<?= e($key) ?>" type="number" name="<?= e($key) ?>" value="<?= e($values[$key] ?? '') ?>"
+                   min="<?= (int) $ranges[$key][0] ?>" max="<?= (int) $ranges[$key][1] ?>" step="1" required>
+            <span class="hint"><?= e($field['help']) ?> Allowed: <?= (int) $ranges[$key][0] ?> to <?= (int) $ranges[$key][1] ?>.</span>
+            <?php if (isset($errors[$key])): ?>
+                <span class="field-error"><?= e($errors[$key]) ?></span>
+            <?php endif; ?>
+            <?php if ($row): ?>
+                <span class="setting-meta">
+                    Last changed <?= e(dt($row['updated_at'], 'M d, Y g:i a')) ?>
+                    by <?= e($row['updated_by_name'] ?? 'the database setup') ?>
+                </span>
+            <?php endif; ?>
+        </div>
+        <?php endforeach; ?>
+    </div>
+    <div class="form-actions">
+        <button type="submit" class="btn btn-primary"><i data-lucide="save"></i> Save Settings</button>
+    </div>
+</form>
+
+<?php require __DIR__ . '/../partials/layout_bottom.php'; ?>

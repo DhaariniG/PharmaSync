@@ -1,0 +1,13 @@
+/* =====================================================================
+   Audit Logs screen (audit-logs/index.php) - read only.
+   Base look comes from tokens.css, chrome.css and pages.css.
+   ===================================================================== */
+
+.u-name { font-weight: 700; font-size: 13.5px; }
+.u-sub  { font-size: 12px; color: var(--ink-400); }
+
+.log-when { white-space: nowrap; }
+.log-text { max-width: 460px; line-height: 1.45; }
+
+/* Six filters on one bar: let them wrap neatly */
+.filter-form input[type="text"] { min-width: 180px; }

@@ -1,854 +1,144 @@
 <?php
-
-$name      = $account['name'] ?? '';
-$email     = $account['email'] ?? '';
-$phone     = $account['phone'] ?? '';
-$address   = $account['address'] ?? '';
-$role      = $account['role'] ?? '';
-$status    = $account['status'] ?? '';
-$id        = (int) ($account['id'] ?? 0);
-$createdAt = $account['created_at'] ?? null;
-$lastLogin = $account['last_login'] ?? null;
-
-
-/*
- * Are we in edit mode?
+/**
+ * One account: details on the left, actions on the right.
+ * With $editing the contact details become an edit form (staff and Admin
+ * accounts only). The role is shown but can never be changed.
  *
- * Normal:
- * detail?id=1
- *
- * Edit:
- * detail?id=1&mode=edit
+ * Variables: $account, $editing, $errors, $is_self
  */
-$editMode = ($_GET['mode'] ?? '') === 'edit';
-
-
-/*
- * Create initials.
- *
- * thehara h -> TH
- */
-$nameParts = preg_split('/\s+/', trim($name));
-
-$initials = '';
-
-foreach (array_slice($nameParts, 0, 2) as $part) {
-
-    if ($part !== '') {
-        $initials .= strtoupper(substr($part, 0, 1));
-    }
-}
-
-
-/*
- * Role badge colour.
- */
-$roleClass = match ($role) {
-
-    'Pharmacist'        => 'badge-cyan',
-    'Delivery_Partner'  => 'badge-amber',
-    'Customer'          => 'badge-gray',
-    'Admin'             => 'badge-teal',
-    'Inventory_Manager' => 'badge-green',
-
-    default             => 'badge-gray',
+$fieldError = function (string $field) use ($errors): string {
+    return isset($errors[$field]) ? '<span class="field-error">' . e($errors[$field]) . '</span>' : '';
 };
-
-
-/*
- * Make database role readable.
- */
-$displayRole = str_replace('_', ' ', $role);
-
-
-/*
- * Status CSS.
- */
-$statusClass = match ($status) {
-
-    'Active'    => 'active',
-    'Inactive'  => 'inactive',
-    'Suspended' => 'suspended',
-
-    default     => 'inactive',
-};
-
-
-/*
- * Joined date.
- */
-$joined = $createdAt
-    ? date('M d, Y', strtotime($createdAt))
-    : '—';
-
-
-/*
- * Last activity.
- */
-$lastActivity = $lastLogin
-    ? date('M d, Y H:i', strtotime($lastLogin))
-    : 'Never';
-
-
+$id         = (int) $account['user_id'];
+$isActive   = $account['status'] === Status::USER_ACTIVE;
+$isCustomer = $account['role'] === Status::ROLE_CUSTOMER;
+$words      = preg_split('/\s+/', trim($account['full_name']));
+$initials   = strtoupper(substr($words[0], 0, 1) . (count($words) > 1 ? substr(end($words), 0, 1) : ''));
+require __DIR__ . '/../partials/layout_top.php';
 ?>
 
-<!DOCTYPE html>
-<html lang="en">
+<a href="<?= url('/admin/accounts') ?>" class="back-link"><i data-lucide="arrow-left"></i> Back to Accounts</a>
 
-<head>
-
-<meta charset="UTF-8" />
-
-<meta
-    name="viewport"
-    content="width=device-width, initial-scale=1.0"
-/>
-
-<title>
-    PharmaSync — Account Details
-</title>
-
-<link
-    rel="stylesheet"
-    href="<?= BASE_URL ?>/assets/css/Admin/tokens.css"
-/>
-
-<link
-    rel="stylesheet"
-    href="<?= BASE_URL ?>/assets/css/Admin/chrome.css"
-/>
-
-<link
-    rel="stylesheet"
-    href="<?= BASE_URL ?>/assets/css/Admin/pages.css"
-/>
-
-</head>
-
-
-<body
-    data-page="accounts"
-    data-user-name="Admin User"
-    data-user-role="Administrator"
-    data-user-initials="AU"
->
-
-<div class="app-shell">
-
-
-    <!-- SIDEBAR -->
-
-    <div id="sidebar-root">
-
-        <?php
-        require APP_PATH . '/views/admin/partials/sidebar.php';
-        ?>
-
-    </div>
-
-
-    <div class="main-col">
-
-
-        <!-- TOPBAR -->
-
-        <div id="topbar-root">
-
-            <?php
-            require APP_PATH . '/views/admin/partials/topbar.php';
-            ?>
-
+<div class="detail-grid">
+    <div class="panel">
+        <div class="detail-header">
+            <div class="avatar"><?= e($initials) ?></div>
+            <div>
+                <h2><?= e($account['full_name']) ?><?= $is_self ? ' (you)' : '' ?></h2>
+                <div class="sub">
+                    <?= e(str_replace('_', ' ', $account['role'])) ?> &middot; ID <?= $id ?> &middot;
+                    <span class="status-text <?= $isActive ? 'active' : 'inactive' ?>">● <?= e($account['status']) ?></span>
+                </div>
+            </div>
         </div>
 
-
-        <main class="page-content">
-
-
-            <!-- BACK -->
-
-            <a
-                class="back-link"
-                href="<?= BASE_URL ?>/admin/accounts"
-            >
-
-                <i data-lucide="arrow-left"></i>
-
-                Back to Accounts
-
-            </a>
-
-
-            <!-- SUCCESS / ERROR MESSAGES (set with $this->flash()) -->
-
-            <?php require APP_PATH . '/views/admin/partials/flash.php'; ?>
-
-
-            <div class="detail-grid">
-
-
-                <!-- =================================================
-                     LEFT PANEL
-                ================================================== -->
-
-                <div class="panel">
-
-
-                    <!-- USER HEADER -->
-
-                    <div class="detail-header">
-
-
-                        <div
-                            class="avatar"
-                            style="
-                                background:var(--teal-100);
-                                color:var(--teal-700);
-                            "
-                        >
-
-                            <?= htmlspecialchars($initials) ?>
-
-                        </div>
-
-
-                        <div>
-
-                            <h2>
-                                <?= htmlspecialchars($name) ?>
-                            </h2>
-
-
-                            <div class="sub">
-
-                                <span
-                                    class="badge <?= $roleClass ?>"
-                                >
-
-                                    <?= htmlspecialchars($displayRole) ?>
-
-                                </span>
-
-                                &nbsp;
-
-                                ID: <?= $id ?>
-
-                            </div>
-
-                        </div>
-
-
+        <?php if ($editing): ?>
+        <!-- Edit contact details. There is deliberately no role field. -->
+        <form method="post" action="<?= url('/admin/accounts/update') ?>">
+            <?= csrf_field() ?>
+            <input type="hidden" name="id" value="<?= $id ?>">
+            <div class="form-panel">
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label for="full_name">Full Name *</label>
+                        <input type="text" id="full_name" name="full_name" maxlength="150" value="<?= old('full_name', $account) ?>">
+                        <?= $fieldError('full_name') ?>
                     </div>
-
-
-                    <?php if ($editMode): ?>
-
-
-                        <!-- =========================================
-                             EDIT MODE
-                        ========================================== -->
-
-                        <div class="detail-section">
-
-                            <h3>
-                                Edit Profile
-                            </h3>
-
-
-                            <form
-                                method="POST"
-                                action="<?= BASE_URL ?>/admin/accounts/update"
-                            >
-
-                                <?= csrf_field() ?>
-
-
-                                <!--
-                                    Very important.
-
-                                    This tells update() which database
-                                    user should be updated.
-                                -->
-
-                                <input
-                                    type="hidden"
-                                    name="id"
-                                    value="<?= $id ?>"
-                                >
-
-
-                                <div class="form-grid">
-
-
-                                    <!-- FULL NAME -->
-
-                                    <div class="form-group">
-
-                                        <label for="full_name">
-                                            Full Name *
-                                        </label>
-
-                                        <input
-                                            type="text"
-                                            id="full_name"
-                                            name="full_name"
-                                            value="<?= htmlspecialchars($name) ?>"
-                                            required
-                                        >
-
-                                    </div>
-
-
-                                    <!-- EMAIL -->
-
-                                    <div class="form-group">
-
-                                        <label for="email">
-                                            Email Address *
-                                        </label>
-
-                                        <input
-                                            type="email"
-                                            id="email"
-                                            name="email"
-                                            value="<?= htmlspecialchars($email) ?>"
-                                            required
-                                        >
-
-                                    </div>
-
-
-                                    <!-- PHONE -->
-
-                                    <div class="form-group">
-
-                                        <label for="phone">
-                                            Phone Number *
-                                        </label>
-
-                                        <input
-                                            type="text"
-                                            id="phone"
-                                            name="phone"
-                                            value="<?= htmlspecialchars($phone) ?>"
-                                            required
-                                        >
-
-                                    </div>
-
-
-                                    <!-- ADDRESS -->
-
-                                    <div class="form-group">
-
-                                        <label for="address">
-                                            Address
-                                        </label>
-
-                                        <input
-                                            type="text"
-                                            id="address"
-                                            name="address"
-                                            value="<?= htmlspecialchars($address) ?>"
-                                        >
-
-                                    </div>
-
-
-                                    <!-- ROLE -->
-
-                                    <div class="form-group">
-
-                                        <label for="role">
-                                            Role *
-                                        </label>
-
-                                        <select
-                                            id="role"
-                                            name="role"
-                                            required
-                                        >
-
-                                            <option
-                                                value="Customer"
-                                                <?= $role === 'Customer'
-                                                    ? 'selected'
-                                                    : '' ?>
-                                            >
-                                                Customer
-                                            </option>
-
-
-                                            <option
-                                                value="Pharmacist"
-                                                <?= $role === 'Pharmacist'
-                                                    ? 'selected'
-                                                    : '' ?>
-                                            >
-                                                Pharmacist
-                                            </option>
-
-
-                                            <option
-                                                value="Admin"
-                                                <?= $role === 'Admin'
-                                                    ? 'selected'
-                                                    : '' ?>
-                                            >
-                                                Admin
-                                            </option>
-
-
-                                            <option
-                                                value="Inventory_Manager"
-                                                <?= $role === 'Inventory_Manager'
-                                                    ? 'selected'
-                                                    : '' ?>
-                                            >
-                                                Inventory Manager
-                                            </option>
-
-
-                                            <option
-                                                value="Delivery_Partner"
-                                                <?= $role === 'Delivery_Partner'
-                                                    ? 'selected'
-                                                    : '' ?>
-                                            >
-                                                Delivery Partner
-                                            </option>
-
-                                        </select>
-
-                                    </div>
-
-
-                                    <!-- STATUS -->
-
-                                    <div class="form-group">
-
-                                        <label for="status">
-                                            Status *
-                                        </label>
-
-                                        <select
-                                            id="status"
-                                            name="status"
-                                            required
-                                        >
-
-                                            <option
-                                                value="Active"
-                                                <?= $status === 'Active'
-                                                    ? 'selected'
-                                                    : '' ?>
-                                            >
-                                                Active
-                                            </option>
-
-
-                                            <option
-                                                value="Inactive"
-                                                <?= $status === 'Inactive'
-                                                    ? 'selected'
-                                                    : '' ?>
-                                            >
-                                                Inactive
-                                            </option>
-
-
-                                            <option
-                                                value="Suspended"
-                                                <?= $status === 'Suspended'
-                                                    ? 'selected'
-                                                    : '' ?>
-                                            >
-                                                Suspended
-                                            </option>
-
-                                        </select>
-
-                                    </div>
-
-
-                                </div>
-
-
-                                <!-- FORM BUTTONS -->
-
-                                <div class="form-actions">
-
-
-                                    <a
-                                        href="<?= BASE_URL ?>/admin/accounts/detail?id=<?= $id ?>"
-                                        class="btn btn-outline"
-                                    >
-
-                                        Cancel
-
-                                    </a>
-
-
-                                    <button
-                                        type="submit"
-                                        class="btn btn-primary"
-                                    >
-
-                                        <i data-lucide="check"></i>
-
-                                        Save Changes
-
-                                    </button>
-
-
-                                </div>
-
-
-                            </form>
-
-
-                        </div>
-
-
-                    <?php else: ?>
-
-
-                        <!-- =========================================
-                             NORMAL VIEW MODE
-                        ========================================== -->
-
-                        <div class="detail-section">
-
-
-                            <h3>
-                                Profile Information
-                            </h3>
-
-
-                            <!-- EMAIL -->
-
-                            <div class="detail-row">
-
-                                <span class="k">
-                                    Email
-                                </span>
-
-                                <span class="v">
-
-                                    <?= htmlspecialchars($email) ?>
-
-                                </span>
-
-                            </div>
-
-
-                            <!-- PHONE -->
-
-                            <div class="detail-row">
-
-                                <span class="k">
-                                    Phone
-                                </span>
-
-                                <span class="v">
-
-                                    <?= htmlspecialchars(
-                                        $phone ?: '—'
-                                    ) ?>
-
-                                </span>
-
-                            </div>
-
-
-                            <!-- ADDRESS -->
-
-                            <div class="detail-row">
-
-                                <span class="k">
-                                    Address
-                                </span>
-
-                                <span class="v">
-
-                                    <?= htmlspecialchars(
-                                        $address ?: '—'
-                                    ) ?>
-
-                                </span>
-
-                            </div>
-
-
-                            <!-- ROLE -->
-
-                            <div class="detail-row">
-
-                                <span class="k">
-                                    Role
-                                </span>
-
-                                <span class="v">
-
-                                    <?= htmlspecialchars(
-                                        $displayRole
-                                    ) ?>
-
-                                </span>
-
-                            </div>
-
-
-                            <!-- STATUS -->
-
-                            <div class="detail-row">
-
-                                <span class="k">
-                                    Status
-                                </span>
-
-                                <span class="v">
-
-                                    <span
-                                        class="
-                                            status-text
-                                            <?= $statusClass ?>
-                                        "
-                                    >
-
-                                        ●
-                                        <?= htmlspecialchars($status) ?>
-
-                                    </span>
-
-                                </span>
-
-                            </div>
-
-
-                            <!-- JOINED -->
-
-                            <div class="detail-row">
-
-                                <span class="k">
-                                    Joined
-                                </span>
-
-                                <span class="v">
-
-                                    <?= htmlspecialchars($joined) ?>
-
-                                </span>
-
-                            </div>
-
-
-                        </div>
-
-
-                        <!-- ACTIVITY -->
-
-                        <div class="detail-section">
-
-                            <h3>
-                                Recent Activity
-                            </h3>
-
-
-                            <div class="detail-row">
-
-                                <span class="k">
-                                    Last Login
-                                </span>
-
-                                <span class="v">
-
-                                    <?= htmlspecialchars(
-                                        $lastActivity
-                                    ) ?>
-
-                                </span>
-
-                            </div>
-
-
-                        </div>
-
-
-                    <?php endif; ?>
-
-
+                    <div class="form-group">
+                        <label>Role</label>
+                        <input type="text" value="<?= e(str_replace('_', ' ', $account['role'])) ?>" disabled>
+                        <span class="hint">An account's role cannot be changed.</span>
+                    </div>
+                    <div class="form-group">
+                        <label for="email">Email Address *</label>
+                        <input type="email" id="email" name="email" maxlength="150" value="<?= old('email', $account) ?>">
+                        <?= $fieldError('email') ?>
+                    </div>
+                    <div class="form-group">
+                        <label for="phone">Phone Number *</label>
+                        <input type="tel" id="phone" name="phone" maxlength="20" value="<?= old('phone', $account) ?>">
+                        <?= $fieldError('phone') ?>
+                    </div>
+                    <div class="form-group full">
+                        <label for="address">Address</label>
+                        <input type="text" id="address" name="address" maxlength="255" value="<?= old('address', $account) ?>">
+                        <?= $fieldError('address') ?>
+                    </div>
                 </div>
-
-
-                <!-- =================================================
-                     RIGHT ACTION PANEL
-                ================================================== -->
-
-                <div class="panel">
-
-
-                    <div class="panel-header">
-
-                        <h2>
-                            Actions
-                        </h2>
-
-                    </div>
-
-
-                    <div class="action-list">
-
-
-                        <?php if (!$editMode): ?>
-
-
-                            <!-- EDIT PROFILE -->
-
-                            <a
-                                href="<?= BASE_URL ?>/admin/accounts/detail?id=<?= $id ?>&mode=edit"
-                                class="btn btn-outline"
-                            >
-
-                                <i data-lucide="pencil"></i>
-
-                                Edit Profile
-
-                            </a>
-
-
-                            <!-- SUSPEND -->
-
-                            <?php if ($status !== 'Suspended'): ?>
-
-                                <button
-                                    type="button"
-                                    class="btn btn-outline"
-                                >
-
-                                    <i data-lucide="ban"></i>
-
-                                    Suspend Account
-
-                                </button>
-
-                            <?php endif; ?>
-
-
-                            <!-- ACTIVATE -->
-
-                            <?php if ($status !== 'Active'): ?>
-
-                                <button
-                                    type="button"
-                                    class="btn btn-outline"
-                                >
-
-                                    <i data-lucide="check"></i>
-
-                                    Activate Account
-
-                                </button>
-
-                            <?php endif; ?>
-
-
-                            <!-- RESET PASSWORD -->
-
-                            <button
-                                type="button"
-                                class="btn btn-outline"
-                            >
-
-                                <i data-lucide="rotate-ccw"></i>
-
-                                Reset Password
-
-                            </button>
-                            <!-- DELETE ACCOUNT -->
-
-            <form
-                method="POST"
-                action="<?= BASE_URL ?>/admin/accounts/delete"
-                onsubmit="return confirm('Are you sure you want to delete this account? This action cannot be undone.');"
-            >
-
-                <?= csrf_field() ?>
-
-                <input
-                    type="hidden"
-                    name="id"
-                    value="<?= $id ?>"
-                >
-
-                <button
-                    type="submit"
-                    class="btn btn-outline"
-                    style="
-                        width:100%;
-                        color:#dc2626;
-                        border-color:#fecaca;
-                    "
-                >
-
-                    <i data-lucide="trash-2"></i>
-
-                    Delete Account
-
-                </button>
-
-            </form>
-
-
-                        <?php else: ?>
-
-
-                            <a
-                                href="<?= BASE_URL ?>/admin/accounts/detail?id=<?= $id ?>"
-                                class="btn btn-outline"
-                            >
-
-                                <i data-lucide="x"></i>
-
-                                Cancel Editing
-
-                            </a>
-
-
-                        <?php endif; ?>
-
-
-                    </div>
-
-
-                </div>
-
-
             </div>
+            <div class="form-actions">
+                <a href="<?= url('/admin/accounts/detail?id=' . $id) ?>" class="btn btn-outline">Cancel</a>
+                <button type="submit" class="btn btn-primary"><i data-lucide="save"></i> Save Changes</button>
+            </div>
+        </form>
+        <?php else: ?>
+        <div class="detail-section">
+            <h3>Contact</h3>
+            <div class="detail-row"><span class="k">Email</span><span class="v"><?= e($account['email']) ?></span></div>
+            <div class="detail-row"><span class="k">Phone</span><span class="v"><?= e($account['phone']) ?></span></div>
+            <div class="detail-row"><span class="k">Address</span><span class="v"><?= e($account['address'] ?? '-') ?></span></div>
+        </div>
 
+        <?php if ($account['role'] === Status::ROLE_PHARMACIST): ?>
+        <div class="detail-section">
+            <h3>Pharmacist Profile</h3>
+            <div class="detail-row"><span class="k">Licence number</span><span class="v"><?= e($account['license_number'] ?? '-') ?></span></div>
+        </div>
+        <?php elseif ($account['role'] === Status::ROLE_DELIVERY_PARTNER): ?>
+        <div class="detail-section">
+            <h3>Delivery Partner Profile</h3>
+            <div class="detail-row"><span class="k">Vehicle</span><span class="v"><?= e(str_replace('_', ' ', $account['vehicle_type'] ?? '-')) ?></span></div>
+            <div class="detail-row"><span class="k">Vehicle number</span><span class="v"><?= e($account['vehicle_number'] ?? '-') ?></span></div>
+            <div class="detail-row"><span class="k">Availability</span><span class="v"><?= e(str_replace('_', ' ', $account['availability_status'] ?? '-')) ?></span></div>
+        </div>
+        <?php elseif ($isCustomer): ?>
+        <div class="detail-section">
+            <h3>Customer</h3>
+            <div class="detail-row"><span class="k">Date of birth</span><span class="v"><?= e($account['date_of_birth'] ? dt($account['date_of_birth'], 'd M Y') : '-') ?></span></div>
+        </div>
+        <?php endif; ?>
 
-        </main>
-
-
+        <div class="detail-section">
+            <h3>Activity</h3>
+            <div class="detail-row"><span class="k">Created</span><span class="v"><?= e(dt($account['created_at'])) ?></span></div>
+            <div class="detail-row"><span class="k">Last updated</span><span class="v"><?= e(dt($account['updated_at'])) ?></span></div>
+            <div class="detail-row"><span class="k">Last login</span><span class="v"><?= e(dt($account['last_login'])) ?></span></div>
+        </div>
+        <?php endif; ?>
     </div>
 
+    <div class="panel">
+        <div class="panel-header"><h2><i data-lucide="shield-check"></i> Actions</h2></div>
+        <div class="action-list">
+            <?php if (!$isCustomer && !$editing): ?>
+                <a class="btn btn-outline" href="<?= url('/admin/accounts/detail?id=' . $id . '&mode=edit') ?>"><i data-lucide="pencil"></i> Edit Contact Details</a>
+            <?php endif; ?>
 
+            <?php // Nothing is ever deleted: Deactivate only sets the status to Inactive. ?>
+            <?php if ($isActive): ?>
+            <form method="post" action="<?= url('/admin/accounts/deactivate') ?>"
+                  onsubmit="return confirm('Deactivate this account? The user will not be able to log in until it is reactivated.');">
+                <?= csrf_field() ?>
+                <input type="hidden" name="id" value="<?= $id ?>">
+                <button type="submit" class="btn btn-danger"><i data-lucide="user-x"></i> Deactivate Account</button>
+            </form>
+            <?php else: ?>
+            <form method="post" action="<?= url('/admin/accounts/reactivate') ?>"
+                  onsubmit="return confirm('Reactivate this account? The user will be able to log in again.');">
+                <?= csrf_field() ?>
+                <input type="hidden" name="id" value="<?= $id ?>">
+                <button type="submit" class="btn btn-primary"><i data-lucide="user-check"></i> Reactivate Account</button>
+            </form>
+            <?php endif; ?>
+        </div>
+        <p class="readonly-note">
+            <?php if ($isCustomer): ?>
+                Customers manage their own details. You can only activate or deactivate the account.
+            <?php else: ?>
+                Accounts are never deleted, so their orders and history stay intact. The role is fixed when the account is created.
+            <?php endif; ?>
+        </p>
+    </div>
 </div>
 
-
-<script src="<?= asset('assets/js/lucide.min.js') ?>"></script>
-
-<script src="<?= BASE_URL ?>/assets/js/partials.js"></script>
-
-
-<script>
-
-if (window.lucide) {
-    lucide.createIcons();
-}
-
-</script>
-
-
-</body>
-
-</html>
+<?php require __DIR__ . '/../partials/layout_bottom.php'; ?>

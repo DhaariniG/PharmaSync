@@ -62,28 +62,13 @@
 .btn-back:hover { color: var(--color-text-main); background-color: #F7FAFC; }
 
 /* --- Tabs (Add / Edit) --- */
-.form-tabs {
-    display: flex;
-    margin-bottom: var(--space-lg);
-}
 
-.form-tab {
-    padding: var(--space-md) var(--space-xl);
-    font-weight: 700;
-    font-size: 14px;
-    border: 1px solid var(--color-border);
-    background-color: var(--color-white);
-    color: var(--color-text-muted);
-    cursor: default;
-}
-.form-tab:first-child { border-radius: var(--radius-lg) 0 0 var(--radius-lg); border-right: none; }
-.form-tab:last-child { border-radius: 0 var(--radius-lg) var(--radius-lg) 0; }
 
-.form-tab.active {
-    background-color: var(--color-secondary);
-    color: var(--color-white);
-    border-color: var(--color-secondary);
-}
+
+
+
+
+
 
 /* --- Form card --- */
 .form-card {
@@ -139,26 +124,12 @@
     padding: var(--space-md);
     resize: none;
 }
-.form-field textarea.tall { height: 160px; }
+
 
 /* Phone number with "+94" prefix */
-.phone-input-wrap {
-    position: relative;
-}
-.phone-prefix {
-    position: absolute;
-    left: 0;
-    top: 0;
-    bottom: 0;
-    display: flex;
-    align-items: center;
-    padding: 0 var(--space-md);
-    border-right: 1px solid var(--color-border);
-    color: var(--color-text-muted);
-    font-weight: 700;
-    font-size: 14px;
-}
-.phone-input-wrap input { padding-left: 64px; }
+
+
+
 
 /* Email with icon prefix */
 .icon-input-wrap {
@@ -273,28 +244,22 @@
 .btn-save:hover { filter: brightness(0.9); }
 
 /* --- Bottom 3 info tiles (replacing their empty image placeholders) --- */
-.info-tiles {
-    margin-top: var(--space-xl);
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: var(--space-lg);
+
+
+
+
+
+
+
+/* --- Validation message under a field --- */
+.field-error {
+    margin-top: var(--space-xs);
+    font-size: var(--text-small);
+    color: var(--color-error);
 }
 
-@media (max-width: 800px) {
-    .info-tiles { grid-template-columns: 1fr; }
-}
-
-.info-tile {
-    border-radius: var(--radius-xl);
-    padding: var(--space-lg);
-    background-color: var(--color-secondary);
-    color: var(--color-white);
-    min-height: 100px;
-    display: flex;
-    align-items: flex-end;
-}
-
-.info-tile p {
-    font-weight: 700;
-    font-size: 14px;
+/* Cancel is a link (<a>), so it needs flex to centre its text. */
+a.btn-cancel {
+    display: inline-flex;
+    align-items: center;
 }

@@ -1,0 +1,314 @@
+# Admin module – hand-off note
+
+> **Status:** complete (Part 3A + Part 3B). Accounts, PO Approvals,
+> read-only Suppliers and Inventory, Audit Logs, Dashboard, Orders,
+> Deliveries (assign + monitor), Reports, Settings, Profile, Feedback.
+> The three extras (`orders/create`, `orders/urgent`, `deliveries/optimize`)
+> are still static on purpose (SPEC section 5) and are decided at Step 7.
+
+Read this before the viva. Log in as `admin@pharmasync.com` / `Demo@1234`.
+Database tables and columns: `docs/SCHEMA.md`. What to build: `SPEC.md` 4.3.
+The Inventory Manager note (`docs/modules/InventoryManager.md`) explains the
+shared rules (sellable stock, transactions, soft delete) in more detail.
+
+---
+
+## 1. How a request flows (MVC)
+
+```
+browser -> public/index.php -> app/core/Router.php (config/routes/admin.php)
+        -> controller method   app/controllers/Admin<Name>Controller.php
+        -> model method        app/models/Admin<Name>.php  (or a reused shared model)
+        -> view                app/views/admin/<screen>/<page>.php (display only)
+```
+
+- Every Admin controller extends **`AdminBaseController`**. It sets the view
+  folder, adds the pending-PO count for the sidebar badge, and holds three
+  small input helpers: `dateInput()` (a real YYYY-MM-DD or ''),
+  `dateRange()` (report dates, default this month) and `pageNumber()`.
+- Every action starts with `requireRole(Status::ROLE_ADMIN)`; every POST
+  action starts with `verifyCsrf()`, and every form prints `csrf_field()`.
+- Every Admin view includes `partials/layout_top.php` and
+  `partials/layout_bottom.php`, so each view only holds its own content.
+  Status colours come from `partials/badges.php` (one map per status type).
+- Each screen has its own CSS file in `public/assets/css/Admin/`
+  (`orders.css`, `deliveries.css`, ...). `pages.css` only holds styles
+  shared by several screens.
+
+---
+
+## 2. Screens
+
+| Screen | Route(s) under `/admin` | Controller::method | Model(s) | Tables |
+|---|---|---|---|---|
+| Dashboard | GET `/dashboard` | Dashboard::index | AdminAccount, AdminReport, AdminOrder, AdminDelivery, InventoryPurchaseOrder, InventoryMedicine, AdminFeedback, AdminAuditLog | users, payments, online_orders, deliveries, purchase_orders, medicines, stock_batches, feedback, audit_log |
+| Accounts list | GET `/accounts` | Account::index | AdminAccount | users |
+| Create staff account | GET/POST `/accounts/create` | Account::create / store | AdminAccount, AuditLog | users, pharmacist_profiles, delivery_partner_profiles, audit_log |
+| Account detail / edit | GET `/accounts/detail?id=` (`&mode=edit`), POST `/accounts/update` | Account::detail / update | AdminAccount, AuditLog | users, *_profiles, audit_log |
+| Deactivate / reactivate | POST `/accounts/deactivate`, `/accounts/reactivate` | Account::deactivate / reactivate | AdminAccount, AuditLog | users, audit_log |
+| Orders (2 tabs) | GET `/orders` (`?tab=counter`) | Order::index | AdminOrder | online_orders, users, family_members, payments, physical_orders, physical_order_items |
+| Order detail | GET `/orders/detail?id=` | Order::detail | AdminOrder, AdminDelivery | online_orders, online_order_items, stock_batches, payments, deliveries, delivery_issues |
+| Deliveries list | GET `/deliveries` | Delivery::index | AdminDelivery | deliveries, online_orders, users |
+| Delivery detail | GET `/deliveries/detail?id=` | Delivery::detail | AdminDelivery | deliveries, payments, delivery_issues, delivery_partner_profiles |
+| Assign delivery | GET `/deliveries/create`, POST `/deliveries/assign` | Delivery::create / assign | AdminDelivery, AuditLog | deliveries, notifications, audit_log |
+| Create missing Pending row | POST `/deliveries/create-pending` | Delivery::createPending | AdminDelivery, AuditLog | deliveries, audit_log |
+| PO Approvals | GET `/purchase-orders`, POST `/purchase-orders/approve`, `/reject` | PurchaseOrder::* | InventoryPurchaseOrder (reused), AdminPurchaseOrder | purchase_orders, notifications, audit_log |
+| Suppliers (read only) | GET `/suppliers`, `/suppliers/detail?id=` | Supplier::index / detail | InventorySupplier, InventoryPurchaseOrder (reused) | suppliers, stock_batches, purchase_orders |
+| Inventory (read only) | GET `/inventory`, `/inventory/detail?id=` | Inventory::index / detail | AdminInventory, InventoryBatch, InventoryStockMovement | medicines, stock_batches, stock_changes |
+| Audit Logs (read only) | GET `/audit-logs` | AuditLog::index | AdminAuditLog | audit_log, users |
+| Reports home | GET `/reports` | Report::index | InventoryReport (recent list) | audit_log |
+| Sales report | GET `/reports/sales` (+ `/csv`) | Report::sales / salesCsv | AdminReport | payments |
+| Inventory turnover | GET `/reports/turnover` (+ `/csv`) | Report::turnover / turnoverCsv | AdminReport | stock_changes, stock_batches, medicines |
+| Stock movement | GET `/reports/stock-movement` (+ `/csv`) | Report::stockMovement / ...Csv | InventoryReport (reused) | stock_changes |
+| Expiry | GET `/reports/expiry` (+ `/csv`) | Report::expiry / expiryCsv | InventoryReport (reused), SystemSetting | stock_batches |
+| User activity | GET `/reports/user-activity` (+ `/csv`) | Report::userActivity / ...Csv | AdminReport | audit_log, users |
+| Delivery report | GET `/reports/delivery` (+ `/csv`) | Report::delivery / deliveryCsv | AdminReport | deliveries, users |
+| Settings | GET/POST `/settings` | Settings::index / update | SystemSetting | system_settings, audit_log |
+| My Profile | GET/POST `/profile`, POST `/profile/password` | Profile::index / update / changePassword | User (shared) | users, audit_log |
+| Feedback & Complaints | GET `/feedback`, POST `/feedback/resolve` | Feedback::index / resolve | AdminFeedback | feedback, users, online_orders, audit_log |
+
+Extras (static, SPEC 5): GET `/orders/create`, `/orders/urgent`,
+`/deliveries/optimize`. Their old sample links (e.g.
+`/orders/detail?id=ORD-9021`) do not break: an unknown order id goes back to
+the Orders list with "That order was not found."
+
+There is **no** route for: deleting an account, a feedback row or an audit
+row; creating / editing / receiving a purchase order; adding or editing
+suppliers or medicines; changing an order's status; or moving a delivery
+past Assigned (the Delivery Partner does that).
+
+---
+
+## 3. The main flows in plain words
+
+**Staff accounts.** The Admin creates Pharmacists, Inventory Managers and
+Delivery Partners (never Customers: they register themselves, and never
+other Admins). A Pharmacist also needs a row in `pharmacist_profiles`
+(licence number, unique) and a Delivery Partner a row in
+`delivery_partner_profiles` (vehicle type and number). The account and its
+profile row are saved in **one transaction**. Passwords use `password_hash()`.
+
+**Soft delete and lock-out.** Accounts are never deleted: orders,
+prescriptions and the audit log point at them. "Deactivate" sets
+`status = Inactive`. Login refuses any account that is not Active. A user who
+is already logged in is also stopped: on every protected request
+`Controller::requireAuth()` reads the account's current status (one query by
+primary key, `User::currentStatus()`); if it is not Active the session is
+destroyed and the user goes to the login page with "Your account is no
+longer active".
+
+**Safety rules.** An Admin cannot deactivate their own account, a role never
+changes after creation, and the last active Admin can never be deactivated.
+
+**Purchase order approval.** The Inventory Manager raises a PO (`Pending`).
+The Admin approves it or rejects it with a required reason, in **one
+transaction**: lock the PO row (`SELECT ... FOR UPDATE`), check it is still
+`Pending`, save the decision, notify the Inventory Manager, write the audit row.
+
+**Orders (monitor only).** The Online tab lists `online_orders` with the
+customer, the family member it was ordered for, Pickup/Delivery, total, the
+latest payment status, the order status and the date. Filters: status, type,
+date range and a search on reference / customer / family member name. Each
+status chip shows how many orders are in it. The Counter Sales tab lists
+`physical_orders` (POS sales) read-only. The detail page shows the items
+(with the batch once the Pharmacist has allocated stock), the totals, every
+payment row, and the delivery with its issues. The schema has no separate
+rejection / cancellation reason column, so `online_orders.notes` is shown.
+
+**Deliveries (assign and monitor).** When the Pharmacist prepares a Delivery
+order it becomes `Ready_for_dispatch` and gets a `deliveries` row with status
+`Pending` and no partner (migration 014 made `delivery_agent_id` and
+`assigned_by` NULL-able for exactly this). On **Assign Delivery** the Admin
+picks a `Pending` delivery (or a `Failed` one, to re-assign) and an Active
+Delivery Partner; the list shows how many open deliveries (Assigned,
+Accepted, In_transit) each partner already has. `AdminDelivery::assign()` is
+**one transaction**: lock the delivery row, check it is Pending or Failed
+(Delivered / In_transit / Assigned are refused), check the order is not
+finished or cancelled, check the partner is an Active Delivery_Partner, set
+`delivery_agent_id`, `assigned_by`, `status = Assigned`, `assigned_at = NOW()`,
+insert a `notifications` row "New delivery assigned: <order ref>" for the
+partner, write the audit row, commit. If a Ready_for_dispatch order has no
+deliveries row (Step 5 not built yet), it appears under "Needs a delivery
+record" with a button that creates the Pending row (contact number = the
+customer's phone). Everything after Assigned is done by the Delivery Partner.
+
+**Dashboard.** Only live counts from the same model methods the other screens
+use, so the numbers always match: active users per role, sales today and this
+month (sum of `Successful` payments), online orders per main status, Pending
+PO approvals, open deliveries (Pending + Assigned + Accepted + In_transit),
+failed deliveries, low-stock medicines (same rule as Inventory), unresolved
+complaints, the 5 newest orders and the 5 newest audit rows. Every card links
+to its screen.
+
+**Reports.** Same pattern as the Inventory Manager: filters in a GET form,
+an HTML table with a total row, "Print / Save as PDF" = `window.print()` with
+an `@media print` block in `report_view.css` that hides the sidebar, topbar,
+buttons and filters, and "Download CSV" = `fputcsv()` with
+`Content-Type: text/csv` and `Content-Disposition: attachment`, using the same
+filters and the same model method. Text cells that start with `= + - @` get a
+leading apostrophe (CSV injection). Every report writes a `Generate_report`
+audit row.
+- *Sales*: `Successful` payments per day, split online vs counter (which
+  foreign key is set on the payment) and by method; Pending COD, Failed and
+  Refunded are not sales.
+- *Inventory turnover*: per medicine, units sold in the period divided by the
+  sellable stock now. Units sold = order-related `stock_changes` (sales minus
+  stock put back when an order was cancelled). No stock = no ratio.
+- *Stock movement* and *Expiry*: the Inventory Manager's `InventoryReport`
+  methods, reused (no copied SQL). The expiry window defaults to the
+  `near_expiry_days` setting.
+- *User activity*: `audit_log` counts per user (with logins and last action)
+  and per module.
+- *Delivery*: deliveries by status and by partner, success rate =
+  Delivered / (Delivered + Failed), average time from `assigned_at` to
+  `delivered_at`.
+
+**Settings.** Only real settings, stored in `system_settings` (migration 013
+added `updated_by` / `updated_at` and seeded the rows):
+`near_expiry_days` (1-365) and `prescription_valid_hours` (1-168). The
+Inventory Manager's Expiry Alerts, dashboard, batches page and expiry report
+read `near_expiry_days` through `SystemSetting::nearExpiryDays()` (falls back
+to the `NEAR_EXPIRY_DAYS` constant). `prescription_valid_hours` is stored now
+and used by the Pharmacist in Step 5. Only changed values are saved, with one
+audit row per change, in one transaction.
+
+**My Profile.** Name, email, phone and password, with the same shared `User`
+methods (`updateProfile`, `changePassword`) as the Inventory Manager. The
+session name is updated after a save, so the sidebar and topbar change at once.
+
+**Feedback & Complaints.** Customers create the rows (Step 4). The Admin
+filters by type and status and can only "Mark resolved" (POST, locked row,
+must still be Pending, audit logged). Nothing is deleted.
+
+---
+
+## 4. Where validation, security and CSRF live
+
+| What | Where |
+|---|---|
+| Logged in + right role | `requireRole(Status::ROLE_ADMIN)` at the top of every action |
+| Account still Active on every request | `Controller::requireAuth()` -> `requireActiveAccount()` -> `User::currentStatus()` |
+| CSRF | `csrf_field()` in every form; `verifyCsrf()` first line of every POST action |
+| Account input (lengths, email unique, password 8+, licence unique, vehicle) | `AdminAccountController::store()` / `checkContactDetails()` |
+| "Cannot deactivate yourself / last Admin", "role cannot change" | `AdminAccountController::deactivate()` / `update()` |
+| "PO must still be Pending" | `AdminPurchaseOrder::decide()`, inside the transaction with `FOR UPDATE` |
+| "Only Pending / Failed can be assigned", Active Delivery Partner only, order not closed | `AdminDelivery::assign()`, inside the transaction with `FOR UPDATE` |
+| "Only a Ready_for_dispatch Delivery order without a row" | `AdminDelivery::createPending()`, with `FOR UPDATE` on the order |
+| Filters (status, type, dates, ids) | Each `index()` keeps only values found in the `Status` lists; dates through `AdminBaseController::dateInput()` |
+| Settings ranges (1-365, 1-168, whole numbers) | `AdminSettingsController::update()` with `SystemSetting::RANGES` |
+| Profile input (email format and unique, phone, lengths, current password) | `AdminProfileController::update()` / `changePassword()` |
+| "Feedback must still be Pending" | `AdminFeedback::resolve()` with `FOR UPDATE` |
+| SQL injection | PDO prepared statements with placeholders for every value |
+| XSS | `e()` on every value printed in a view |
+| CSV injection | `AdminReportController::csvCell()` |
+
+---
+
+## 5. Likely viva questions
+
+1. **Why can the Admin not delete a user?**
+   Other tables (orders, prescriptions, audit log) point at users with
+   foreign keys. Deleting would break that history, so we deactivate
+   (`status = Inactive`), which blocks login but keeps everything.
+
+2. **How does deactivating an account stop the user logging in?**
+   The login action checks `users.status` and refuses anything that is not
+   `Active` with a message.
+
+3. **Why does creating a pharmacist use a transaction?**
+   Two rows are written (`users` and `pharmacist_profiles`). If the second
+   insert fails (e.g. a duplicate licence number), `rollBack()` removes the
+   first, so we never have a half-created account.
+
+4. **Why can the Admin only create staff, not customers or admins?**
+   Customers register themselves (SPEC). Not creating extra Admins keeps
+   full control with a known account; staff roles are all the pharmacy needs.
+
+5. **What stops the last Admin from being deactivated?**
+   Before deactivating an Admin account, the controller counts the active
+   Admins (`AdminAccount::countActiveAdmins()`); if this is the last one, it
+   refuses. An Admin can also never deactivate their own account.
+
+6. **What happens when you approve a purchase order?**
+   In one transaction: lock the PO row, check it is still Pending, set
+   Approved with your id and the time, notify the Inventory Manager who
+   raised it, write the audit row, commit.
+
+7. **Why is a rejection reason required?**
+   The Inventory Manager needs to know what to fix. The controller refuses
+   an empty reason, and it is saved in `purchase_orders.rejection_note` and
+   in the notification.
+
+8. **Why are Suppliers and Inventory read only for the Admin?**
+   Separation of duties (SPEC section 2): the Inventory Manager owns stock
+   and suppliers; the Admin oversees and approves. The Admin controllers for
+   these screens have no POST actions at all.
+
+9. **Can someone edit or delete an audit log entry?**
+   No. There is no update or delete method in `AdminAuditLog` and no route
+   for it. Rows are only inserted by `AuditLog::record()`.
+
+10. **How do the filters keep working on page 2?**
+    The filter form uses GET, so the filters are in the URL. The shared
+    `partials/pagination.php` builds each page link from the current filters
+    plus `page=N`.
+
+11. **A user is already logged in when you deactivate them. What happens?**
+    Their next click calls `requireRole()`, which calls `requireAuth()`. It
+    reads the account's current status from the database (one query by
+    primary key). It is not Active, so the session is destroyed and they are
+    sent to the login page with "Your account is no longer active".
+
+12. **Why does that check run on every request? Is it not slow?**
+    The session is only created at login, so without it a deactivated user
+    keeps working until they log out. The query reads one column by primary
+    key, which uses the index and takes well under a millisecond.
+
+13. **Walk me through assigning a delivery.**
+    `AdminDelivery::assign()`: begin transaction, lock the delivery row with
+    `FOR UPDATE`, refuse unless it is Pending or Failed, refuse if the order
+    is Delivered / Cancelled / Rejected / Completed, check the partner is an
+    Active Delivery_Partner, update the row (partner, assigned_by, Assigned,
+    `assigned_at = NOW()`), insert the partner's notification, write the
+    audit row, commit. Any error rolls everything back.
+
+14. **Why did you make `delivery_agent_id` NULL-able (migration 014)?**
+    The flow says a Pending delivery exists before anyone is assigned. With
+    NOT NULL we would have to put a fake partner in the row. NULL honestly
+    means "nobody yet"; the foreign key still checks every real value.
+
+15. **Why can a Delivered or In_transit delivery not be re-assigned?**
+    It is finished or already on the road with a partner. Only Pending (never
+    assigned) and Failed (attempted, issue reported) need a partner. The model
+    checks this inside the transaction, so even a hand-made POST is refused.
+
+16. **How is "Sales today" worked out, and why only Successful payments?**
+    `AdminReport::salesTotal()` sums `payments.amount` where
+    `payment_status = Successful` and the payment date is today. A Pending
+    COD payment is not money yet, and Failed or Refunded money was never
+    kept. The Sales report uses the same rule, so the numbers match.
+
+17. **Explain the inventory turnover formula.**
+    Units sold in the period divided by the sellable stock now. Units sold
+    comes from `stock_changes` rows that point at an order (sales minus stock
+    put back on a cancellation). If stock is 0 we show "No stock" instead of
+    dividing by zero. A high number means a fast-moving medicine.
+
+18. **How does the PDF and CSV export work without a library?**
+    PDF: the browser prints the page (`window.print()`); an `@media print`
+    block hides the sidebar, topbar and buttons, so only the report prints
+    and the user picks "Save as PDF". CSV: PHP's `fputcsv()` writes rows to
+    `php://output` with `Content-Type: text/csv` and
+    `Content-Disposition: attachment`, so the browser downloads a file.
+
+19. **What is CSV injection and how do you stop it?**
+    Excel runs a cell that starts with `=`, `+`, `-` or `@` as a formula,
+    so a name like `=HYPERLINK(...)` could do harm. `csvCell()` puts an
+    apostrophe in front of such text cells; real numbers are left alone.
+
+20. **How does a setting change reach the Inventory Manager's screens?**
+    The value is a row in `system_settings`. `SystemSetting::nearExpiryDays()`
+    reads it (falling back to the constant if it is missing or out of range).
+    The Inventory Manager base controller passes it to every view and the
+    alert queries use it, so the next page load uses the new window. No code
+    change is needed.

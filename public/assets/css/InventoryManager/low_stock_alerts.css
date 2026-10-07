@@ -293,16 +293,9 @@
     gap: 4px;
 }
 
-.page-arrow-btn {
-    padding: var(--space-sm) 12px;
-    border-radius: var(--radius-lg);
-    border: 1px solid var(--color-border);
-    background-color: var(--color-white);
-    cursor: pointer;
-    display: flex;
-}
-.page-arrow-btn:hover { background-color: #F7FAFC; }
-.page-arrow-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+
+
 
 .page-btn {
     width: 40px;

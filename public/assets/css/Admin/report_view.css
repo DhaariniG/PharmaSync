@@ -1,0 +1,74 @@
+/* =====================================================================
+   Admin report result pages (reports/sales.php, turnover.php,
+   stock_movement.php, expiry.php, user_activity.php, delivery.php).
+   The six share this file, like the Inventory Manager's report pages.
+   Base look comes from tokens.css, chrome.css and pages.css.
+   ===================================================================== */
+
+/* Header: title on the left, buttons on the right */
+.report-header {
+  display: flex; justify-content: space-between; align-items: flex-end;
+  gap: 20px; margin-bottom: 20px; flex-wrap: wrap;
+}
+.report-header h1 { font-size: 26px; margin: 0 0 6px; }
+.report-header p { margin: 0; color: var(--ink-500); font-size: 14px; }
+.report-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+
+/* Filters */
+.report-filters { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 16px; }
+.report-filters input,
+.report-filters select {
+  padding: 8px 12px; border: 1px solid var(--ink-200); border-radius: var(--radius-sm);
+  background: var(--white); font: inherit; font-size: 13px; color: var(--ink-700);
+}
+
+/* Table: numbers right-aligned, a bold total row */
+.report-table .num { text-align: right; white-space: nowrap; }
+.report-table tfoot td { font-weight: 700; border-top: 2px solid var(--ink-300); background: var(--ink-100); }
+.report-table .below { color: var(--red-600); font-weight: 700; }
+.muted { color: var(--ink-400); font-size: 12px; }
+.section-gap { margin-top: 20px; }
+
+.report-note { margin: 14px 0 0; font-size: 12.5px; color: var(--ink-500); line-height: 1.5; }
+.formula-note {
+  margin-bottom: 16px; padding: 14px 18px; border-radius: var(--radius-md);
+  background: var(--teal-50); border: 1px solid var(--teal-100); font-size: 13px; line-height: 1.55; color: var(--ink-700);
+}
+
+/* Simple CSS bars (no chart library): the width is the percentage */
+.bars-panel { padding: 18px 22px; }
+.bars-panel h2 { margin: 0 0 12px; font-size: 16px; }
+.bar-row { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; font-size: 13px; }
+.bar-name { width: 80px; color: var(--ink-500); }
+.bar-value { width: 40px; text-align: right; font-weight: 700; }
+.bar-track { flex: 1; display: inline-block; height: 10px; border-radius: 5px; background: var(--ink-100); overflow: hidden; vertical-align: middle; }
+.bar-fill { display: block; height: 100%; background: var(--teal-600); }
+.share-cell { min-width: 160px; white-space: nowrap; font-size: 12.5px; }
+.share-cell .bar-track { width: 110px; flex: none; }
+
+/* Summary boxes (delivery report) */
+.summary-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 16px; }
+.summary-box {
+  padding: 14px 16px; border: 1px solid var(--ink-200); border-radius: var(--radius-md); background: var(--white);
+  display: flex; flex-direction: column; gap: 4px;
+}
+.summary-box span { font-size: 12.5px; color: var(--ink-500); }
+.summary-box b { font-size: 20px; }
+
+/* ---------------------------------------------------------------------
+   Print / Save as PDF (window.print()): only the report is printed.
+   The sidebar, topbar, buttons and filters are hidden; the table
+   uses the full page width and colours print in plain black.
+   --------------------------------------------------------------------- */
+@media print {
+  #sidebar-root, #topbar-root, .no-print, .flash, .logout-modal { display: none !important; }
+  .app-shell { display: block; }
+  .page-content { padding: 0; }
+  body { background: #fff; }
+  .panel { box-shadow: none; border: 1px solid #999; break-inside: avoid; }
+  .report-table th, .report-table td { padding: 6px 8px; font-size: 11px; color: #000; }
+  .report-table tfoot td { background: #eee; }
+  .badge { border: 1px solid #999; }
+  .bar-fill { background: #555; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  a { color: #000; }
+}

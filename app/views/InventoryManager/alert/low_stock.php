@@ -1,20 +1,20 @@
 <!-- ============ MAIN CONTENT ============ -->
-<div class="main-content">
-
-   
+<main class="main-content">
 
     <div class="content-area">
         <div class="content-inner">
 
+            <?php require __DIR__ . '/../partials/flash.php'; ?>
+
             <div class="page-header-row">
                 <div>
                     <h1 class="page-title">Low Stock Alerts</h1>
-                    <p class="page-subtitle">Medicines that have fallen below their reorder level.</p>
+                    <p class="page-subtitle">Active medicines whose sellable stock is below their reorder level, or zero.</p>
                 </div>
-                        <a href="<?= url('/InventoryManager/purchase-orders/create') ?>" class="btn-bulk-po">
-            <?= icon('shopping-cart', 'material-symbols-outlined') ?>
-            Raise Bulk Purchase Order
-        </a>
+                <a href="<?= url('/InventoryManager/purchase-orders/create') ?>" class="btn-bulk-po">
+                    <?= icon('shopping-cart', 'material-symbols-outlined') ?>
+                    Raise Purchase Order
+                </a>
             </div>
 
             <div class="summary-cards">
@@ -22,41 +22,46 @@
                     <div class="summary-icon-box critical"><?= icon('triangle-alert', 'material-symbols-outlined') ?></div>
                     <div>
                         <p class="summary-label">Total Low Stock</p>
-                        <h3 class="summary-value critical">23</h3>
+                        <h3 class="summary-value critical"><?= (int) $total ?></h3>
                     </div>
                 </div>
                 <div class="summary-card">
                     <div class="summary-icon-box warning"><?= icon('circle-alert', 'material-symbols-outlined') ?></div>
                     <div>
-                        <p class="summary-label">Critical Items</p>
-                        <h3 class="summary-value warning">8</h3>
+                        <p class="summary-label">Critical (empty or under half)</p>
+                        <h3 class="summary-value warning"><?= (int) $critical ?></h3>
                     </div>
                 </div>
                 <div class="summary-card">
                     <div class="summary-icon-box success"><?= icon('shield-check', 'material-symbols-outlined') ?></div>
                     <div>
-                        <p class="summary-label">POs Raised</p>
-                        <h3 class="summary-value success">5</h3>
+                        <p class="summary-label">Open Purchase Orders</p>
+                        <h3 class="summary-value success"><?= (int) $open_pos ?></h3>
                     </div>
                 </div>
             </div>
 
-            <div class="action-bar">
+            <!-- Filters: a GET form, so the choices stay in the URL -->
+            <form class="action-bar filter-form" method="get" action="<?= url('/InventoryManager/low-stock') ?>">
                 <div class="search-box">
                     <?= icon('search', 'material-symbols-outlined') ?>
-                    <input type="text" placeholder="Search medicine name...">
+                    <input type="text" name="q" value="<?= e($filters['q']) ?>" placeholder="Search medicine name...">
                 </div>
                 <div class="filter-group">
-                    <label>Filter by Category:</label>
-                    <select>
-                        <option>All Categories</option>
-                        <option>Antibiotics</option>
-                        <option>Analgesics</option>
-                        <option>Respiratory</option>
-                        <option>Diabetes</option>
+                    <label for="category_id">Category:</label>
+                    <select id="category_id" name="category_id" class="filter-select">
+                        <option value="">All categories</option>
+                        <?php foreach ($categories as $category): ?>
+                            <option value="<?= (int) $category['category_id'] ?>"
+                                <?= (string) $filters['category_id'] === (string) $category['category_id'] ? 'selected' : '' ?>>
+                                <?= e($category['category_name']) ?>
+                            </option>
+                        <?php endforeach; ?>
                     </select>
                 </div>
-            </div>
+                <button type="submit" class="btn-filter">Search</button>
+                <a class="link-clear" href="<?= url('/InventoryManager/low-stock') ?>">Clear</a>
+            </form>
 
             <div class="table-card">
                 <table class="data-table">
@@ -64,113 +69,63 @@
                         <tr>
                             <th>Medicine Name</th>
                             <th>Category</th>
-                            <th>Current Stock</th>
+                            <th>Sellable Stock</th>
                             <th class="align-center">Reorder Level</th>
-                            <th class="align-center">Shortage</th>
+                            <th class="align-center">Shortfall</th>
                             <th>Severity</th>
                             <th class="align-right">Actions</th>
                         </tr>
                     </thead>
                     <tbody>
+                        <?php if (empty($medicines)): ?>
                         <tr>
-                            <td class="td-name">Paracetamol 500mg</td>
-                            <td class="td-muted">Analgesics</td>
+                            <td colspan="7" class="empty-row">No medicines are low on stock.</td>
+                        </tr>
+                        <?php endif; ?>
+
+                        <?php foreach ($medicines as $medicine): ?>
+                        <?php
+                        $level   = $medicine['critical'] ? 'critical' : 'warning';
+                        // Bar width: how full the stock is compared with the reorder level.
+                        $percent = $medicine['reorder_level'] > 0
+                            ? min(100, (int) round($medicine['stock'] / $medicine['reorder_level'] * 100))
+                            : 0;
+                        ?>
+                        <tr>
+                            <td class="td-name"><?= e($medicine['name']) ?></td>
+                            <td class="td-muted"><?= e($medicine['category_name']) ?></td>
                             <td>
                                 <div class="stock-bar-wrap">
-                                    <p class="stock-bar-label critical">40 / 100</p>
-                                    <div class="stock-bar-track"><div class="stock-bar-fill" style="width:40%;"></div></div>
+                                    <p class="stock-bar-label <?= $level ?>"><?= (int) $medicine['stock'] ?> / <?= (int) $medicine['reorder_level'] ?></p>
+                                    <div class="stock-bar-track<?= $level === 'warning' ? ' warning' : '' ?>">
+                                        <div class="stock-bar-fill<?= $level === 'warning' ? ' warning' : '' ?>" style="width:<?= $percent ?>%;"></div>
+                                    </div>
                                 </div>
                             </td>
-                            <td class="td-center">100 Units</td>
-                            <td class="td-center"><span class="shortage-value critical">-60</span></td>
-                            <td><span class="severity-badge critical">Critical</span></td>
-                            <td class="align-right"><button class="btn-raise-po">Raise PO</button></td>
-                        </tr>
-                        <tr>
-                            <td class="td-name">Amoxicillin 250mg</td>
-                            <td class="td-muted">Antibiotics</td>
+                            <td class="td-center"><?= (int) $medicine['reorder_level'] ?> Units</td>
+                            <td class="td-center"><span class="shortage-value <?= $level ?>">-<?= (int) $medicine['shortfall'] ?></span></td>
                             <td>
-                                <div class="stock-bar-wrap">
-                                    <p class="stock-bar-label critical">30 / 80</p>
-                                    <div class="stock-bar-track"><div class="stock-bar-fill" style="width:37.5%;"></div></div>
-                                </div>
+                                <span class="severity-badge <?= $medicine['critical'] ? 'critical' : 'low' ?>">
+                                    <?= (int) $medicine['stock'] === 0 ? 'Out of stock' : ($medicine['critical'] ? 'Critical' : 'Low') ?>
+                                </span>
                             </td>
-                            <td class="td-center">80 Units</td>
-                            <td class="td-center"><span class="shortage-value critical">-50</span></td>
-                            <td><span class="severity-badge critical">Critical</span></td>
-                            <td class="align-right"><button class="btn-raise-po">Raise PO</button></td>
-                        </tr>
-                        <tr>
-                            <td class="td-name">Cetirizine 10mg</td>
-                            <td class="td-muted">Allergy</td>
-                            <td>
-                                <div class="stock-bar-wrap">
-                                    <p class="stock-bar-label warning">45 / 60</p>
-                                    <div class="stock-bar-track warning"><div class="stock-bar-fill warning" style="width:75%;"></div></div>
-                                </div>
+                            <td class="align-right">
+                                <a class="btn-raise-po"
+                                   href="<?= url('/InventoryManager/purchase-orders/create?medicine_id=' . (int) $medicine['medicine_id']) ?>">Raise PO</a>
                             </td>
-                            <td class="td-center">60 Units</td>
-                            <td class="td-center"><span class="shortage-value warning">-15</span></td>
-                            <td><span class="severity-badge low">Low</span></td>
-                            <td class="align-right"><button class="btn-raise-po">Raise PO</button></td>
                         </tr>
-                        <tr>
-                            <td class="td-name">Salbutamol Inhaler</td>
-                            <td class="td-muted">Respiratory</td>
-                            <td>
-                                <div class="stock-bar-wrap">
-                                    <p class="stock-bar-label critical">15 / 45</p>
-                                    <div class="stock-bar-track"><div class="stock-bar-fill" style="width:33.3%;"></div></div>
-                                </div>
-                            </td>
-                            <td class="td-center">45 Units</td>
-                            <td class="td-center"><span class="shortage-value critical">-30</span></td>
-                            <td><span class="severity-badge critical">Critical</span></td>
-                            <td class="align-right"><button class="btn-raise-po">Raise PO</button></td>
-                        </tr>
-                        <tr>
-                            <td class="td-name">Metformin 500mg</td>
-                            <td class="td-muted">Diabetes</td>
-                            <td>
-                                <div class="stock-bar-wrap">
-                                    <p class="stock-bar-label warning">55 / 70</p>
-                                    <div class="stock-bar-track warning"><div class="stock-bar-fill warning" style="width:78.5%;"></div></div>
-                                </div>
-                            </td>
-                            <td class="td-center">70 Units</td>
-                            <td class="td-center"><span class="shortage-value warning">-15</span></td>
-                            <td><span class="severity-badge low">Low</span></td>
-                            <td class="align-right"><button class="btn-raise-po">Raise PO</button></td>
-                        </tr>
-                        <tr>
-                            <td class="td-name">Insulin Glargine</td>
-                            <td class="td-muted">Diabetes</td>
-                            <td>
-                                <div class="stock-bar-wrap">
-                                    <p class="stock-bar-label critical">10 / 50</p>
-                                    <div class="stock-bar-track"><div class="stock-bar-fill" style="width:20%;"></div></div>
-                                </div>
-                            </td>
-                            <td class="td-center">50 Units</td>
-                            <td class="td-center"><span class="shortage-value critical">-40</span></td>
-                            <td><span class="severity-badge critical">Critical</span></td>
-                            <td class="align-right"><button class="btn-raise-po">Raise PO</button></td>
-                        </tr>
+                        <?php endforeach; ?>
                     </tbody>
                 </table>
 
-                <div class="pagination-row">
-                    <p class="pagination-info">Showing 1 to 6 of 23 low stock items</p>
-                    <div class="pagination-buttons">
-                        <button class="page-arrow-btn" disabled><?= icon('chevron-right', 'material-symbols-outlined', 'font-size:18px; transform:rotate(180deg);') ?></button>
-                        <button class="page-btn active">1</button>
-                        <button class="page-btn">2</button>
-                        <button class="page-btn">3</button>
-                        <button class="page-arrow-btn"><?= icon('chevron-right', 'material-symbols-outlined', 'font-size:18px;') ?></button>
-                    </div>
-                </div>
+                <?php
+                $shown   = count($medicines);
+                $label   = 'low stock items';
+                $baseUrl = url('/InventoryManager/low-stock');
+                require __DIR__ . '/../partials/pagination.php';
+                ?>
             </div>
 
         </div>
     </div>
-</div>
+</main>

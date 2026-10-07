@@ -3,22 +3,24 @@
 
     <div class="content-area">
 
+        <?php require __DIR__ . '/../partials/flash.php'; ?>
+
         <div class="page-header-row">
             <div>
                 <h2 class="page-title">Stock &amp; Batches</h2>
                 <p class="page-subtitle">Track all medicine batches and stock levels.</p>
             </div>
-                    <a href="<?= url('/InventoryManager/batches/create') ?>" class="btn-add">
-            <?= icon('plus', 'material-symbols-outlined') ?>
-            Add New Batch
-        </a>
+            <a href="<?= url('/InventoryManager/batches/create') ?>" class="btn-add">
+                <?= icon('plus', 'material-symbols-outlined') ?>
+                Add New Batch
+            </a>
         </div>
 
         <div class="summary-cards">
             <div class="summary-card">
                 <div>
                     <p class="summary-label">Total Batches</p>
-                    <h3 class="summary-value">10</h3>
+                    <h3 class="summary-value"><?= (int) $summary['total'] ?></h3>
                 </div>
                 <div class="summary-icon total">
                     <?= icon('package', 'material-symbols-outlined') ?>
@@ -26,8 +28,8 @@
             </div>
             <div class="summary-card">
                 <div>
-                    <p class="summary-label">Expiring Soon</p>
-                    <h3 class="summary-value">2</h3>
+                    <p class="summary-label">Expiring in <?= (int) $near_expiry_days ?> Days</p>
+                    <h3 class="summary-value"><?= (int) $summary['expiring'] ?></h3>
                 </div>
                 <div class="summary-icon warning">
                     <?= icon('triangle-alert', 'material-symbols-outlined') ?>
@@ -35,8 +37,8 @@
             </div>
             <div class="summary-card">
                 <div>
-                    <p class="summary-label">Expired Batches</p>
-                    <h3 class="summary-value">0</h3>
+                    <p class="summary-label">Expired With Stock</p>
+                    <h3 class="summary-value"><?= (int) $summary['expired'] ?></h3>
                 </div>
                 <div class="summary-icon danger">
                     <?= icon('circle-alert', 'material-symbols-outlined') ?>
@@ -44,188 +46,97 @@
             </div>
         </div>
 
-        <div class="action-bar">
-            <div class="search-box">
-                <?= icon('search', 'material-symbols-outlined') ?>
-                <input type="text" placeholder="Search batches...">
-            </div>
-            <div class="status-select-wrap">
-                <select>
-                    <option>All Status</option>
-                    <option>Active</option>
-                    <option>Expiring Soon</option>
-                    <option>Expired</option>
-                </select>
-                <?= icon('chevron-down', 'material-symbols-outlined') ?>
-            </div>
-        </div>
+        <!-- Filters: a GET form, so the choices stay in the URL -->
+        <form class="action-bar filter-form" method="get" action="<?= url('/InventoryManager/batches') ?>">
+            <select name="medicine_id" class="filter-select" aria-label="Medicine">
+                <option value="">All medicines</option>
+                <?php foreach ($medicines as $medicine): ?>
+                    <option value="<?= (int) $medicine['medicine_id'] ?>"
+                        <?= (string) $filters['medicine_id'] === (string) $medicine['medicine_id'] ? 'selected' : '' ?>>
+                        <?= e($medicine['name']) ?>
+                    </option>
+                <?php endforeach; ?>
+            </select>
+            <select name="status" class="filter-select" aria-label="Status">
+                <option value="">All statuses</option>
+                <?php foreach ($statuses as $status): ?>
+                    <option value="<?= e($status) ?>" <?= $filters['status'] === $status ? 'selected' : '' ?>><?= e($status) ?></option>
+                <?php endforeach; ?>
+            </select>
+            <label class="filter-label" for="expiring_days">Expiring within</label>
+            <input type="number" id="expiring_days" name="expiring_days" class="filter-input" min="1" max="3650"
+                   placeholder="days" value="<?= e($filters['expiring_days']) ?>">
+            <button type="submit" class="btn-filter">Filter</button>
+            <a class="link-clear" href="<?= url('/InventoryManager/batches') ?>">Clear</a>
+        </form>
 
         <div class="table-card">
             <table class="data-table">
                 <thead>
                     <tr>
-                        <th>Medicine Name</th>
                         <th>Batch Number</th>
+                        <th>Medicine</th>
                         <th>Mfg. Date</th>
                         <th>Expiry Date</th>
                         <th class="align-center">Quantity</th>
+                        <th>Purchase Price</th>
+                        <th>Selling Price</th>
                         <th>Status</th>
                         <th class="align-right">Actions</th>
                     </tr>
                 </thead>
                 <tbody>
+                    <?php if (empty($batches)): ?>
                     <tr>
-                        <td class="td-name">Paracetamol 500mg</td>
-                        <td class="td-muted">PCM-2026-01</td>
-                        <td class="td-muted">26/07/2026</td>
-                        <td class="td-muted">21/07/2027</td>
-                        <td class="td-center">250</td>
-                        <td><span class="badge badge-green">Active</span></td>
+                        <td colspan="9" class="empty-row">No batches found.</td>
+                    </tr>
+                    <?php endif; ?>
+
+                    <?php foreach ($batches as $batch): ?>
+                    <?php
+                    // Expiry date turns amber when it falls inside the near-expiry window.
+                    $expiryCss  = (int) $batch['days_left'] <= $near_expiry_days ? 'td-warning' : 'td-muted';
+                    $statusCss  = [Status::BATCH_AVAILABLE => 'badge-green', Status::BATCH_EXPIRED => 'badge-red', Status::BATCH_DEPLETED => 'badge-gray'];
+                    ?>
+                    <tr>
+                        <td class="td-muted"><?= e($batch['batch_number']) ?></td>
+                        <td class="td-name"><?= e($batch['medicine_name']) ?></td>
+                        <td class="td-muted"><?= $batch['manufacture_date'] ? e(dt($batch['manufacture_date'], 'd/m/Y')) : '-' ?></td>
+                        <td class="<?= $expiryCss ?>"><?= e(dt($batch['expiry_date'], 'd/m/Y')) ?></td>
+                        <td class="td-center"><?= (int) $batch['quantity'] ?></td>
+                        <td><?= money($batch['purchase_price']) ?></td>
+                        <td><?= money($batch['selling_price']) ?></td>
+                        <td><span class="badge <?= $statusCss[$batch['status']] ?? 'badge-gray' ?>"><?= e($batch['status']) ?></span></td>
                         <td class="align-right">
                             <div class="row-actions">
-                                <button class="icon-btn"><?= icon('eye', 'material-symbols-outlined', 'font-size:20px;') ?></button>
-                                <button class="icon-btn"><?= icon('pencil', 'material-symbols-outlined', 'font-size:20px;') ?></button>
+                                <a class="icon-btn" title="Stock history of this batch"
+                                   href="<?= url('/InventoryManager/stock-movements?batch_id=' . (int) $batch['batch_id']) ?>">
+                                    <?= icon('eye', 'material-symbols-outlined', 'font-size:20px;') ?>
+                                </a>
+                                <a class="icon-btn" title="Correct stock"
+                                   href="<?= url('/InventoryManager/batches/' . (int) $batch['batch_id'] . '/adjust') ?>">
+                                    <?= icon('pencil', 'material-symbols-outlined', 'font-size:20px;') ?>
+                                </a>
+                                <?php if ((int) $batch['quantity'] > 0): ?>
+                                <a class="icon-btn" title="Return to supplier"
+                                   href="<?= url('/InventoryManager/supplier-returns/create?batch_id=' . (int) $batch['batch_id']) ?>">
+                                    <?= icon('rotate-cw', 'material-symbols-outlined', 'font-size:20px;') ?>
+                                </a>
+                                <?php endif; ?>
                             </div>
                         </td>
                     </tr>
-                    <tr>
-                        <td class="td-name">Paracetamol 500mg</td>
-                        <td class="td-muted">PCM-2026-02</td>
-                        <td class="td-muted">14/09/2026</td>
-                        <td class="td-muted">12/04/2027</td>
-                        <td class="td-center">100</td>
-                        <td><span class="badge badge-green">Active</span></td>
-                        <td class="align-right">
-                            <div class="row-actions">
-                                <button class="icon-btn"><?= icon('eye', 'material-symbols-outlined', 'font-size:20px;') ?></button>
-                                <button class="icon-btn"><?= icon('pencil', 'material-symbols-outlined', 'font-size:20px;') ?></button>
-                            </div>
-                        </td>
-                    </tr>
-                    <tr>
-                        <td class="td-name">Ibuprofen 400mg</td>
-                        <td class="td-muted">IBU-2026-01</td>
-                        <td class="td-muted">10/08/2026</td>
-                        <td class="td-muted">01/06/2027</td>
-                        <td class="td-center">180</td>
-                        <td><span class="badge badge-green">Active</span></td>
-                        <td class="align-right">
-                            <div class="row-actions">
-                                <button class="icon-btn"><?= icon('eye', 'material-symbols-outlined', 'font-size:20px;') ?></button>
-                                <button class="icon-btn"><?= icon('pencil', 'material-symbols-outlined', 'font-size:20px;') ?></button>
-                            </div>
-                        </td>
-                    </tr>
-                    <tr>
-                        <td class="td-name">Amoxicillin 500mg</td>
-                        <td class="td-muted">AMX-2026-01</td>
-                        <td class="td-muted">27/04/2026</td>
-                        <td class="td-warning">14/10/2026</td>
-                        <td class="td-center td-danger">12</td>
-                        <td><span class="badge badge-amber">Expiring Soon</span></td>
-                        <td class="align-right">
-                            <div class="row-actions">
-                                <button class="icon-btn"><?= icon('eye', 'material-symbols-outlined', 'font-size:20px;') ?></button>
-                                <button class="icon-btn"><?= icon('pencil', 'material-symbols-outlined', 'font-size:20px;') ?></button>
-                            </div>
-                        </td>
-                    </tr>
-                    <tr>
-                        <td class="td-name">Azithromycin 250mg</td>
-                        <td class="td-muted">AZI-2026-01</td>
-                        <td class="td-muted">25/08/2026</td>
-                        <td class="td-muted">21/02/2027</td>
-                        <td class="td-center">150</td>
-                        <td><span class="badge badge-green">Active</span></td>
-                        <td class="align-right">
-                            <div class="row-actions">
-                                <button class="icon-btn"><?= icon('eye', 'material-symbols-outlined', 'font-size:20px;') ?></button>
-                                <button class="icon-btn"><?= icon('pencil', 'material-symbols-outlined', 'font-size:20px;') ?></button>
-                            </div>
-                        </td>
-                    </tr>
-                    <tr>
-                        <td class="td-name">Cetirizine 10mg</td>
-                        <td class="td-muted">CTZ-2026-01</td>
-                        <td class="td-muted">26/06/2026</td>
-                        <td class="td-muted">29/10/2027</td>
-                        <td class="td-center td-danger">8</td>
-                        <td><span class="badge badge-green">Active</span></td>
-                        <td class="align-right">
-                            <div class="row-actions">
-                                <button class="icon-btn"><?= icon('eye', 'material-symbols-outlined', 'font-size:20px;') ?></button>
-                                <button class="icon-btn"><?= icon('pencil', 'material-symbols-outlined', 'font-size:20px;') ?></button>
-                            </div>
-                        </td>
-                    </tr>
-                    <tr>
-                        <td class="td-name">Metformin 500mg</td>
-                        <td class="td-muted">MET-2026-01</td>
-                        <td class="td-muted">16/06/2026</td>
-                        <td class="td-warning">04/10/2026</td>
-                        <td class="td-center">200</td>
-                        <td><span class="badge badge-amber">Expiring Soon</span></td>
-                        <td class="align-right">
-                            <div class="row-actions">
-                                <button class="icon-btn"><?= icon('eye', 'material-symbols-outlined', 'font-size:20px;') ?></button>
-                                <button class="icon-btn"><?= icon('pencil', 'material-symbols-outlined', 'font-size:20px;') ?></button>
-                            </div>
-                        </td>
-                    </tr>
-                    <tr>
-                        <td class="td-name">Metformin 500mg</td>
-                        <td class="td-muted">MET-2026-02</td>
-                        <td class="td-muted">04/09/2026</td>
-                        <td class="td-muted">21/07/2027</td>
-                        <td class="td-center">50</td>
-                        <td><span class="badge badge-green">Active</span></td>
-                        <td class="align-right">
-                            <div class="row-actions">
-                                <button class="icon-btn"><?= icon('eye', 'material-symbols-outlined', 'font-size:20px;') ?></button>
-                                <button class="icon-btn"><?= icon('pencil', 'material-symbols-outlined', 'font-size:20px;') ?></button>
-                            </div>
-                        </td>
-                    </tr>
-                    <tr>
-                        <td class="td-name">Salbutamol Inhaler 100mcg</td>
-                        <td class="td-muted">SAL-2026-01</td>
-                        <td class="td-muted">15/08/2026</td>
-                        <td class="td-muted">23/03/2027</td>
-                        <td class="td-center">60</td>
-                        <td><span class="badge badge-green">Active</span></td>
-                        <td class="align-right">
-                            <div class="row-actions">
-                                <button class="icon-btn"><?= icon('eye', 'material-symbols-outlined', 'font-size:20px;') ?></button>
-                                <button class="icon-btn"><?= icon('pencil', 'material-symbols-outlined', 'font-size:20px;') ?></button>
-                            </div>
-                        </td>
-                    </tr>
-                    <tr>
-                        <td class="td-name">Vitamin C 1000mg</td>
-                        <td class="td-muted">VTC-2026-01</td>
-                        <td class="td-muted">04/09/2026</td>
-                        <td class="td-muted">24/09/2027</td>
-                        <td class="td-center">500</td>
-                        <td><span class="badge badge-green">Active</span></td>
-                        <td class="align-right">
-                            <div class="row-actions">
-                                <button class="icon-btn"><?= icon('eye', 'material-symbols-outlined', 'font-size:20px;') ?></button>
-                                <button class="icon-btn"><?= icon('pencil', 'material-symbols-outlined', 'font-size:20px;') ?></button>
-                            </div>
-                        </td>
-                    </tr>
+                    <?php endforeach; ?>
                 </tbody>
             </table>
         </div>
 
-        <div class="pagination-row">
-            <p class="pagination-info">Showing 1 to 10 of 10 batches</p>
-            <div class="pagination-buttons">
-                <button class="page-btn"><?= icon('chevron-right', 'material-symbols-outlined', 'font-size:18px; transform:rotate(180deg);') ?></button>
-                <button class="page-btn active">1</button>
-                <button class="page-btn"><?= icon('chevron-right', 'material-symbols-outlined', 'font-size:18px;') ?></button>
-            </div>
-        </div>
+        <?php
+        $shown   = count($batches);
+        $label   = 'batches';
+        $baseUrl = url('/InventoryManager/batches');
+        require __DIR__ . '/../partials/pagination.php';
+        ?>
 
     </div>
 </main>

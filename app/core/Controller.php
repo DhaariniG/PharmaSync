@@ -127,6 +127,7 @@ class Controller
     protected function requireAuth(string $reason = 'Please sign in to continue.'): void
     {
         if (Session::isLoggedIn()) {
+            $this->requireActiveAccount();
             return;
         }
 
@@ -135,6 +136,31 @@ class Controller
         }
 
         Session::flash('error', $reason);
+        header('Location: ' . url('/' . AUTH_SLUG . '/login'));
+        exit;
+    }
+
+    /**
+     * WHY: the session is created once at login. If the Admin deactivates
+     * the account afterwards, the old session would keep working. So on
+     * every protected request we read the CURRENT status (one small query
+     * by primary key) and sign the person out if it is no longer Active.
+     */
+    private function requireActiveAccount(): void
+    {
+        $status = (new User())->currentStatus((int) Session::id());
+
+        if ($status === Status::USER_ACTIVE) {
+            return;
+        }
+
+        Session::logout();
+
+        // Fresh, empty session just to carry the message to the login page.
+        session_id(session_create_id());
+        session_start();
+        Session::flash('error', 'Your account is no longer active');
+
         header('Location: ' . url('/' . AUTH_SLUG . '/login'));
         exit;
     }

@@ -13,8 +13,6 @@
     min-height: 100vh;
 }
 
-
-
 /* --- Page content --- */
 .content-area {
     padding: var(--space-lg);
@@ -133,32 +131,6 @@
     outline: none;
 }
 .search-box input:focus { border-color: var(--color-secondary); }
-
-.status-select-wrap {
-    position: relative;
-    width: 160px;
-}
-
-.status-select-wrap select {
-    width: 100%;
-    padding: var(--space-sm) 36px var(--space-sm) var(--space-md);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-lg);
-    background-color: var(--color-white);
-    font-family: var(--font-body);
-    font-size: 14px;
-    appearance: none;
-    outline: none;
-}
-
-.status-select-wrap .material-symbols-outlined {
-    position: absolute;
-    right: var(--space-md);
-    top: 50%;
-    transform: translateY(-50%);
-    color: var(--color-text-muted);
-    pointer-events: none;
-}
 
 /* --- Batches table --- */
 .table-card {
@@ -282,8 +254,5 @@
     border-color: var(--color-secondary);
 }
 
-.page-dots {
-    padding: 0 4px;
-    color: var(--color-text-muted);
-    font-size: 14px;
-}
+/* Grey badge for Depleted batches (empty, kept for history) */
+.badge.badge-gray { background-color: #F1F5F9; color: var(--color-text-muted); }

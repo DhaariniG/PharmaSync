@@ -1,0 +1,17 @@
+/* =====================================================================
+   Feedback & Complaints (feedback/index.php).
+   Base look comes from tokens.css, chrome.css and pages.css.
+   ===================================================================== */
+
+.u-name { font-weight: 700; font-size: 13.5px; }
+.u-sub  { font-size: 12px; color: var(--ink-400); margin-top: 2px; }
+.nowrap { white-space: nowrap; }
+.order-ref { color: var(--teal-700); font-weight: 700; white-space: nowrap; }
+.message { max-width: 380px; font-size: 13px; line-height: 1.45; }
+
+/* "3 unresolved complaints" link in the page header */
+.stat-pill {
+  display: inline-flex; align-items: center; padding: 8px 14px; border-radius: 999px;
+  border: 1px solid var(--ink-200); background: var(--white); font-size: 13px; font-weight: 700; color: var(--ink-700);
+}
+.stat-pill.warn { background: #fffbeb; border-color: #f2dcae; color: #92400e; }

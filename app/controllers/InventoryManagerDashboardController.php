@@ -1,25 +1,38 @@
 <?php
 /**
- * InventoryManagerDashboardController - the Inventory Manager home screen.
+ * InventoryManagerDashboardController - the Inventory Manager's home page.
  *
- * The figures on the dashboard are still sample values written in the view.
- * Real numbers from the database can be added here later.
+ *   index()   GET /InventoryManager/dashboard
+ *
+ * Every number is a live count from the same model methods the other
+ * screens use, so the dashboard always agrees with them.
  */
-class InventoryManagerDashboardController extends Controller
+class InventoryManagerDashboardController extends InventoryManagerBaseController
 {
-    // render() looks for views inside app/views/InventoryManager/
-    protected string $viewBase = 'InventoryManager';
-
     public function index(): void
     {
-        // Only a signed-in Inventory Manager may open this page.
-        $this->requireRole('Inventory_Manager');
+        $this->requireRole(Status::ROLE_INVENTORY_MANAGER);
 
-        // These three values are used by partials/header.php:
-        //   page_title  -> browser tab + topbar heading
-        //   active_page -> which sidebar link is highlighted
-        //   page_css    -> this screen's own stylesheet
+        $batches = new InventoryBatch();
+        $batches->refreshStatuses();
+
+        $medicines = new InventoryMedicine();
+        $orders    = new InventoryPurchaseOrder();
+        $lowStock  = $medicines->lowStock();
+
         $this->render('dashboard/index', [
+            'cards' => [
+                'active_medicines' => $medicines->countAll(['status' => Status::MEDICINE_ACTIVE]),
+                'stock_value'      => $medicines->inventoryValue(),
+                'low_stock'        => count($lowStock),
+                'near_expiry'      => $batches->countExpiringSoon(),
+                'expired'          => $batches->summary()['expired'],
+                'po_pending'       => $orders->countByStatus(Status::PO_PENDING),
+                'po_approved'      => $orders->countByStatus(Status::PO_APPROVED),
+                'requests_pending' => (new InventoryStockRequest())->count(['status' => Status::REQUEST_PENDING]),
+            ],
+            'low_stock'   => array_slice($lowStock, 0, 5),   // already sorted: lowest stock first
+            'movements'   => (new InventoryStockMovement())->list([], 5, 0),
             'user'        => $this->currentUser(),
             'page_title'  => 'Dashboard',
             'active_page' => 'dashboard',

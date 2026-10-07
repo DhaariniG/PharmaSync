@@ -9,29 +9,65 @@ return [
 
     'GET  /accounts/detail' => ['AdminAccountController', 'detail'],
     'POST /accounts/update' => ['AdminAccountController', 'update'],
-    'POST /accounts/delete' => ['AdminAccountController', 'delete'],
+    // No delete route: accounts are deactivated (soft delete), never removed.
+    'POST /accounts/deactivate' => ['AdminAccountController', 'deactivate'],
+    'POST /accounts/reactivate' => ['AdminAccountController', 'reactivate'],
 
     'GET  /accounts'        => ['AdminAccountController', 'index'],
+
+    // Orders: monitor only (no POST route). create and urgent are extras (SPEC 5).
     'GET  /orders/urgent'       => ['AdminOrderController', 'urgent'],
     'GET  /orders/create'       => ['AdminOrderController', 'create'],
     'GET  /orders/detail'       => ['AdminOrderController', 'detail'],
     'GET  /orders'              => ['AdminOrderController', 'index'],
 
-    'GET  /deliveries/optimize' => ['AdminDeliveryController', 'optimize'],
-    'GET  /deliveries/create'   => ['AdminDeliveryController', 'create'],
-    'GET  /deliveries/detail'   => ['AdminDeliveryController', 'detail'],
-    'GET  /deliveries'          => ['AdminDeliveryController', 'index'],
+    // Deliveries: the Admin assigns and monitors. optimize is an extra (SPEC 5).
+    'GET  /deliveries/optimize'        => ['AdminDeliveryController', 'optimize'],
+    'GET  /deliveries/create'          => ['AdminDeliveryController', 'create'],
+    'POST /deliveries/assign'          => ['AdminDeliveryController', 'assign'],
+    'POST /deliveries/create-pending'  => ['AdminDeliveryController', 'createPending'],
+    'GET  /deliveries/detail'          => ['AdminDeliveryController', 'detail'],
+    'GET  /deliveries'                 => ['AdminDeliveryController', 'index'],
 
     // Inventory and suppliers are read-only for Admin; the Inventory
     // Manager adds and edits them and raises purchase orders.
     'GET  /inventory/detail'    => ['AdminInventoryController', 'detail'],
     'GET  /inventory'           => ['AdminInventoryController', 'index'],
 
-    'GET  /purchase-orders'     => ['AdminPurchaseOrderController', 'index'],
+    // Purchase orders: Admin only approves or rejects (never creates, edits or receives).
+    'POST /purchase-orders/approve' => ['AdminPurchaseOrderController', 'approve'],
+    'POST /purchase-orders/reject'  => ['AdminPurchaseOrderController', 'reject'],
+    'GET  /purchase-orders'         => ['AdminPurchaseOrderController', 'index'],
+
+    // Audit logs: read only - there is no edit or delete route on purpose.
+    'GET  /audit-logs' => ['AdminAuditLogController', 'index'],
 
     'GET  /suppliers/detail'    => ['AdminSupplierController', 'detail'],
     'GET  /suppliers'           => ['AdminSupplierController', 'index'],
 
-    'GET  /reports'             => ['AdminReportController', 'index'],
+    // Reports: each one has an HTML page and a CSV download with the same filters.
+    'GET  /reports/sales'               => ['AdminReportController', 'sales'],
+    'GET  /reports/sales/csv'           => ['AdminReportController', 'salesCsv'],
+    'GET  /reports/turnover'            => ['AdminReportController', 'turnover'],
+    'GET  /reports/turnover/csv'        => ['AdminReportController', 'turnoverCsv'],
+    'GET  /reports/stock-movement'      => ['AdminReportController', 'stockMovement'],
+    'GET  /reports/stock-movement/csv'  => ['AdminReportController', 'stockMovementCsv'],
+    'GET  /reports/expiry'              => ['AdminReportController', 'expiry'],
+    'GET  /reports/expiry/csv'          => ['AdminReportController', 'expiryCsv'],
+    'GET  /reports/user-activity'       => ['AdminReportController', 'userActivity'],
+    'GET  /reports/user-activity/csv'   => ['AdminReportController', 'userActivityCsv'],
+    'GET  /reports/delivery'            => ['AdminReportController', 'delivery'],
+    'GET  /reports/delivery/csv'        => ['AdminReportController', 'deliveryCsv'],
+    'GET  /reports'                     => ['AdminReportController', 'index'],
+
     'GET  /settings'            => ['AdminSettingsController', 'index'],
+    'POST /settings'            => ['AdminSettingsController', 'update'],
+
+    'GET  /profile'             => ['AdminProfileController', 'index'],
+    'POST /profile'             => ['AdminProfileController', 'update'],
+    'POST /profile/password'    => ['AdminProfileController', 'changePassword'],
+
+    // Feedback: read, and mark resolved. Nothing is deleted.
+    'POST /feedback/resolve'    => ['AdminFeedbackController', 'resolve'],
+    'GET  /feedback'            => ['AdminFeedbackController', 'index'],
 ];

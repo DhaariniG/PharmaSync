@@ -1,11 +1,11 @@
 # PharmaSync – Database Schema (`pharmasync`)
 
 Generated from the **live database** (MariaDB 10.4, XAMPP) on 2026-10-06,
-after migrations up to `012`. The live database is the truth:
+after migrations up to `014`. The live database is the truth:
 if this file and the database disagree, the database wins. Regenerate
 this file after every new migration.
 
-**35 tables, 59 foreign keys.**
+**35 tables, 60 foreign keys.**
 
 Built from these files, in this order:
 `001_schema.sql`, `001a_seed_demo_users.sql`, `002_add_cart_tables.sql`,
@@ -13,7 +13,8 @@ Built from these files, in this order:
 `005_demo_data.sql`, `006_add_password_resets_table.sql`,
 `007_add_customer_settings_table.sql`, `008_online_prescriptions_insertions.sql`,
 `009_step1a_schema_additions.sql`, `010_seed_step1a_demo_data.sql`,
-`011_step1b_followup.sql`, `012_fix_demo_data.sql`.
+`011_step1b_followup.sql`, `012_fix_demo_data.sql`,
+`013_system_settings.sql`, `014_deliveries_nullable_partner.sql`.
 
 Placeholder prescription images: run
 `C:
@@ -66,8 +67,12 @@ has a `pharmacist_profiles` row.
   `Pending` until the Delivery Partner collects it; then `Successful`,
   `collected_by` = partner's user_id, `collected_at` = time.
 - **Prescription validity:** on approval set `approved_at = NOW()` and
-  `valid_until = NOW() + INTERVAL 24 HOUR`. Rx items can be ordered only
-  while `status = 'Approved' AND valid_until > NOW()`.
+  `valid_until = NOW() + INTERVAL <hours> HOUR`, where hours = setting
+  `prescription_valid_hours` (default 24, see `system_settings`). Rx items
+  can be ordered only while `status = 'Approved' AND valid_until > NOW()`.
+- **Settings:** read them with the `SystemSetting` model, never by hand:
+  `near_expiry_days` (1-365, default 30) is the near-expiry window for the
+  Inventory Manager alerts; `prescription_valid_hours` (1-168, default 24).
 - **Proxy orders:** `online_orders.family_member_id` /
   `prescriptions.family_member_id`. NULL = for the account holder.
 - **Drug interactions:** the unique key is `(medicine1_id, medicine2_id)`;
@@ -77,7 +82,9 @@ has a `pharmacist_profiles` row.
   batch is not enough, the item is split into several rows, one per batch.
   Each deduction writes a `stock_changes` row (`reference_type = 'Online_Order'`).
 - **Online order flow.** Delivery: `Preparing` -> `Ready_for_dispatch` (a
-  `deliveries` row with status `Pending` is created) -> delivery `Assigned`
+  `deliveries` row with status `Pending` is created, with
+  `delivery_agent_id` and `assigned_by` NULL; migration 014) -> the Admin
+  assigns a partner: delivery `Assigned`, `assigned_at = NOW()`
   -> `Accepted` -> `In_transit` (order `Dispatched`) -> `Delivered` (order
   `Delivered`). Pickup: `Preparing` -> `Ready_for_pickup` -> `Completed`.
 - **Prescription files:** `prescriptions.image_path` holds only the file
@@ -246,13 +253,15 @@ Foreign keys:
 ### `deliveries`
 
 A delivery order assigned by Admin to a Delivery Partner, with its status and COD collection.
+`delivery_agent_id` and `assigned_by` are NULL while the row is `Pending` (migration 014);
+the Admin's assign sets them with `status = 'Assigned'` and `assigned_at`.
 
 | Column | Type | Null | Default | Key |
 |---|---|---|---|---|
 | `delivery_id` | int(10) unsigned | no |  | PK auto |
 | `order_id` | int(10) unsigned | no |  | index |
-| `delivery_agent_id` | int(10) unsigned | no |  | index |
-| `assigned_by` | int(10) unsigned | no |  | index |
+| `delivery_agent_id` | int(10) unsigned | yes |  | index |
+| `assigned_by` | int(10) unsigned | yes |  | index |
 | `contact_number` | varchar(20) | no |  |  |
 | `status` | enum('Pending','Assigned','Accepted','In_transit','Delivered','Failed') | no | 'Pending' | index |
 | `notes` | text | yes |  |  |
@@ -755,7 +764,8 @@ Foreign keys:
 
 ### `system_settings`
 
-Key/value settings (e.g. near-expiry window).
+Key/value settings the Admin edits on the Settings screen. Read through the
+`SystemSetting` model. `updated_by` / `updated_at` added in migration 013.
 
 | Column | Type | Null | Default | Key |
 |---|---|---|---|---|
@@ -763,8 +773,15 @@ Key/value settings (e.g. near-expiry window).
 | `setting_key` | varchar(100) | no |  | UNIQUE |
 | `setting_value` | text | yes |  |  |
 | `description` | text | yes |  |  |
+| `updated_by` | int(10) unsigned | yes |  | index |
+| `updated_at` | datetime | no | current_timestamp() (on update) |  |
+
+Foreign keys:
+- `updated_by` -> `users.user_id` (on delete set null)
 
 Unique: `(setting_key)`
+
+Rows (seeded by 013): `near_expiry_days` = 30, `prescription_valid_hours` = 24.
 
 ### `users`
 

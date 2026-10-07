@@ -2,50 +2,67 @@
 /**
  * InventoryManagerMedicineController - real CRUD for medicines.
  *
- *   index()        list all medicines
- *   create()       show the empty Add form
- *   store()        POST: validate, insert, redirect to the list
- *   edit($id)      show the form pre-filled
- *   update($id)    POST: validate, save changes, redirect to the list
- *   delete($id)    POST: remove the row, redirect to the list
+ *   index()            list medicines (search, filters, 10 per page)
+ *   create()           show the empty Add form
+ *   store()            POST: validate, insert, redirect to the list
+ *   edit($id)          show the form pre-filled
+ *   update($id)        POST: validate, save changes, redirect to the list
+ *   deactivate($id)    POST: set status Inactive (soft delete)
+ *   reactivate($id)    POST: set status Active again
  *
- * No SQL here - everything goes through the Medicine model.
+ * Medicines are never deleted: batches, orders and prescriptions point at
+ * them. No SQL here - everything goes through the InventoryMedicine model.
  */
-class InventoryManagerMedicineController extends Controller
+class InventoryManagerMedicineController extends InventoryManagerBaseController
 {
-    protected string $viewBase = 'InventoryManager';
-
     /** Largest allowed unit price (the column is DECIMAL(10,2)). */
     private const MAX_PRICE = 999999.99;
 
-    /** GET /InventoryManager/medicines */
+    /** GET /InventoryManager/medicines?q=&category_id=&status=&page= */
     public function index(): void
     {
-        $this->requireRole('Inventory_Manager');
+        $this->requireRole(Status::ROLE_INVENTORY_MANAGER);
+
+        // Fix expired / empty batch statuses before any stock number is shown.
+        (new InventoryBatch())->refreshStatuses();
+
+        // Filters from the GET form. Anything unexpected is ignored.
+        $status = $this->text('status');
+        $filters = [
+            'q'           => mb_substr($this->text('q'), 0, 100),
+            'category_id' => (int) $this->text('category_id') ?: '',
+            'status'      => in_array($status, Status::MEDICINE_STATUSES, true) ? $status : '',
+        ];
 
         $model   = new InventoryMedicine();
-        $perPage = 10;
-        $total   = $model->countAll();
+        $perPage = InventoryMedicine::PER_PAGE;
+        $total   = $model->countAll($filters);
         $pages   = max(1, (int) ceil($total / $perPage));
         // Clamp so ?page=999 or ?page=-1 still lands on a real page.
         $page    = min($pages, max(1, (int) ($_GET['page'] ?? 1)));
 
         $this->render('medicine/index', [
-            'medicines'   => $model->all($perPage, ($page - 1) * $perPage),
-            'total'       => $total,
-            'page'        => $page,
-            'pages'       => $pages,
-            'per_page'    => $perPage,
-            'page_title'  => 'Medicines',
-            'active_page' => 'medicines',
-            'page_css'    => 'medicines_list.css',
+            'medicines'       => $model->all($filters, $perPage, ($page - 1) * $perPage),
+            'filters'         => $filters,
+            'categories'      => $model->categories(),
+            'statuses'        => Status::MEDICINE_STATUSES,
+            'low_stock_count' => $model->countLowStock(),
+            'expiring_count'  => (new InventoryBatch())->countExpiringSoon(),
+            'stock_value'     => $model->inventoryValue(),
+            'total'           => $total,
+            'page'            => $page,
+            'pages'           => $pages,
+            'per_page'        => $perPage,
+            'page_title'      => 'Medicines',
+            'active_page'     => 'medicines',
+            'page_css'        => 'medicines_list.css',
         ]);
     }
 
     /** GET /InventoryManager/medicines/create */
     public function create(): void
     {
-        $this->requireRole('Inventory_Manager');
+        $this->requireRole(Status::ROLE_INVENTORY_MANAGER);
 
         $this->showForm('create', [], []);
     }
@@ -54,7 +71,7 @@ class InventoryManagerMedicineController extends Controller
     public function store(): void
     {
         $this->verifyCsrf();
-        $this->requireRole('Inventory_Manager');
+        $this->requireRole(Status::ROLE_INVENTORY_MANAGER);
 
         $model = new InventoryMedicine();
         [$data, $errors] = $this->readForm($model);
@@ -76,7 +93,7 @@ class InventoryManagerMedicineController extends Controller
     /** GET /InventoryManager/medicines/{id}/edit */
     public function edit(string $id): void
     {
-        $this->requireRole('Inventory_Manager');
+        $this->requireRole(Status::ROLE_INVENTORY_MANAGER);
 
         $medicine = (new InventoryMedicine())->find((int) $id);
         if (!$medicine) {
@@ -90,7 +107,7 @@ class InventoryManagerMedicineController extends Controller
     public function update(string $id): void
     {
         $this->verifyCsrf();
-        $this->requireRole('Inventory_Manager');
+        $this->requireRole(Status::ROLE_INVENTORY_MANAGER);
 
         $id    = (int) $id;
         $model = new InventoryMedicine();
@@ -115,36 +132,50 @@ class InventoryManagerMedicineController extends Controller
         $this->redirect('/InventoryManager/medicines');
     }
 
-    /** POST /InventoryManager/medicines/{id}/delete */
-    public function delete(string $id): void
+    /** POST /InventoryManager/medicines/{id}/deactivate - soft delete */
+    public function deactivate(string $id): void
     {
         $this->verifyCsrf();
-        $this->requireRole('Inventory_Manager');
+        $this->requireRole(Status::ROLE_INVENTORY_MANAGER);
 
-        $model    = new InventoryMedicine();
-        $medicine = $model->find((int) $id);
-        if (!$medicine) {
-            $this->notFound();
-        }
+        $this->changeStatus((int) $id, Status::MEDICINE_INACTIVE,
+            'was deactivated. It is hidden from sales but its history is kept.', 'Deactivated');
+    }
 
-        try {
-            $model->delete((int) $id);
-            (new AuditLog())->record(Status::ACTION_DELETE, Status::MODULE_INVENTORY,
-                'Deleted medicine #' . (int) $id . ' "' . $medicine['name'] . '"');
-            $this->flash('success', 'Medicine "' . $medicine['name'] . '" was deleted.');
-        } catch (PDOException $e) {
-            // MySQL refuses to delete a medicine that batches, orders or
-            // prescriptions still point at. Tell the user what to do instead.
-            $this->flash('error', '"' . $medicine['name'] . '" is used by other records (batches, sales or orders) '
-                . 'and cannot be deleted. Set its status to Inactive instead.');
-        }
+    /** POST /InventoryManager/medicines/{id}/reactivate */
+    public function reactivate(string $id): void
+    {
+        $this->verifyCsrf();
+        $this->requireRole(Status::ROLE_INVENTORY_MANAGER);
 
-        $this->redirect('/InventoryManager/medicines');
+        $this->changeStatus((int) $id, Status::MEDICINE_ACTIVE, 'is active again.', 'Reactivated');
     }
 
     /* ------------------------------------------------------------------
      * Private helpers
      * ------------------------------------------------------------------ */
+
+    /**
+     * Shared by deactivate() and reactivate(): set the status, write the
+     * audit log, go back to the list the user came from (keeps filters).
+     */
+    private function changeStatus(int $id, string $newStatus, string $message, string $verb): void
+    {
+        $model    = new InventoryMedicine();
+        $medicine = $model->find($id);
+        if (!$medicine) {
+            $this->notFound();
+        }
+
+        $model->setStatus($id, $newStatus);
+
+        (new AuditLog())->record(Status::ACTION_UPDATE, Status::MODULE_INVENTORY,
+            $verb . ' medicine #' . $id . ' "' . $medicine['name'] . '" (status ' . $newStatus . ')');
+
+        $this->flash('success', 'Medicine "' . $medicine['name'] . '" ' . $message);
+        header('Location: ' . $this->safeReferer('/InventoryManager/medicines'));
+        exit;
+    }
 
     /** Render the create or edit screen (they share one form). */
     private function showForm(string $mode, array $medicine, array $errors): void
@@ -200,7 +231,7 @@ class InventoryManagerMedicineController extends Controller
         }
 
         $status = $this->text('status');
-        if (!in_array($status, ['Active', 'Inactive', 'Discontinued'], true)) {
+        if (!in_array($status, Status::MEDICINE_STATUSES, true)) {
             $errors['status'] = 'Choose a status.';
         }
 

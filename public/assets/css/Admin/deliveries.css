@@ -1,0 +1,35 @@
+/* =====================================================================
+   Deliveries screens (deliveries/index.php, detail.php, create.php).
+   Base look comes from tokens.css, chrome.css and pages.css.
+   ===================================================================== */
+
+/* Count per status: one link "chip" each */
+.status-chips { display: flex; flex-wrap: wrap; gap: 8px; padding: 16px 22px 0; }
+.chip {
+  display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px;
+  border: 1px solid var(--ink-200); border-radius: 999px; font-size: 12.5px; color: var(--ink-700); background: var(--white);
+}
+.chip b { font-weight: 700; color: var(--ink-900); }
+.chip.active { background: var(--teal-800); border-color: var(--teal-800); color: #fff; }
+.chip.active b { color: #fff; }
+
+.order-ref { color: var(--teal-700); font-weight: 700; white-space: nowrap; cursor: pointer; }
+.u-name { font-weight: 700; font-size: 13.5px; cursor: pointer; }
+.u-sub  { font-size: 12px; color: var(--ink-400); margin-top: 2px; }
+.nowrap { white-space: nowrap; }
+.addr   { max-width: 260px; font-size: 13px; }
+
+/* "N deliveries are waiting" banner */
+.callout-warn {
+  display: flex; gap: 12px; align-items: flex-start; margin-bottom: 20px; padding: 14px 18px;
+  background: #fffbeb; border: 1px solid #f2dcae; border-radius: var(--radius-md); font-size: 13.5px; color: var(--ink-700);
+}
+.callout-warn svg { width: 18px; height: 18px; color: #92400e; flex-shrink: 0; margin-top: 1px; }
+.callout-warn a { color: var(--teal-700); font-weight: 700; text-decoration: underline; margin-left: 6px; }
+
+/* Detail and assign pages */
+.badge-lg { font-size: 13px; padding: 6px 12px; align-self: center; }
+.section-gap { margin-top: 20px; }
+.muted-note { margin: 6px 0; font-size: 13px; color: var(--ink-500); }
+.readonly-note { padding: 16px 22px 0; }
+.btn[disabled] { opacity: 0.5; cursor: not-allowed; }

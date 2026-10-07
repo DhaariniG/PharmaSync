@@ -1,74 +1,85 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>PharmaSync — Supplier Details</title>
-<link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/Admin/tokens.css" />
-<link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/Admin/chrome.css" />
-<link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/Admin/pages.css" />
-</head>
-<body data-page="suppliers" data-user-name="Admin User" data-user-role="Administrator" data-user-initials="AU">
+<?php
+/**
+ * One supplier (read only) and its recent purchase orders.
+ * Variables: $supplier, $orders (with items), $order_count
+ */
+$statusBadge = [
+    Status::PO_PENDING   => 'badge-amber',
+    Status::PO_APPROVED  => 'badge-teal',
+    Status::PO_REJECTED  => 'badge-red',
+    Status::PO_RECEIVED  => 'badge-green',
+    Status::PO_CANCELLED => 'badge-gray',
+];
+require __DIR__ . '/../partials/layout_top.php';
+?>
 
-<div class="app-shell">
-  <div id="sidebar-root">
-    <?php require APP_PATH . '/views/admin/partials/sidebar.php'; ?>
-  </div>
+<a class="back-link" href="<?= url('/admin/suppliers') ?>"><i data-lucide="arrow-left"></i> Back to Suppliers</a>
 
-  <div class="main-col">
-    <div id="topbar-root">
-      <?php require APP_PATH . '/views/admin/partials/topbar.php'; ?>
+<div class="detail-grid">
+    <div class="panel">
+        <div class="detail-header">
+            <div class="avatar"><i data-lucide="warehouse"></i></div>
+            <div>
+                <h2><?= e($supplier['name']) ?></h2>
+                <div class="sub">
+                    Supplier #<?= (int) $supplier['supplier_id'] ?> &middot;
+                    <span class="status-text <?= $supplier['status'] === Status::SUPPLIER_ACTIVE ? 'active' : 'inactive' ?>">● <?= e($supplier['status']) ?></span>
+                </div>
+            </div>
+        </div>
+        <div class="detail-section">
+            <h3>Contact</h3>
+            <div class="detail-row"><span class="k">Phone</span><span class="v"><?= e($supplier['phone']) ?></span></div>
+            <div class="detail-row"><span class="k">Email</span><span class="v"><?= e($supplier['email'] ?? '-') ?></span></div>
+            <div class="detail-row"><span class="k">Address</span><span class="v"><?= e($supplier['address'] ?? '-') ?></span></div>
+            <div class="detail-row"><span class="k">Added</span><span class="v"><?= e(dt($supplier['created_at'], 'd M Y')) ?></span></div>
+        </div>
     </div>
 
-    <main class="page-content">
-      <a class="back-link" href="<?= BASE_URL ?>/admin/suppliers"><i data-lucide="arrow-left"></i> Back to Suppliers</a>
-
-      <div id="detailRoot"></div>
-
-    </main>
-  </div>
+    <div class="panel">
+        <div class="panel-header"><h2><i data-lucide="eye"></i> View Only</h2></div>
+        <p class="readonly-note">Suppliers are managed by the Inventory Manager, who also raises purchase orders. You approve or reject them on PO Approvals.</p>
+        <div class="action-list">
+            <a href="<?= url('/admin/purchase-orders?status=all&supplier_id=' . (int) $supplier['supplier_id']) ?>" class="btn btn-outline">
+                <i data-lucide="clipboard-check"></i> All <?= (int) $order_count ?> purchase orders
+            </a>
+        </div>
+    </div>
 </div>
 
-<script src="<?= asset('assets/js/lucide.min.js') ?>"></script>
-<script src="<?= BASE_URL ?>/assets/js/partials.js"></script>
-<script>
-const SUPPLIERS = {
-  'PF': { name:'Pfizer Global', sub:'Primary Pharmaceutical', rating:'4.9', leadTime:'2-3 Days', activePOs:'12' },
-  'ME': { name:'MedEquip Solutions', sub:'Medical Hardware', rating:'4.7', leadTime:'5 Days', activePOs:'8' },
-  'AP': { name:'Apex Logistics', sub:'Shipping &amp; Logistics', rating:'4.2', leadTime:'1 Day', activePOs:'24' },
-  'SN': { name:'SinoPharma', sub:'Global Chemicals', rating:'3.8', leadTime:'14 Days', activePOs:'4' },
-};
+<div class="panel section-gap">
+    <div class="panel-header"><h2><i data-lucide="clipboard-list"></i> Recent Purchase Orders</h2></div>
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th>PO Number</th>
+                <th>Items</th>
+                <th>Total</th>
+                <th>Raised</th>
+                <th>Status</th>
+            </tr>
+        </thead>
+        <tbody>
+            <?php if (empty($orders)): ?>
+            <tr><td colspan="5" class="empty-row">No purchase orders for this supplier yet.</td></tr>
+            <?php endif; ?>
+            <?php foreach ($orders as $order): ?>
+            <tr>
+                <td><span class="po-number"><?= e(InventoryPurchaseOrder::number((int) $order['purchase_id'])) ?></span></td>
+                <td>
+                    <ul class="po-items">
+                        <?php foreach ($order['items'] as $item): ?>
+                            <li><?= e($item['medicine_name']) ?> <span class="qty">&times; <?= (int) $item['quantity_ordered'] ?></span></li>
+                        <?php endforeach; ?>
+                    </ul>
+                </td>
+                <td><?= money($order['total_amount']) ?></td>
+                <td><?= e(dt($order['created_at'], 'M d, Y')) ?></td>
+                <td><span class="badge <?= $statusBadge[$order['status']] ?? 'badge-gray' ?>"><?= e($order['status']) ?></span></td>
+            </tr>
+            <?php endforeach; ?>
+        </tbody>
+    </table>
+</div>
 
-const id = getParam('id') || 'PF';
-const s = SUPPLIERS[id] || SUPPLIERS['PF'];
-
-document.getElementById('detailRoot').innerHTML = `
-  <div class="detail-grid">
-    <div class="panel">
-      <div class="detail-header">
-        <div class="avatar" style="background:var(--teal-100);color:var(--teal-700);border-radius:9px;">${id}</div>
-        <div>
-          <h2>${s.name}</h2>
-          <div class="sub">${s.sub}</div>
-        </div>
-      </div>
-      <div class="detail-section">
-        <h3>Vendor Details</h3>
-        <div class="detail-row"><span class="k">Rating</span><span class="v">★ ${s.rating}</span></div>
-        <div class="detail-row"><span class="k">Lead Time</span><span class="v">${s.leadTime}</span></div>
-        <div class="detail-row"><span class="k">Active Purchase Orders</span><span class="v">${s.activePOs}</span></div>
-      </div>
-    </div>
-    <div class="panel">
-      <div class="panel-header"><h2><i data-lucide="eye"></i> View Only</h2></div>
-      <p class="readonly-note">Suppliers are managed by the Inventory Manager, who also raises purchase orders. Admin approves or rejects them.</p>
-      <div class="action-list">
-        <a href="<?= BASE_URL ?>/admin/purchase-orders" class="btn btn-outline"><i data-lucide="clipboard-check"></i> PO Approvals</a>
-      </div>
-    </div>
-  </div>
-`;
-if (window.lucide) lucide.createIcons();
-</script>
-</body>
-</html>
+<?php require __DIR__ . '/../partials/layout_bottom.php'; ?>

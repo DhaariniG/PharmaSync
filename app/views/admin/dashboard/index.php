@@ -1,160 +1,141 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>PharmaSync — Admin Dashboard</title>
-<link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/Admin/tokens.css" />
-<link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/Admin/chrome.css" />
-<link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/Admin/pages.css" />
-</head>
-<body data-page="dashboard" data-user-name="Admin User" data-user-role="Administrator" data-user-initials="AU">
+<?php
+/**
+ * Admin dashboard. Every number is live from the database (see
+ * AdminDashboardController) and every card links to the screen it comes from.
+ * Variables: $users_by_role, $sales_today, $sales_month, $order_counts,
+ * $po_pending, $open_deliveries, $failed_deliveries, $low_stock,
+ * $open_complaints, $recent_orders, $recent_logs.
+ */
+require __DIR__ . '/../partials/badges.php';
 
-<div class="app-shell">
-  <div id="sidebar-root">
-    <?php require APP_PATH . '/views/admin/partials/sidebar.php'; ?>
-  </div>
+$roleNames = [
+    Status::ROLE_CUSTOMER          => 'Customers',
+    Status::ROLE_PHARMACIST        => 'Pharmacists',
+    Status::ROLE_INVENTORY_MANAGER => 'Inventory Managers',
+    Status::ROLE_DELIVERY_PARTNER  => 'Delivery Partners',
+    Status::ROLE_ADMIN             => 'Admins',
+];
 
-  <div class="main-col">
-    <div id="topbar-root">
-      <?php require APP_PATH . '/views/admin/partials/topbar.php'; ?>
+// [label, value, link, extra css class]
+$attentionCards = [
+    ['Pending PO approvals', (int) $po_pending, '/admin/purchase-orders', $po_pending > 0 ? 'accent-amber' : ''],
+    ['Open deliveries', (int) $open_deliveries, '/admin/deliveries', ''],
+    ['Failed deliveries', (int) $failed_deliveries, '/admin/deliveries?status=' . Status::DELIVERY_FAILED, $failed_deliveries > 0 ? 'accent-red' : ''],
+    ['Low-stock medicines', (int) $low_stock, '/admin/inventory?stock=low', $low_stock > 0 ? 'accent-red' : ''],
+    ['Unresolved complaints', (int) $open_complaints,
+        '/admin/feedback?type=' . Status::FEEDBACK_TYPE_COMPLAINT . '&status=' . Status::FEEDBACK_PENDING, $open_complaints > 0 ? 'accent-amber' : ''],
+];
+require __DIR__ . '/../partials/layout_top.php';
+?>
+
+<div class="page-head">
+    <div>
+        <h1>Dashboard</h1>
+        <p>Live numbers for <?= e(date('l, d M Y')) ?>. Click a card to open its screen.</p>
     </div>
-
-    <main class="page-content">
-      <div class="page-head">
-        <div>
-          <h1>Admin Terminal</h1>
-          <p>Real-time pharmacy management and operational monitoring.</p>
-        </div>
-        <div class="page-head-actions">
-          <a href="<?= BASE_URL ?>/admin/accounts/create" class="btn btn-primary"><i data-lucide="user-plus"></i> Create User</a>
-          <a href="<?= BASE_URL ?>/admin/deliveries/create" class="btn btn-primary"><i data-lucide="send"></i> Assign Delivery</a>
-          <a href="<?= BASE_URL ?>/admin/reports" class="btn btn-outline"><i data-lucide="file-bar-chart"></i> Generate Report</a>
-          <a href="<?= BASE_URL ?>/admin/purchase-orders" class="btn btn-outline"><i data-lucide="clipboard-check"></i> PO Approvals</a>
-        </div>
-      </div>
-
-      <div class="stat-grid cols-4">
-        <div class="stat-card">
-          <div class="stat-label">Total Users <i data-lucide="users" style="width:16px;height:16px;color:var(--teal-600)"></i></div>
-          <div class="stat-value">12,842</div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-label">Active Customers <i data-lucide="user" style="width:16px;height:16px;color:var(--teal-600)"></i></div>
-          <div class="stat-value">8,150</div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-label">Pharmacists <i data-lucide="briefcase-medical" style="width:16px;height:16px;color:var(--teal-600)"></i></div>
-          <div class="stat-value">3</div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-label">Delivery Partners <i data-lucide="bike" style="width:16px;height:16px;color:var(--teal-600)"></i></div>
-          <div class="stat-value">22</div>
-        </div>
-      </div>
-
-      <div class="stat-grid cols-4">
-        <div class="stat-card">
-          <div class="stat-label">Pending Orders <i data-lucide="clipboard" style="width:16px;height:16px;color:#b45309"></i></div>
-          <div class="stat-value">48</div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-label">Active Deliveries <i data-lucide="package" style="width:16px;height:16px;color:var(--teal-600)"></i></div>
-          <div class="stat-value">156</div>
-        </div>
-        <div class="stat-card accent-red">
-          <div class="stat-label warn">Low Stock Medicines <i data-lucide="triangle-alert" style="width:16px;height:16px;color:var(--red-600)"></i></div>
-          <div class="stat-value">14</div>
-        </div>
-        <div class="stat-card accent-amber">
-          <div class="stat-label warn" style="color:#92400e">Near Expiry <i data-lucide="hourglass" style="width:16px;height:16px;color:#b45309"></i></div>
-          <div class="stat-value">27</div>
-        </div>
-      </div>
-
-      <div class="body-grid">
-        <div>
-          <!-- Delivery Monitoring -->
-          <div class="panel" style="margin-bottom:20px;">
-            <div class="panel-header">
-              <h2><i data-lucide="trending-up" style="width:18px;height:18px;color:var(--teal-600)"></i> Delivery Monitoring</h2>
-              <a href="<?= BASE_URL ?>/admin/deliveries" style="font-size:13px;font-weight:700;color:var(--teal-700)">View All Deliveries</a>
-            </div>
-            <div class="tabs">
-              <div class="tab"><span class="dot dot-gray"></span>Assigned (12)</div>
-              <div class="tab"><span class="dot dot-gray"></span>Accepted (8)</div>
-              <div class="tab active"><span class="dot dot-cyan"></span>In Transit (24)</div>
-              <div class="tab"><span class="dot dot-gray"></span>Delivered (42)</div>
-            </div>
-            <div class="delivery-cards">
-              <a class="delivery-card" href="<?= BASE_URL ?>/admin/orders/detail?id=ORD-9021">
-                <div class="delivery-card-top"><span class="order-id">#ORD-9021</span></div>
-                <div class="cust-name">Supun Perera</div>
-                <div class="cust-addr">10, vajira</div>
-                <div class="meta"><i data-lucide="user"></i> ETA: 45m</div>
-              </a>
-              <a class="delivery-card" href="<?= BASE_URL ?>/admin/orders/detail?id=ORD-8843">
-                <div class="delivery-card-top"><span class="order-id">#ORD-8843</span></div>
-                <div class="cust-name">Sangeeth Silva </div>
-                <div class="cust-addr">15 road, Navinna</div>
-                <div class="meta"><i data-lucide="truck"></i> Driver: Mike R.</div>
-              </a>
-              <a class="delivery-card active-track" href="<?= BASE_URL ?>/admin/orders/detail?id=ORD-9110">
-                <div class="delivery-card-top">
-                  <span class="order-id">#ORD-9110</span>
-                  <span class="badge badge-gray">Normal</span>
-                </div>
-                <div class="cust-name">Nimali Jayathilaka</div>
-                <div class="cust-addr">Flemington, Nawala</div>
-                <div class="meta"><i data-lucide="navigation"></i> ETA: 12m</div>
-              </a>
-              <a class="delivery-card" href="<?= BASE_URL ?>/admin/orders/detail?id=ORD-7756">
-                <div class="delivery-card-top">
-                  <span class="order-id">#ORD-7756</span>
-                  <span class="badge badge-red">Urgent</span>
-                </div>
-                <div class="cust-name">Adithya Perera</div>
-                <div class="cust-addr" style="display:flex;align-items:center;gap:5px;"><i data-lucide="check" style="width:12px;height:12px"></i> Delivered 5m ago</div>
-              </a>
-            </div>
-          </div>
-
-          <!-- Audit Logs -->
-          
-         </div>
-        <!-- System alerts rail -->
-        <div class="panel">
-          <div class="panel-header">
-            <h2>System Alerts</h2>
-            <span class="dot dot-red" style="margin:0;"></span>
-          </div>
-          <div>
-            <div class="alert-card crit">
-              <div class="alert-title crit"><i data-lucide="pill"></i> Low Stock Alert</div>
-              <div class="alert-body">Omeprazol is below safety threshold (<b>5 units left</b>).</div>
-              <a href="<?= BASE_URL ?>/admin/inventory" class="alert-btn crit" style="display:block;text-align:center;">View Inventory</a>
-            </div>
-            <div class="alert-card warn">
-              <div class="alert-title warn"><i data-lucide="calendar-clock"></i> Expiry Warning</div>
-              <div class="alert-body">Batch #B panadol expires in <b>12 days</b>. 45 units remaining.</div>
-            </div>
-            <div class="alert-card info">
-              <div class="alert-title" style="color:var(--ink-700)"><i data-lucide="shield"></i> Security Event</div>
-              <div class="alert-body">New device login for User USR-1002 from Kotte,Colombo</div>
-              <a href="<?= BASE_URL ?>/admin/accounts/detail?id=USR-1002" class="alert-btn warn" style="display:block;text-align:center;">Verify</a>
-            </div>
-            <div class="alert-card crit">
-              <div class="alert-title crit"><i data-lucide="clock-alert"></i> Delivery Delayed</div>
-              <div class="alert-body">Order <a href="<?= BASE_URL ?>/admin/orders/detail?id=ORD-4452" style="color:var(--red-600);text-decoration:underline;">#ORD-4452</a> flagged for address verification. Driver on hold.</div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </main>
-  </div>
 </div>
 
-<script src="<?= asset('assets/js/lucide.min.js') ?>"></script>
-<script src="<?= BASE_URL ?>/assets/js/partials.js"></script>
-</body>
-</html>
+<!-- Sales: sum of Successful payments (online and counter) -->
+<div class="stat-grid cols-4">
+    <a class="stat-card" href="<?= url('/admin/reports/sales?date_from=' . date('Y-m-d') . '&date_to=' . date('Y-m-d')) ?>">
+        <div class="stat-label">Sales today</div>
+        <div class="stat-value"><?= money($sales_today) ?></div>
+    </a>
+    <a class="stat-card" href="<?= url('/admin/reports/sales') ?>">
+        <div class="stat-label">Sales this month</div>
+        <div class="stat-value"><?= money($sales_month) ?></div>
+    </a>
+    <?php foreach (array_slice($attentionCards, 0, 2) as $card): ?>
+    <a class="stat-card <?= $card[3] ?>" href="<?= url($card[2]) ?>">
+        <div class="stat-label"><?= e($card[0]) ?></div>
+        <div class="stat-value"><?= (int) $card[1] ?></div>
+    </a>
+    <?php endforeach; ?>
+</div>
+
+<div class="stat-grid cols-3">
+    <?php foreach (array_slice($attentionCards, 2) as $card): ?>
+    <a class="stat-card <?= $card[3] ?>" href="<?= url($card[2]) ?>">
+        <div class="stat-label"><?= e($card[0]) ?></div>
+        <div class="stat-value"><?= (int) $card[1] ?></div>
+    </a>
+    <?php endforeach; ?>
+</div>
+
+<div class="dash-two">
+    <section class="panel">
+        <div class="panel-header"><h2><i data-lucide="shopping-cart"></i> Online orders by status</h2></div>
+        <div class="count-list">
+            <?php foreach ($order_counts as $status => $count): ?>
+            <a class="count-row" href="<?= url('/admin/orders?status=' . urlencode($status)) ?>">
+                <span><span class="badge <?= $orderBadge[$status] ?? 'badge-gray' ?>"><?= e($statusText($status)) ?></span></span>
+                <b><?= (int) $count ?></b>
+            </a>
+            <?php endforeach; ?>
+        </div>
+    </section>
+
+    <section class="panel">
+        <div class="panel-header"><h2><i data-lucide="users"></i> Active users by role</h2></div>
+        <div class="count-list">
+            <?php foreach ($roleNames as $role => $name): ?>
+            <a class="count-row" href="<?= url('/admin/accounts?role=' . urlencode($role) . '&status=' . Status::USER_ACTIVE) ?>">
+                <span><?= e($name) ?></span>
+                <b><?= (int) ($users_by_role[$role] ?? 0) ?></b>
+            </a>
+            <?php endforeach; ?>
+        </div>
+    </section>
+</div>
+
+<div class="dash-two">
+    <section class="panel">
+        <div class="panel-header">
+            <h2><i data-lucide="clock"></i> Recent orders</h2>
+            <a class="panel-link" href="<?= url('/admin/orders') ?>">All orders</a>
+        </div>
+        <table class="data-table">
+            <thead><tr><th>Order</th><th>Customer</th><th>Total</th><th>Status</th></tr></thead>
+            <tbody>
+                <?php if (empty($recent_orders)): ?>
+                <tr><td colspan="4" class="empty-row">No orders yet.</td></tr>
+                <?php endif; ?>
+                <?php foreach ($recent_orders as $order): ?>
+                <tr>
+                    <td>
+                        <a class="order-ref" href="<?= url('/admin/orders/detail?id=' . (int) $order['order_id']) ?>"><?= e($order['order_reference']) ?></a>
+                        <div class="u-sub"><?= e(dt($order['created_at'], 'M d, g:i a')) ?></div>
+                    </td>
+                    <td><?= e($order['customer_name']) ?></td>
+                    <td class="nowrap"><?= money($order['total_amount']) ?></td>
+                    <td><span class="badge <?= $orderBadge[$order['status']] ?? 'badge-gray' ?>"><?= e($statusText($order['status'])) ?></span></td>
+                </tr>
+                <?php endforeach; ?>
+            </tbody>
+        </table>
+    </section>
+
+    <section class="panel">
+        <div class="panel-header">
+            <h2><i data-lucide="scroll-text"></i> Recent activity</h2>
+            <a class="panel-link" href="<?= url('/admin/audit-logs') ?>">Audit Logs</a>
+        </div>
+        <table class="data-table">
+            <thead><tr><th>When</th><th>Who</th><th>What</th></tr></thead>
+            <tbody>
+                <?php if (empty($recent_logs)): ?>
+                <tr><td colspan="3" class="empty-row">No activity recorded yet.</td></tr>
+                <?php endif; ?>
+                <?php foreach ($recent_logs as $log): ?>
+                <tr>
+                    <td class="nowrap u-sub"><?= e(dt($log['created_at'], 'M d, g:i a')) ?></td>
+                    <td><?= e($log['full_name']) ?><div class="u-sub"><?= e($statusText($log['role'])) ?></div></td>
+                    <td class="log-text"><?= e($log['description'] ?? $statusText($log['action'])) ?></td>
+                </tr>
+                <?php endforeach; ?>
+            </tbody>
+        </table>
+    </section>
+</div>
+
+<?php require __DIR__ . '/../partials/layout_bottom.php'; ?>

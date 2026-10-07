@@ -1,283 +1,136 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>PharmaSync — Purchase Order Approvals</title>
-<link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/Admin/tokens.css" />
-<link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/Admin/chrome.css" />
-<link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/Admin/pages.css" />
-</head>
-<body data-page="purchase-orders" data-user-name="Admin User" data-user-role="Administrator" data-user-initials="AU">
+<?php
+/**
+ * PO Approvals. Variables: $orders (with items), $counts, $suppliers,
+ * $filters, $statuses, paging.
+ * Approve / Reject appear only on Pending orders. Reject needs a reason.
+ */
+$statusBadge = [
+    Status::PO_PENDING   => 'badge-amber',
+    Status::PO_APPROVED  => 'badge-teal',
+    Status::PO_REJECTED  => 'badge-red',
+    Status::PO_RECEIVED  => 'badge-green',
+    Status::PO_CANCELLED => 'badge-gray',
+];
+require __DIR__ . '/../partials/layout_top.php';
+?>
 
-<div class="app-shell">
-  <div id="sidebar-root">
-    <?php require APP_PATH . '/views/admin/partials/sidebar.php'; ?>
-  </div>
-
-  <div class="main-col">
-    <div id="topbar-root">
-      <?php require APP_PATH . '/views/admin/partials/topbar.php'; ?>
+<div class="page-head">
+    <div>
+        <h1>Purchase Order Approvals</h1>
+        <p>Approve or reject purchase orders raised by the Inventory Manager. You cannot create, edit or receive orders.</p>
     </div>
-
-    <main class="page-content">
-      <div class="page-head">
-        <div>
-          <h1>Purchase Order Approvals</h1>
-          <p>Review purchase orders raised by the Inventory Manager and approve or reject them.</p>
-        </div>
-      </div>
-
-      <?php /* Sample data - the same POs are listed on the Inventory Manager's
-               Purchase Orders page. Approve/Reject only change this page. */ ?>
-      <div class="panel">
-        <div class="tabs" role="tablist">
-          <button type="button" class="tab active" data-filter="all">All <span class="tab-count" data-count="all">8</span></button>
-          <button type="button" class="tab" data-filter="pending">Pending <span class="tab-count" data-count="pending">3</span></button>
-          <button type="button" class="tab" data-filter="approved">Approved <span class="tab-count" data-count="approved">2</span></button>
-          <button type="button" class="tab" data-filter="rejected">Rejected <span class="tab-count" data-count="rejected">1</span></button>
-        </div>
-
-        <table class="data-table" id="poTable">
-          <thead>
-            <tr><th>PO Number</th><th>Supplier</th><th>Items</th><th>Total Qty</th><th>Raised By</th><th>Date</th><th>Status</th><th>Actions</th></tr>
-          </thead>
-          <tbody>
-            <tr data-status="pending" data-po="PO-2026-0112">
-              <td class="po-number">PO-2026-0112</td>
-              <td>Ceylon Pharma Distributors</td>
-              <td><ul class="po-items"><li>Amoxicillin 500mg <span class="qty">&times; 300</span></li><li>Azithromycin 250mg <span class="qty">&times; 120</span></li></ul></td>
-              <td>420 Units</td>
-              <td>Tharindu Jayasuriya</td>
-              <td>Sep 22, 2026</td>
-              <td class="po-status"><span class="badge badge-amber">Pending</span></td>
-              <td class="po-actions-cell"><div class="po-actions">
-                <button type="button" class="btn btn-primary btn-sm" data-action="approve"><i data-lucide="check"></i> Approve</button>
-                <button type="button" class="btn btn-outline btn-sm" data-action="reject"><i data-lucide="x"></i> Reject</button>
-              </div></td>
-            </tr>
-            <tr data-status="pending" data-po="PO-2026-0111">
-              <td class="po-number">PO-2026-0111</td>
-              <td>MedSupply Lanka (Pvt) Ltd</td>
-              <td><ul class="po-items"><li>Paracetamol 500mg <span class="qty">&times; 500</span></li></ul></td>
-              <td>500 Units</td>
-              <td>Tharindu Jayasuriya</td>
-              <td>Sep 20, 2026</td>
-              <td class="po-status"><span class="badge badge-amber">Pending</span></td>
-              <td class="po-actions-cell"><div class="po-actions">
-                <button type="button" class="btn btn-primary btn-sm" data-action="approve"><i data-lucide="check"></i> Approve</button>
-                <button type="button" class="btn btn-outline btn-sm" data-action="reject"><i data-lucide="x"></i> Reject</button>
-              </div></td>
-            </tr>
-            <tr data-status="pending" data-po="PO-2026-0110">
-              <td class="po-number">PO-2026-0110</td>
-              <td>Colombo Wholesale Pharmaceuticals</td>
-              <td><ul class="po-items"><li>Salbutamol Inhaler 100mcg <span class="qty">&times; 60</span></li><li>Cetirizine 10mg <span class="qty">&times; 200</span></li></ul></td>
-              <td>260 Units</td>
-              <td>Tharindu Jayasuriya</td>
-              <td>Sep 17, 2026</td>
-              <td class="po-status"><span class="badge badge-amber">Pending</span></td>
-              <td class="po-actions-cell"><div class="po-actions">
-                <button type="button" class="btn btn-primary btn-sm" data-action="approve"><i data-lucide="check"></i> Approve</button>
-                <button type="button" class="btn btn-outline btn-sm" data-action="reject"><i data-lucide="x"></i> Reject</button>
-              </div></td>
-            </tr>
-            <tr data-status="approved" data-po="PO-2026-0109">
-              <td class="po-number">PO-2026-0109</td>
-              <td>MedSupply Lanka (Pvt) Ltd</td>
-              <td><ul class="po-items"><li>Metformin 500mg <span class="qty">&times; 400</span></li></ul></td>
-              <td>400 Units</td>
-              <td>Tharindu Jayasuriya</td>
-              <td>Sep 12, 2026</td>
-              <td class="po-status"><span class="badge badge-green">Approved</span></td>
-              <td>&mdash;</td>
-            </tr>
-            <tr data-status="approved" data-po="PO-2026-0108">
-              <td class="po-number">PO-2026-0108</td>
-              <td>Colombo Wholesale Pharmaceuticals</td>
-              <td><ul class="po-items"><li>Vitamin C 1000mg <span class="qty">&times; 600</span></li></ul></td>
-              <td>600 Units</td>
-              <td>Tharindu Jayasuriya</td>
-              <td>Sep 08, 2026</td>
-              <td class="po-status"><span class="badge badge-green">Approved</span></td>
-              <td>&mdash;</td>
-            </tr>
-            <tr data-status="received" data-po="PO-2026-0107">
-              <td class="po-number">PO-2026-0107</td>
-              <td>Ceylon Pharma Distributors</td>
-              <td><ul class="po-items"><li>Ibuprofen 400mg <span class="qty">&times; 250</span></li><li>Paracetamol 500mg <span class="qty">&times; 300</span></li></ul></td>
-              <td>550 Units</td>
-              <td>Tharindu Jayasuriya</td>
-              <td>Sep 02, 2026</td>
-              <td class="po-status"><span class="badge badge-cyan">Received</span></td>
-              <td>&mdash;</td>
-            </tr>
-            <tr data-status="received" data-po="PO-2026-0106">
-              <td class="po-number">PO-2026-0106</td>
-              <td>MedSupply Lanka (Pvt) Ltd</td>
-              <td><ul class="po-items"><li>Cetirizine 10mg <span class="qty">&times; 150</span></li></ul></td>
-              <td>150 Units</td>
-              <td>Tharindu Jayasuriya</td>
-              <td>Aug 27, 2026</td>
-              <td class="po-status"><span class="badge badge-cyan">Received</span></td>
-              <td>&mdash;</td>
-            </tr>
-            <tr data-status="rejected" data-po="PO-2026-0105">
-              <td class="po-number">PO-2026-0105</td>
-              <td>Colombo Wholesale Pharmaceuticals</td>
-              <td><ul class="po-items"><li>Azithromycin 250mg <span class="qty">&times; 80</span></li></ul></td>
-              <td>80 Units</td>
-              <td>Tharindu Jayasuriya</td>
-              <td>Aug 21, 2026</td>
-              <td class="po-status"><span class="badge badge-red">Rejected</span><span class="po-reason">Current stock is enough for this month.</span></td>
-              <td>&mdash;</td>
-            </tr>
-          </tbody>
-        </table>
-        <div class="po-empty" id="poEmpty" hidden>No purchase orders in this list.</div>
-      </div>
-    </main>
-  </div>
 </div>
 
-<!-- Approve / Reject confirmation (reuses the logout popup styles) -->
-<div class="logout-modal po-modal" id="poModal" aria-hidden="true">
-  <div class="logout-modal-card" role="dialog" aria-modal="true" aria-labelledby="poModalTitle">
-    <div class="logout-modal-icon po-modal-icon" id="poModalIcon"><i data-lucide="check"></i></div>
-    <h2 id="poModalTitle">Approve Purchase Order</h2>
-    <p id="poModalText"></p>
-    <div class="form-group" id="poReasonGroup" hidden>
-      <label for="poReason">Reason for rejection</label>
-      <textarea id="poReason" rows="3" placeholder="Tell the Inventory Manager why this order is rejected"></textarea>
-      <span class="field-error" id="poReasonError">Please enter a reason.</span>
+<!-- One tab per status, with the real count. Each tab is a link (GET filter). -->
+<div class="panel">
+    <div class="tabs">
+        <?php foreach ($statuses as $status): ?>
+            <a class="tab<?= $filters['status'] === $status ? ' active' : '' ?>"
+               href="<?= url('/admin/purchase-orders?status=' . urlencode($status) . ($filters['supplier_id'] ? '&supplier_id=' . (int) $filters['supplier_id'] : '')) ?>">
+                <?= e($status) ?> <span class="tab-count"><?= (int) $counts[$status] ?></span>
+            </a>
+        <?php endforeach; ?>
+        <a class="tab<?= $filters['status'] === '' ? ' active' : '' ?>"
+           href="<?= url('/admin/purchase-orders?status=all' . ($filters['supplier_id'] ? '&supplier_id=' . (int) $filters['supplier_id'] : '')) ?>">
+            All <span class="tab-count"><?= (int) array_sum($counts) ?></span>
+        </a>
     </div>
-    <div class="logout-modal-actions">
-      <button type="button" class="btn btn-outline" id="poModalCancel">Cancel</button>
-      <button type="button" class="btn btn-primary" id="poModalConfirm">Approve</button>
-    </div>
-  </div>
+
+    <form class="filter-bar filter-form" method="get" action="<?= url('/admin/purchase-orders') ?>">
+        <input type="hidden" name="status" value="<?= e($filters['status'] ?: 'all') ?>">
+        <span class="label">Supplier:</span>
+        <select name="supplier_id" aria-label="Supplier">
+            <option value="">All suppliers</option>
+            <?php foreach ($suppliers as $supplier): ?>
+                <option value="<?= (int) $supplier['supplier_id'] ?>"
+                    <?= (string) $filters['supplier_id'] === (string) $supplier['supplier_id'] ? 'selected' : '' ?>>
+                    <?= e($supplier['name']) ?>
+                </option>
+            <?php endforeach; ?>
+        </select>
+        <button type="submit" class="btn btn-primary btn-sm">Filter</button>
+        <a class="link-clear" href="<?= url('/admin/purchase-orders') ?>">Clear</a>
+    </form>
+
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th>PO Number</th>
+                <th>Supplier</th>
+                <th>Items</th>
+                <th>Total</th>
+                <th>Raised</th>
+                <th>Status</th>
+                <th>Decision</th>
+            </tr>
+        </thead>
+        <tbody>
+            <?php if (empty($orders)): ?>
+            <tr><td colspan="7" class="empty-row">No purchase orders found.</td></tr>
+            <?php endif; ?>
+
+            <?php foreach ($orders as $order): ?>
+            <?php $number = InventoryPurchaseOrder::number((int) $order['purchase_id']); ?>
+            <tr>
+                <td><span class="po-number"><?= e($number) ?></span></td>
+                <td><?= e($order['supplier_name']) ?></td>
+                <td>
+                    <ul class="po-items">
+                        <?php foreach ($order['items'] as $item): ?>
+                            <li><?= e($item['medicine_name']) ?> <span class="qty">&times; <?= (int) $item['quantity_ordered'] ?> @ <?= money($item['unit_price']) ?></span></li>
+                        <?php endforeach; ?>
+                    </ul>
+                </td>
+                <td><?= money($order['total_amount']) ?></td>
+                <td>
+                    <?= e(dt($order['created_at'], 'M d, Y')) ?>
+                    <span class="po-reason">by <?= e($order['created_by_name']) ?></span>
+                </td>
+                <td><span class="badge <?= $statusBadge[$order['status']] ?? 'badge-gray' ?>"><?= e($order['status']) ?></span></td>
+                <td>
+                    <?php if ($order['status'] === Status::PO_PENDING): ?>
+                        <div class="po-actions">
+                            <form class="inline-form" method="post" action="<?= url('/admin/purchase-orders/approve') ?>"
+                                  onsubmit="return confirm('Approve <?= e($number) ?> for <?= e(money($order['total_amount'])) ?>?');">
+                                <?= csrf_field() ?>
+                                <input type="hidden" name="purchase_id" value="<?= (int) $order['purchase_id'] ?>">
+                                <button type="submit" class="btn btn-primary btn-sm"><i data-lucide="check"></i> Approve</button>
+                            </form>
+                            <!-- <details> opens the reason box without any JavaScript -->
+                            <details class="reject-box">
+                                <summary class="btn btn-outline btn-sm"><i data-lucide="x"></i> Reject</summary>
+                                <form method="post" action="<?= url('/admin/purchase-orders/reject') ?>">
+                                    <?= csrf_field() ?>
+                                    <input type="hidden" name="purchase_id" value="<?= (int) $order['purchase_id'] ?>">
+                                    <label for="note-<?= (int) $order['purchase_id'] ?>">Reason (required, shown to the Inventory Manager)</label>
+                                    <textarea id="note-<?= (int) $order['purchase_id'] ?>" name="rejection_note" maxlength="1000" required></textarea>
+                                    <button type="submit" class="btn btn-danger btn-sm">Reject <?= e($number) ?></button>
+                                </form>
+                            </details>
+                        </div>
+                    <?php elseif ($order['approved_by_name']): ?>
+                        <?= $order['status'] === Status::PO_REJECTED ? 'Rejected' : 'Approved' ?>
+                        by <?= e($order['approved_by_name']) ?>
+                        <span class="po-reason"><?= e(dt($order['approved_at'], 'M d, Y g:i a')) ?></span>
+                        <?php if ($order['rejection_note']): ?>
+                            <span class="po-reason">Reason: <?= e($order['rejection_note']) ?></span>
+                        <?php endif; ?>
+                    <?php else: ?>
+                        <span class="po-reason">No decision (<?= e(strtolower($order['status'])) ?>)</span>
+                    <?php endif; ?>
+                </td>
+            </tr>
+            <?php endforeach; ?>
+        </tbody>
+    </table>
+
+    <?php
+    $shown   = count($orders);
+    $label   = 'purchase orders';
+    $baseUrl = url('/admin/purchase-orders');
+    $filters = ['status' => $filters['status'] ?: 'all', 'supplier_id' => $filters['supplier_id']];
+    require __DIR__ . '/../partials/pagination.php';
+    ?>
 </div>
 
-<script src="<?= asset('assets/js/lucide.min.js') ?>"></script>
-<script src="<?= BASE_URL ?>/assets/js/partials.js"></script>
-<script>
-// Static demo: Approve/Reject only update this page. Nothing is saved.
-const rows    = Array.from(document.querySelectorAll('#poTable tbody tr'));
-const tabs    = document.querySelectorAll('.tabs .tab');
-const modal   = document.getElementById('poModal');
-const reason  = document.getElementById('poReason');
-const reasonG = document.getElementById('poReasonGroup');
-const reasonE = document.getElementById('poReasonError');
-const confirmBtn = document.getElementById('poModalConfirm');
-let currentFilter = 'all';
-let pendingRow = null;
-let pendingAction = null;
-
-function applyFilter() {
-  let shown = 0;
-  rows.forEach((row) => {
-    const show = currentFilter === 'all' || row.dataset.status === currentFilter;
-    row.hidden = !show;
-    if (show) shown++;
-  });
-  document.getElementById('poEmpty').hidden = shown > 0;
-}
-
-function updateCounts() {
-  ['pending', 'approved', 'rejected'].forEach((status) => {
-    const n = rows.filter((r) => r.dataset.status === status).length;
-    document.querySelector('[data-count="' + status + '"]').textContent = n;
-    if (status === 'pending') {
-      const badge = document.getElementById('poPendingBadge');
-      if (badge) badge.textContent = n > 0 ? n : '';
-    }
-  });
-}
-
-tabs.forEach((tab) => {
-  tab.addEventListener('click', () => {
-    tabs.forEach((t) => t.classList.toggle('active', t === tab));
-    currentFilter = tab.dataset.filter;
-    applyFilter();
-  });
-});
-
-function openModal(row, action) {
-  pendingRow = row;
-  pendingAction = action;
-  const po = row.dataset.po;
-  const isReject = action === 'reject';
-
-  document.getElementById('poModalTitle').textContent = isReject ? 'Reject Purchase Order' : 'Approve Purchase Order';
-  document.getElementById('poModalText').textContent = isReject
-    ? 'Reject ' + po + '? The Inventory Manager will see your reason.'
-    : 'Approve ' + po + '? The Inventory Manager can then send it to the supplier.';
-  document.getElementById('poModalIcon').className = 'logout-modal-icon po-modal-icon' + (isReject ? '' : ' approve');
-  document.getElementById('poModalIcon').innerHTML = '<i data-lucide="' + (isReject ? 'x' : 'check') + '"></i>';
-  confirmBtn.className = 'btn ' + (isReject ? 'btn-danger' : 'btn-primary');
-  confirmBtn.textContent = isReject ? 'Reject' : 'Approve';
-
-  reasonG.hidden = !isReject;
-  reason.value = '';
-  reasonE.classList.remove('show');
-
-  modal.classList.add('open');
-  modal.setAttribute('aria-hidden', 'false');
-  if (window.lucide) lucide.createIcons();
-  (isReject ? reason : confirmBtn).focus();
-}
-
-function closeModal() {
-  modal.classList.remove('open');
-  modal.setAttribute('aria-hidden', 'true');
-  pendingRow = null;
-}
-
-rows.forEach((row) => {
-  row.querySelectorAll('[data-action]').forEach((btn) => {
-    btn.addEventListener('click', () => openModal(row, btn.dataset.action));
-  });
-});
-
-confirmBtn.addEventListener('click', () => {
-  if (!pendingRow) return;
-  const isReject = pendingAction === 'reject';
-  const text = reason.value.trim();
-
-  if (isReject && text === '') {
-    reasonE.classList.add('show');
-    reason.focus();
-    return;
-  }
-
-  const status = pendingRow.querySelector('.po-status');
-  status.innerHTML = '';
-  const badge = document.createElement('span');
-  badge.className = 'badge ' + (isReject ? 'badge-red' : 'badge-green');
-  badge.textContent = isReject ? 'Rejected' : 'Approved';
-  status.appendChild(badge);
-  if (isReject) {
-    const note = document.createElement('span');
-    note.className = 'po-reason';
-    note.textContent = text;
-    status.appendChild(note);
-  }
-
-  pendingRow.dataset.status = isReject ? 'rejected' : 'approved';
-  pendingRow.querySelector('.po-actions-cell').innerHTML = '&mdash;';
-  const po = pendingRow.dataset.po;
-
-  closeModal();
-  updateCounts();
-  applyFilter();
-  showToast(po + (isReject ? ' rejected' : ' approved'));
-});
-
-document.getElementById('poModalCancel').addEventListener('click', closeModal);
-modal.addEventListener('click', (e) => { if (e.target === modal) closeModal(); });
-document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && modal.classList.contains('open')) closeModal();
-});
-</script>
-</body>
-</html>
+<?php require __DIR__ . '/../partials/layout_bottom.php'; ?>

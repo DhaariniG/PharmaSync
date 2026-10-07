@@ -27,6 +27,16 @@ class Database
                 PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
                 PDO::ATTR_EMULATE_PREPARES   => false,   // real prepared statements
                 PDO::ATTR_STRINGIFY_FETCHES  => false,
+
+                // Strict mode for this connection. XAMPP's MariaDB is not
+                // strict by default, so a wrong ENUM value or a too-long
+                // string would be silently saved as '' or cut short.
+                // Strict mode turns that into an error we can see.
+                // (ONLY_FULL_GROUP_BY is left out on purpose: MariaDB does
+                // not understand that m.* is safe after GROUP BY m.medicine_id.)
+                PDO::MYSQL_ATTR_INIT_COMMAND =>
+                    "SET SESSION sql_mode = 'STRICT_TRANS_TABLES,ERROR_FOR_DIVISION_BY_ZERO,"
+                    . "NO_ZERO_IN_DATE,NO_ZERO_DATE,NO_ENGINE_SUBSTITUTION'",
             ];
 
             try {

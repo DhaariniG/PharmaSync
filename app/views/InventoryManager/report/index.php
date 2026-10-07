@@ -1,172 +1,141 @@
 <!-- ============ MAIN CONTENT ============ -->
 <main class="main-content">
-
-  
-
     <div class="content-area">
         <div class="content-inner">
 
+            <?php require __DIR__ . '/../partials/flash.php'; ?>
+
             <div class="page-header-block">
                 <h1 class="page-title">Reports</h1>
-                <p class="page-subtitle">Generate and view inventory reports for regulatory compliance and operational optimization.</p>
+                <p class="page-subtitle">Live inventory reports. Each one can be printed, saved as PDF, or downloaded as a CSV file for Excel.</p>
             </div>
 
             <div class="report-cards">
-
                 <!-- Inventory Report -->
-                <div class="report-card">
+                <form class="report-card" method="get" action="<?= url('/InventoryManager/reports/inventory') ?>">
                     <div class="report-icon inventory"><?= icon('package', 'material-symbols-outlined') ?></div>
                     <h3>Inventory Report</h3>
-                    <p class="report-card-desc">Complete snapshot of current stock levels across all categories and locations.</p>
+                    <p class="report-card-desc">Sellable stock of every medicine, compared with its reorder level, and the value of that stock.</p>
                     <p class="report-includes-label">Report Includes</p>
                     <ul class="report-includes-list">
-                        <li><?= icon('circle-check', 'material-symbols-outlined') ?> SKU Stock Status</li>
-                        <li><?= icon('circle-check', 'material-symbols-outlined') ?> Category Distribution</li>
-                        <li><?= icon('circle-check', 'material-symbols-outlined') ?> Total Asset Valuation</li>
+                        <li><?= icon('circle-check', 'material-symbols-outlined') ?> Sellable stock per medicine</li>
+                        <li><?= icon('circle-check', 'material-symbols-outlined') ?> Reorder level and status</li>
+                        <li><?= icon('circle-check', 'material-symbols-outlined') ?> Stock value at purchase price</li>
                     </ul>
                     <div class="report-field">
-                        <label>Date Range</label>
-                        <div class="date-range-grid">
-                            <input type="date">
-                            <input type="date">
-                        </div>
+                        <label for="inv_category">Category</label>
+                        <select id="inv_category" name="category_id">
+                            <option value="">All categories</option>
+                            <?php foreach ($categories as $category): ?>
+                                <option value="<?= (int) $category['category_id'] ?>"><?= e($category['category_name']) ?></option>
+                            <?php endforeach; ?>
+                        </select>
                     </div>
-                    <button type="button" class="btn-generate inventory">
+                    <div class="report-field">
+                        <label for="inv_status">Medicine status</label>
+                        <select id="inv_status" name="status">
+                            <?php foreach ($statuses as $status): ?>
+                                <option value="<?= e($status) ?>" <?= $status === Status::MEDICINE_ACTIVE ? 'selected' : '' ?>><?= e($status) ?></option>
+                            <?php endforeach; ?>
+                            <option value="all">All statuses</option>
+                        </select>
+                    </div>
+                    <button type="submit" class="btn-generate inventory">
                         <?= icon('scroll-text', 'material-symbols-outlined') ?>
                         Generate Report
                     </button>
-                </div>
+                </form>
 
                 <!-- Expiry Report -->
-                <div class="report-card">
+                <form class="report-card" method="get" action="<?= url('/InventoryManager/reports/expiry') ?>">
                     <div class="report-icon expiry"><?= icon('clock', 'material-symbols-outlined') ?></div>
                     <h3>Expiry Report</h3>
-                    <p class="report-card-desc">Identification of medications approaching their expiration dates within specific windows.</p>
+                    <p class="report-card-desc">Batches that still hold stock and are already expired or expire within the chosen window.</p>
                     <p class="report-includes-label">Report Includes</p>
                     <ul class="report-includes-list">
-                        <li><?= icon('circle-check', 'material-symbols-outlined') ?> Near-Expiry Batches</li>
-                        <li><?= icon('circle-check', 'material-symbols-outlined') ?> Disposal Forecasts</li>
-                        <li><?= icon('circle-check', 'material-symbols-outlined') ?> Quality Control Audit</li>
+                        <li><?= icon('circle-check', 'material-symbols-outlined') ?> Expired and near-expiry batches</li>
+                        <li><?= icon('circle-check', 'material-symbols-outlined') ?> Quantity at risk</li>
+                        <li><?= icon('circle-check', 'material-symbols-outlined') ?> Value at risk</li>
                     </ul>
                     <div class="report-field">
-                        <label>Expiry Window</label>
-                        <select>
-                            <option>Next 30 Days</option>
-                            <option>Next 60 Days</option>
-                            <option>Next 90 Days</option>
-                            <option>Next 6 Months</option>
+                        <label for="exp_days">Expiry Window</label>
+                        <select id="exp_days" name="days">
+                            <?php foreach ($windows as $window): ?>
+                                <option value="<?= (int) $window ?>" <?= $window === $near_expiry_days ? 'selected' : '' ?>>Next <?= (int) $window ?> days</option>
+                            <?php endforeach; ?>
                         </select>
                     </div>
-                    <button type="button" class="btn-generate expiry">
+                    <button type="submit" class="btn-generate expiry">
                         <?= icon('calendar', 'material-symbols-outlined') ?>
                         Generate Report
                     </button>
-                </div>
+                </form>
 
-                <!-- Purchase Order Report -->
-                <div class="report-card">
-                    <div class="report-icon po"><?= icon('scroll-text', 'material-symbols-outlined') ?></div>
-                    <h3>Purchase Order Report</h3>
-                    <p class="report-card-desc">Detailed analysis of procurement cycles, vendor fulfillment, and ordering costs.</p>
+                <!-- Stock Movement Report -->
+                <form class="report-card" method="get" action="<?= url('/InventoryManager/reports/stock-movement') ?>">
+                    <div class="report-icon po"><?= icon('shuffle', 'material-symbols-outlined') ?></div>
+                    <h3>Stock Movement Report</h3>
+                    <p class="report-card-desc">Units in, units out and the net change for each medicine between two dates.</p>
                     <p class="report-includes-label">Report Includes</p>
                     <ul class="report-includes-list">
-                        <li><?= icon('circle-check', 'material-symbols-outlined') ?> PO Fulfillment Rates</li>
-                        <li><?= icon('circle-check', 'material-symbols-outlined') ?> Supplier Lead Times</li>
-                        <li><?= icon('circle-check', 'material-symbols-outlined') ?> Budget Utilization</li>
+                        <li><?= icon('circle-check', 'material-symbols-outlined') ?> Stock in (received, returns from sales)</li>
+                        <li><?= icon('circle-check', 'material-symbols-outlined') ?> Stock out (sales, returns, disposals)</li>
+                        <li><?= icon('circle-check', 'material-symbols-outlined') ?> Net change per medicine</li>
                     </ul>
                     <div class="report-field">
                         <label>Date Range</label>
                         <div class="date-range-grid">
-                            <input type="date">
-                            <input type="date">
+                            <input type="date" name="date_from" value="<?= e($default_from) ?>" aria-label="From">
+                            <input type="date" name="date_to" value="<?= e($default_to) ?>" aria-label="To">
                         </div>
                     </div>
-                    <button type="button" class="btn-generate po">
+                    <div class="report-field">
+                        <label for="mov_medicine">Medicine (optional)</label>
+                        <select id="mov_medicine" name="medicine_id">
+                            <option value="">All medicines</option>
+                            <?php foreach ($medicines as $medicine): ?>
+                                <option value="<?= (int) $medicine['medicine_id'] ?>"><?= e($medicine['name']) ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                    <button type="submit" class="btn-generate po">
                         <?= icon('scroll-text', 'material-symbols-outlined') ?>
                         Generate Report
                     </button>
-                </div>
-
+                </form>
             </div>
 
             <div class="recent-header">
-                <h3>Recently Generated Reports</h3>
-                <button type="button" class="view-all-btn">
-                    View All History
-                    <?= icon('chevron-right', 'material-symbols-outlined') ?>
-                </button>
+                <h3>Your Recently Generated Reports</h3>
             </div>
-
             <div class="reports-table-card">
                 <table class="data-table">
                     <thead>
                         <tr>
-                            <th>Report Name</th>
-                            <th>Type</th>
+                            <th>Report</th>
                             <th>Generated On</th>
-                            <th>Generated By</th>
-                            <th class="align-right">Actions</th>
                         </tr>
                     </thead>
                     <tbody>
+                        <?php if (empty($recent)): ?>
+                        <tr>
+                            <td colspan="2" class="empty-row">You have not generated any reports yet.</td>
+                        </tr>
+                        <?php endif; ?>
+                        <?php foreach ($recent as $report): ?>
                         <tr>
                             <td>
                                 <div class="file-cell">
                                     <?= icon('scroll-text', 'material-symbols-outlined') ?>
-                                    <span class="file-name">Monthly_Inventory_Oct23.pdf</span>
+                                    <span class="file-name"><?= e($report['description']) ?></span>
                                 </div>
                             </td>
-                            <td><span class="type-tag inventory">Inventory</span></td>
-                            <td class="td-muted">Oct 31, 2023 · 04:45 PM</td>
-                            <td class="td-muted">IM User</td>
-                            <td class="align-right">
-                                <div class="row-actions">
-                                    <button class="icon-btn"><?= icon('eye', 'material-symbols-outlined') ?></button>
-                                    <button class="icon-btn"><?= icon('scroll-text', 'material-symbols-outlined') ?></button>
-                                    <button class="icon-btn"><?= icon('download', 'material-symbols-outlined') ?></button>
-                                </div>
-                            </td>
+                            <td class="td-muted"><?= e(dt($report['created_at'], 'M d, Y · g:i A')) ?></td>
                         </tr>
-                        <tr>
-                            <td>
-                                <div class="file-cell">
-                                    <?= icon('scroll-text', 'material-symbols-outlined') ?>
-                                    <span class="file-name">Weekly_PO_Summary_W44.csv</span>
-                                </div>
-                            </td>
-                            <td><span class="type-tag po">Purchase Order</span></td>
-                            <td class="td-muted">Nov 02, 2023 · 09:12 AM</td>
-                            <td class="td-muted">System Automated</td>
-                            <td class="align-right">
-                                <div class="row-actions">
-                                    <button class="icon-btn"><?= icon('eye', 'material-symbols-outlined') ?></button>
-                                    <button class="icon-btn"><?= icon('scroll-text', 'material-symbols-outlined') ?></button>
-                                    <button class="icon-btn"><?= icon('download', 'material-symbols-outlined') ?></button>
-                                </div>
-                            </td>
-                        </tr>
-                        <tr>
-                            <td>
-                                <div class="file-cell">
-                                    <?= icon('scroll-text', 'material-symbols-outlined') ?>
-                                    <span class="file-name">Expiry_Risk_Audit_Q4.pdf</span>
-                                </div>
-                            </td>
-                            <td><span class="type-tag expiry">Expiry</span></td>
-                            <td class="td-muted">Oct 28, 2023 · 11:30 AM</td>
-                            <td class="td-muted">IM User</td>
-                            <td class="align-right">
-                                <div class="row-actions">
-                                    <button class="icon-btn"><?= icon('eye', 'material-symbols-outlined') ?></button>
-                                    <button class="icon-btn"><?= icon('scroll-text', 'material-symbols-outlined') ?></button>
-                                    <button class="icon-btn"><?= icon('download', 'material-symbols-outlined') ?></button>
-                                </div>
-                            </td>
-                        </tr>
+                        <?php endforeach; ?>
                     </tbody>
                 </table>
             </div>
-
         </div>
     </div>
 </main>

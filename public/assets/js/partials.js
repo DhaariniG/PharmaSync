@@ -10,32 +10,14 @@
 
 
 function applyPageState() {
-  const body = document.body;
-  const page = body.dataset.page;
-  const name = body.dataset.userName || 'Admin User';
-  const role = body.dataset.userRole || 'Administrator';
-  const initials = body.dataset.userInitials || 'AU';
+  const page = document.body.dataset.page;
 
-  // Highlight active sidebar link
+  // Highlight active sidebar link.
+  // (The signed-in user's name and initials are printed by PHP from the
+  // session in partials/sidebar.php and topbar.php, so JS no longer sets them.)
   document.querySelectorAll('.sidebar-nav a').forEach((a) => {
     a.classList.toggle('active', a.dataset.nav === page);
   });
-
-  // Sidebar identity block
-  const sName = document.getElementById('sidebarUserName');
-  const sRole = document.getElementById('sidebarUserRole');
-  const sInit = document.getElementById('sidebarAvatarInitials');
-  if (sName) sName.textContent = name;
-  if (sRole) sRole.textContent = role;
-  if (sInit) sInit.textContent = initials;
-
-  // Topbar identity block
-  const tName = document.getElementById('topbarUserName');
-  const tRole = document.getElementById('topbarUserRole');
-  const tInit = document.getElementById('topbarAvatarInitials');
-  if (tName) tName.textContent = name;
-  if (tRole) tRole.textContent = role.toUpperCase();
-  if (tInit) tInit.textContent = initials;
 }
 
 document.addEventListener('DOMContentLoaded', () => {

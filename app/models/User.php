@@ -42,72 +42,28 @@ class User extends Model
         );
     }
 
+    /**
+     * The account's status right now ('Active', 'Inactive', ...), or null
+     * if the account no longer exists. Used on every protected request
+     * (Controller::requireAuth), so it reads one column by primary key.
+     */
+    public function currentStatus(int $id): ?string
+    {
+        $status = $this->fetchValue('SELECT status FROM users WHERE user_id = :id', ['id' => $id]);
+        return $status === null ? null : (string) $status;
+    }
+
     public function emailExists(string $email): bool
     {
         return $this->findByEmail($email) !== null;
     }
 
     /* ==================================================================
-     * Account management (Admin)
+     * Account management
      *
-     * These return 'id' and 'name' (not user_id / full_name) because that
-     * is what the admin account views read, and they never return
-     * password_hash - it has no business on an admin page.
+     * The Admin's account screens use AdminAccount. Accounts are never
+     * deleted - they are set Inactive (soft delete).
      * ================================================================== */
-
-    /** One account for the admin detail page, or null. */
-    public function find(int $id): ?array
-    {
-        return $this->fetchOne(
-            'SELECT user_id AS id, full_name AS name, email, phone, address,
-                    role, status, last_login, created_at
-               FROM users
-              WHERE user_id = :id
-              LIMIT 1',
-            ['id' => $id]
-        );
-    }
-
-    /** Every account for the admin list - only the columns the list shows. */
-    public function all(): array
-    {
-        return $this->fetchAll(
-            'SELECT user_id AS id, full_name AS name, role, status, last_login
-               FROM users
-           ORDER BY created_at DESC'
-        );
-    }
-
-    /** Everyone with one role, e.g. allWithRole(Status::ROLE_PHARMACIST). */
-    public function allWithRole(string $role): array
-    {
-        return $this->fetchAll(
-            'SELECT user_id AS id, full_name AS name, email, phone, role, status
-               FROM users
-              WHERE role = :role
-           ORDER BY full_name',
-            ['role' => $role]
-        );
-    }
-
-    /**
-     * Create an account of any role. The password is hashed here so no
-     * caller can ever store it as typed. $data keys are users columns:
-     * full_name, email, phone, address, role, status.
-     * Returns the new user_id.
-     */
-    public function create(array $data, string $plainPassword): int
-    {
-        return $this->insertRow([
-            'full_name'     => $data['full_name'],
-            'email'         => strtolower(trim($data['email'])),
-            'phone'         => $data['phone'],
-            'address'       => $data['address'] ?? null,
-            'password_hash' => password_hash($plainPassword, PASSWORD_BCRYPT),
-            'role'          => $data['role'],
-            'status'        => $data['status'] ?? Status::USER_ACTIVE,
-        ]);
-    }
 
     /** Update an account's details (not its password). */
     public function update(int $id, array $data): void
@@ -129,15 +85,6 @@ class User extends Model
         );
     }
 
-    /**
-     * Delete an account. Throws a PDOException when other tables still
-     * reference the user (ON DELETE RESTRICT) - the caller decides what to
-     * tell the admin.
-     */
-    public function delete(int $id): void
-    {
-        $this->exec('DELETE FROM users WHERE user_id = :id', ['id' => $id]);
-    }
 
     /* ==================================================================
      * Writes
@@ -181,6 +128,56 @@ class User extends Model
             error_log('registerCustomer failed: ' . $e->getMessage());
             return null;
         }
+    }
+
+    /* ==================================================================
+     * Own profile (any role) - general methods any module can reuse
+     * ================================================================== */
+
+    /** Column sizes from docs/SCHEMA.md, for validating profile forms. */
+    public const MAX_LENGTHS = ['full_name' => 150, 'email' => 150, 'phone' => 20];
+
+    /** True if a DIFFERENT account already uses this email. */
+    public function emailTakenByOther(string $email, int $userId): bool
+    {
+        return (int) $this->fetchValue(
+            'SELECT COUNT(*) FROM users WHERE email = :email AND user_id <> :id',
+            ['email' => strtolower(trim($email)), 'id' => $userId]
+        ) > 0;
+    }
+
+    /** Save a user's own name, email and phone. Role and status never change here. */
+    public function updateProfile(int $userId, string $fullName, string $email, string $phone): void
+    {
+        $this->exec(
+            'UPDATE users SET full_name = :full_name, email = :email, phone = :phone
+              WHERE user_id = :id',
+            [
+                'full_name' => $fullName,
+                'email'     => strtolower(trim($email)),
+                'phone'     => $phone,
+                'id'        => $userId,
+            ]
+        );
+    }
+
+    /**
+     * Change a user's own password. The current password must be right.
+     * Returns false (and changes nothing) if it is wrong.
+     */
+    public function changePassword(int $userId, string $currentPassword, string $newPassword): bool
+    {
+        $hash = $this->fetchValue('SELECT password_hash FROM users WHERE user_id = :id', ['id' => $userId]);
+
+        if ($hash === null || !password_verify($currentPassword, $hash)) {
+            return false;
+        }
+
+        $this->exec(
+            'UPDATE users SET password_hash = :hash WHERE user_id = :id',
+            ['hash' => password_hash($newPassword, PASSWORD_BCRYPT), 'id' => $userId]
+        );
+        return true;
     }
 
     public function recordLogin(int $userId): void

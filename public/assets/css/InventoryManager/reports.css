@@ -181,18 +181,8 @@
     font-weight: 600;
 }
 
-.view-all-btn {
-    background: none;
-    border: none;
-    color: var(--color-secondary);
-    font-size: 14px;
-    font-weight: 500;
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    cursor: pointer;
-}
-.view-all-btn:hover { text-decoration: underline; }
+
+
 
 .reports-table-card {
     background-color: var(--color-white);
@@ -244,31 +234,13 @@
 .file-cell .material-symbols-outlined { color: var(--color-text-muted); }
 .file-name { font-weight: 500; }
 
-.type-tag {
-    display: inline-block;
-    padding: 2px var(--space-sm);
-    border-radius: var(--radius-default);
-    font-size: 11px;
-    font-weight: 600;
-    text-transform: uppercase;
-}
-.type-tag.inventory { background-color: rgba(23, 233, 225, 0.15); color: #006561; }
-.type-tag.po { background-color: #D1FAE5; color: #065F46; }
-.type-tag.expiry { background-color: #FEF3C7; color: #92400E; }
+
+
+
+
 
 .td-muted { color: var(--color-text-muted); }
 
-.row-actions {
-    display: flex;
-    justify-content: flex-end;
-    gap: var(--space-md);
-}
 
-.icon-btn {
-    background: none;
-    border: none;
-    color: var(--color-text-muted);
-    cursor: pointer;
-    display: flex;
-}
-.icon-btn:hover { color: var(--color-secondary); }
+
+

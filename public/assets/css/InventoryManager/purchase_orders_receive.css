@@ -1,0 +1,151 @@
+/* =====================================================================
+   Receive Purchase Order screen (purchase_order/receive.php)
+   Same look as the other Inventory Manager form screens.
+   ===================================================================== */
+
+/* --- Page layout (clears the fixed sidebar and topbar) --- */
+.main-content {
+    margin-left: var(--sidebar-width);
+    width: calc(100% - var(--sidebar-width));
+    min-height: 100vh;
+}
+.content-area {
+    padding: var(--space-lg);
+    max-width: 1300px;
+    margin: 0 auto;
+}
+
+/* --- Header --- */
+.page-header-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: var(--space-md);
+    margin-bottom: var(--space-lg);
+}
+.page-title {
+    font-size: var(--text-h1);
+    font-weight: 700;
+    margin-bottom: var(--space-xs);
+}
+.page-subtitle {
+    color: var(--color-text-muted);
+    font-size: var(--text-body);
+}
+.btn-back {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    padding: var(--space-sm) var(--space-md);
+    border: 1px solid var(--color-border);
+    color: var(--color-text-main);
+    background-color: var(--color-white);
+    border-radius: var(--radius-lg);
+    font-size: var(--text-body);
+    white-space: nowrap;
+}
+
+/* --- Form card with the items table --- */
+.form-card {
+    background-color: var(--color-white);
+    border-radius: 12px;
+    padding: var(--space-xl);
+    box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+    overflow-x: auto;
+}
+.receive-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: var(--text-body);
+}
+.receive-table th {
+    text-align: left;
+    padding: var(--space-sm);
+    font-size: var(--text-small);
+    font-weight: 600;
+    color: var(--color-text-muted);
+    text-transform: uppercase;
+    border-bottom: 1px solid var(--color-border);
+}
+.receive-table td {
+    padding: var(--space-sm);
+    vertical-align: top;
+    border-bottom: 1px solid var(--color-border);
+}
+.receive-table input {
+    width: 100%;
+    min-width: 110px;
+    padding: 8px 10px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    font-family: var(--font-body);
+    font-size: var(--text-body);
+}
+.receive-table input:focus {
+    outline: none;
+    border-color: var(--color-secondary);
+    box-shadow: 0 0 0 2px rgba(0, 139, 139, 0.2);
+}
+.medicine-name {
+    display: block;
+    font-weight: 500;
+}
+.muted {
+    display: block;
+    font-size: var(--text-small);
+    color: var(--color-text-muted);
+}
+
+/* --- Messages --- */
+.field-error {
+    margin-top: var(--space-xs);
+    font-size: var(--text-small);
+    color: var(--color-error);
+}
+.field-hint {
+    margin-top: var(--space-md);
+    font-size: var(--text-small);
+    color: var(--color-text-muted);
+}
+.form-error {
+    margin-bottom: var(--space-md);
+    padding: var(--space-md);
+    border-radius: var(--radius-lg);
+    background-color: var(--color-error-bg);
+    color: var(--color-error);
+    font-size: var(--text-body);
+}
+
+/* --- Buttons --- */
+.form-footer {
+    margin-top: var(--space-lg);
+    padding-top: var(--space-lg);
+    border-top: 1px solid var(--color-border);
+    display: flex;
+    justify-content: flex-end;
+    gap: var(--space-md);
+}
+.btn-cancel,
+.btn-save {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-sm);
+    height: 42px;
+    padding: 0 var(--space-xl);
+    border-radius: var(--radius-lg);
+    font-family: var(--font-body);
+    font-size: var(--text-body);
+    cursor: pointer;
+}
+.btn-cancel {
+    border: 1px solid var(--color-border);
+    background-color: var(--color-white);
+    color: var(--color-text-main);
+}
+.btn-save {
+    border: none;
+    background-color: var(--color-secondary);
+    color: var(--color-white);
+    font-weight: 500;
+}
+.btn-save:hover { filter: brightness(0.95); }

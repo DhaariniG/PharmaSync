@@ -1,8 +1,6 @@
 <!-- ============ MAIN CONTENT ============ -->
 <main class="main-content">
 
-   
-
     <div class="content-area">
 
         <?php require __DIR__ . '/../partials/flash.php'; ?>
@@ -12,28 +10,38 @@
                 <h2 class="page-title">Medicines</h2>
                 <p class="page-subtitle">Manage all medicine records in the system.</p>
             </div>
-                <a href="<?= url('/InventoryManager/medicines/create') ?>" class="btn-add">
-            <?= icon('plus', 'material-symbols-outlined') ?>
-            Add Medicine
-        </a>
+            <a href="<?= url('/InventoryManager/medicines/create') ?>" class="btn-add">
+                <?= icon('plus', 'material-symbols-outlined') ?>
+                Add Medicine
+            </a>
         </div>
 
-        <div class="action-bar">
+        <!-- Search + filters: a GET form, so the choices stay in the URL -->
+        <form class="action-bar filter-form" method="get" action="<?= url('/InventoryManager/medicines') ?>">
             <div class="search-box">
                 <?= icon('search', 'material-symbols-outlined') ?>
-                <input type="text" placeholder="Search medicines...">
+                <input type="text" name="q" value="<?= e($filters['q']) ?>" placeholder="Search name or generic name...">
             </div>
-            <div class="action-buttons">
-                <button class="btn-secondary-outline">
-                    <?= icon('list', 'material-symbols-outlined', 'font-size:20px;') ?>
-                    Filters
-                </button>
-                <button class="btn-secondary-outline">
-                    <?= icon('download', 'material-symbols-outlined', 'font-size:20px;') ?>
-                    Export
-                </button>
+            <div class="filter-form">
+                <select name="category_id" class="filter-select" aria-label="Category">
+                    <option value="">All categories</option>
+                    <?php foreach ($categories as $category): ?>
+                        <option value="<?= (int) $category['category_id'] ?>"
+                            <?= (string) $filters['category_id'] === (string) $category['category_id'] ? 'selected' : '' ?>>
+                            <?= e($category['category_name']) ?>
+                        </option>
+                    <?php endforeach; ?>
+                </select>
+                <select name="status" class="filter-select" aria-label="Status">
+                    <option value="">All statuses</option>
+                    <?php foreach ($statuses as $status): ?>
+                        <option value="<?= e($status) ?>" <?= $filters['status'] === $status ? 'selected' : '' ?>><?= e($status) ?></option>
+                    <?php endforeach; ?>
+                </select>
+                <button type="submit" class="btn-filter">Search</button>
+                <a class="link-clear" href="<?= url('/InventoryManager/medicines') ?>">Clear</a>
             </div>
-        </div>
+        </form>
 
         <div class="table-card">
             <table class="data-table">
@@ -52,18 +60,23 @@
                 <tbody>
                     <?php if (empty($medicines)): ?>
                     <tr>
-                        <td colspan="8" class="td-muted">No medicines yet. Click "Add Medicine" to create the first one.</td>
+                        <td colspan="8" class="empty-row">No medicines found.</td>
                     </tr>
                     <?php endif; ?>
 
                     <?php foreach ($medicines as $medicine): ?>
                     <tr>
-                        <td class="td-medicine-name"><?= e($medicine['name']) ?></td>
+                        <td class="td-medicine-name">
+                            <?= e($medicine['name']) ?>
+                            <?php if ($medicine['generic_name']): ?>
+                                <br><span class="td-muted"><?= e($medicine['generic_name']) ?></span>
+                            <?php endif; ?>
+                        </td>
                         <td class="td-muted"><?= e($medicine['category_name']) ?></td>
                         <td><?= money($medicine['unit_price']) ?></td>
-                        <!-- Stock turns red when it is below the reorder level -->
-                        <td<?= $medicine['stock'] < $medicine['reorder_level'] ? ' class="td-danger"' : '' ?>><?= e($medicine['stock']) ?></td>
-                        <td><?= e($medicine['reorder_level']) ?></td>
+                        <!-- Sellable stock; red when it is below the reorder level -->
+                        <td<?= $medicine['stock'] < $medicine['reorder_level'] ? ' class="td-danger"' : '' ?>><?= (int) $medicine['stock'] ?></td>
+                        <td><?= (int) $medicine['reorder_level'] ?></td>
                         <td>
                             <?php if ($medicine['requires_prescription']): ?>
                                 <span class="badge badge-red">Yes</span>
@@ -74,7 +87,7 @@
                         <td>
                             <?php
                             // Active = green, Inactive = gray, Discontinued = red
-                            $statusBadge = ['Active' => 'badge-green', 'Inactive' => 'badge-gray', 'Discontinued' => 'badge-red'];
+                            $statusBadge = [Status::MEDICINE_ACTIVE => 'badge-green', Status::MEDICINE_INACTIVE => 'badge-gray', Status::MEDICINE_DISCONTINUED => 'badge-red'];
                             ?>
                             <span class="badge <?= e($statusBadge[$medicine['status']] ?? 'badge-gray') ?>"><?= e($medicine['status']) ?></span>
                         </td>
@@ -83,14 +96,25 @@
                                 <a class="icon-btn" href="<?= url('/InventoryManager/medicines/' . (int) $medicine['medicine_id'] . '/edit') ?>" title="Edit">
                                     <?= icon('pencil', 'material-symbols-outlined', 'font-size:20px;') ?>
                                 </a>
-                                <!-- Delete is a POST form (not a link) so a crawler or a stray click cannot delete data -->
-                                <form method="post" action="<?= url('/InventoryManager/medicines/' . (int) $medicine['medicine_id'] . '/delete') ?>"
-                                      onsubmit="return confirm('Delete this medicine? This cannot be undone.');">
+                                <!-- POST forms (not links) so a crawler or a stray click cannot change data.
+                                     Nothing is ever deleted: Deactivate only sets the status to Inactive. -->
+                                <?php if ($medicine['status'] === Status::MEDICINE_ACTIVE): ?>
+                                <form method="post" action="<?= url('/InventoryManager/medicines/' . (int) $medicine['medicine_id'] . '/deactivate') ?>"
+                                      onsubmit="return confirm('Deactivate this medicine? It will no longer be sold, but its records are kept and you can reactivate it later.');">
                                     <?= csrf_field() ?>
-                                    <button type="submit" class="icon-btn icon-btn-danger" title="Delete">
-                                        <?= icon('trash-2', 'material-symbols-outlined', 'font-size:20px;') ?>
+                                    <button type="submit" class="icon-btn icon-btn-danger" title="Deactivate" aria-label="Deactivate">
+                                        <?= icon('x', 'material-symbols-outlined', 'font-size:20px;') ?>
                                     </button>
                                 </form>
+                                <?php else: ?>
+                                <form method="post" action="<?= url('/InventoryManager/medicines/' . (int) $medicine['medicine_id'] . '/reactivate') ?>"
+                                      onsubmit="return confirm('Reactivate this medicine? It will be available for sale again.');">
+                                    <?= csrf_field() ?>
+                                    <button type="submit" class="icon-btn" title="Reactivate" aria-label="Reactivate">
+                                        <?= icon('rotate-cw', 'material-symbols-outlined', 'font-size:20px;') ?>
+                                    </button>
+                                </form>
+                                <?php endif; ?>
                             </div>
                         </td>
                     </tr>
@@ -98,59 +122,38 @@
                 </tbody>
             </table>
 
-            <div class="pagination-row">
-                <?php
-                $from = $total ? ($page - 1) * $per_page + 1 : 0;
-                $to   = $total ? $from + count($medicines) - 1 : 0;
-                $pageUrl = fn(int $p) => url('/InventoryManager/medicines') . '?page=' . $p;
-                ?>
-                <span class="pagination-info">Showing <?= $from ?> to <?= $to ?> of <?= $total ?> medicines</span>
-                <?php if ($pages > 1): ?>
-                <div class="pagination-buttons">
-                    <?php if ($page > 1): ?>
-                        <a class="page-btn" href="<?= e($pageUrl($page - 1)) ?>" title="Previous"><?= icon('chevron-right', 'material-symbols-outlined', 'font-size:18px; transform:rotate(180deg);') ?></a>
-                    <?php else: ?>
-                        <button class="page-btn" disabled><?= icon('chevron-right', 'material-symbols-outlined', 'font-size:18px; transform:rotate(180deg);') ?></button>
-                    <?php endif; ?>
-
-                    <?php for ($p = 1; $p <= $pages; $p++): ?>
-                        <a class="page-btn<?= $p === $page ? ' active' : '' ?>" href="<?= e($pageUrl($p)) ?>"><?= $p ?></a>
-                    <?php endfor; ?>
-
-                    <?php if ($page < $pages): ?>
-                        <a class="page-btn" href="<?= e($pageUrl($page + 1)) ?>" title="Next"><?= icon('chevron-right', 'material-symbols-outlined', 'font-size:18px;') ?></a>
-                    <?php else: ?>
-                        <button class="page-btn" disabled><?= icon('chevron-right', 'material-symbols-outlined', 'font-size:18px;') ?></button>
-                    <?php endif; ?>
-                </div>
-                <?php endif; ?>
-            </div>
+            <?php
+            $shown   = count($medicines);
+            $label   = 'medicines';
+            $baseUrl = url('/InventoryManager/medicines');
+            require __DIR__ . '/../partials/pagination.php';
+            ?>
         </div>
 
         <div class="widgets-grid">
-            <div class="widget-card">
+            <a class="widget-card" href="<?= url('/InventoryManager/low-stock') ?>">
                 <div class="widget-top">
-                    <span class="widget-label">Critical Low Stock</span>
+                    <span class="widget-label">Low Stock</span>
                     <?= icon('triangle-alert', 'material-symbols-outlined', 'color:var(--color-error);') ?>
                 </div>
-                <p class="widget-value">08</p>
-                <p class="widget-note">Medicines below reorder level</p>
-            </div>
-            <div class="widget-card widget-warning">
+                <p class="widget-value"><?= (int) $low_stock_count ?></p>
+                <p class="widget-note">Active medicines below reorder level</p>
+            </a>
+            <a class="widget-card widget-warning" href="<?= url('/InventoryManager/expiry-alerts') ?>">
                 <div class="widget-top">
                     <span class="widget-label">Expiring Soon</span>
                     <?= icon('calendar', 'material-symbols-outlined', 'color:#F59E0B;') ?>
                 </div>
-                <p class="widget-value">12</p>
-                <p class="widget-note">Within next 30 days</p>
-            </div>
+                <p class="widget-value"><?= (int) $expiring_count ?></p>
+                <p class="widget-note">Batches within the next <?= (int) $near_expiry_days ?> days</p>
+            </a>
             <div class="widget-card widget-info">
                 <div class="widget-top">
                     <span class="widget-label">Total Inventory Value</span>
                     <?= icon('credit-card', 'material-symbols-outlined', 'color:var(--color-secondary);') ?>
                 </div>
-                <p class="widget-value">Rs. 1.2M</p>
-                <p class="widget-note">Current valuation of medicines</p>
+                <p class="widget-value"><?= money($stock_value) ?></p>
+                <p class="widget-note">Sellable stock at purchase price</p>
             </div>
         </div>
 
