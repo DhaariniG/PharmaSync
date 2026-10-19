@@ -1,87 +1,63 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>PharmaSync — Edit Profile</title>
-<link rel="stylesheet" href="<?= asset('assets/css/DeliveryPartner/tokens.css') ?>" />
-<link rel="stylesheet" href="<?= asset('assets/css/DeliveryPartner/chrome.css') ?>" />
-<link rel="stylesheet" href="<?= asset('assets/css/DeliveryPartner/pages.css') ?>" />
-</head>
-<body data-page="profile" data-page-title="Edit Profile" data-user-name="<?= e($user['name'] ?? $user['full_name'] ?? 'Driver') ?>" data-user-role="Senior Delivery Partner" data-user-initials="SJ">
+<?php
+/**
+ * Edit my profile (name, email, phone) and change my password.
+ * Variables: $account (users row).
+ */
+?>
+<a class="back-link" href="<?= e(url('/deliveryPartner/profile')) ?>">
+  <svg viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+  Back to Profile
+</a>
 
-<div class="app">
-  <div id="sidebar-root"><?php require __DIR__ . '/../partials/sidebar.php'; ?></div>
-  <div class="main">
-    <div id="topbar-root"><?php require __DIR__ . '/../partials/topbar.php'; ?></div>
-
-    <main class="content">
-      <a class="back-link" href="<?= url('/deliveryPartner/profile') ?>">
-        <svg viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
-        Back to Profile
-      </a>
-
-      <div class="page-header-row">
-        <div>
-          <h2 class="page-heading">Edit Profile</h2>
-          <p class="page-subheading">Update your account and vehicle details.</p>
-        </div>
-      </div>
-
-      <form class="card" id="editProfileForm">
-        <div class="form-panel form-grid">
-          <div class="form-group">
-            <label for="fullName">Full Name</label>
-            <input type="text" id="fullName" value="Kasun Bandara" required />
-          </div>
-          <div class="form-group">
-            <label for="email">Email Address</label>
-            <input type="email" id="email" value="kbandara@gmail.com" required />
-          </div>
-          <div class="form-group">
-            <label for="phone">Phone Number</label>
-            <input type="tel" id="phone" value="0779239600" />
-          </div>
-          <div class="form-group">
-            <label for="region">Operating Region</label>
-            <input type="text" id="region" value="Western Province" />
-          </div>
-          <div class="form-group">
-            <label for="vehicleType">Vehicle Type</label>
-            <select id="vehicleType">
-              <option selected>Climate Controlled Van</option>
-              <option>Standard Van</option>
-              <option>Motorbike</option>
-            </select>
-          </div>
-          <div class="form-group">
-            <label for="plate">License Plate</label>
-            <input type="text" id="plate" value="CBK 6766" />
-          </div>
-        </div>
-        <div class="form-actions">
-          <a href="<?= url('/deliveryPartner/profile') ?>" class="btn-outline">Cancel</a>
-          <button type="submit" class="btn-primary">Save Changes</button>
-        </div>
-      </form>
-
-    </main>
-
-    <footer class="app-footer">
-      <div class="footer-left">
-        <span class="footer-dot"></span>
-        <span>PharmaSync Driver Logistics &bull; System status: All services operational</span>
-      </div>
-    </footer>
+<div class="page-header-row">
+  <div>
+    <h2 class="page-heading">Edit Profile</h2>
+    <p class="page-subheading">Your vehicle details are set by the Admin.</p>
   </div>
 </div>
 
-<script src="<?= asset('assets/js/delivery-partner.js') ?>"></script>
-<script>
-  document.getElementById('editProfileForm').addEventListener('submit', function (e) {
-    e.preventDefault();
-    showToast('Profile updated', '<?= url('/deliveryPartner/profile') ?>');
-  });
-</script>
-</body>
-</html>
+<form class="card" method="post" action="<?= e(url('/deliveryPartner/profile')) ?>">
+  <?= csrf_field() ?>
+  <div class="form-panel form-grid">
+    <div class="form-group">
+      <label for="full_name">Full Name</label>
+      <input type="text" id="full_name" name="full_name" value="<?= e($account['full_name']) ?>" maxlength="<?= (int) User::MAX_LENGTHS['full_name'] ?>" required>
+    </div>
+    <div class="form-group">
+      <label for="email">Email Address</label>
+      <input type="email" id="email" name="email" value="<?= e($account['email']) ?>" maxlength="<?= (int) User::MAX_LENGTHS['email'] ?>" required>
+    </div>
+    <div class="form-group">
+      <label for="phone">Phone Number</label>
+      <input type="tel" id="phone" name="phone" value="<?= e($account['phone']) ?>" maxlength="<?= (int) User::MAX_LENGTHS['phone'] ?>" required>
+    </div>
+  </div>
+  <div class="form-actions">
+    <a href="<?= e(url('/deliveryPartner/profile')) ?>" class="btn-outline">Cancel</a>
+    <button type="submit" class="btn-primary">Save Changes</button>
+  </div>
+</form>
+
+<form class="card" method="post" action="<?= e(url('/deliveryPartner/profile/password')) ?>">
+  <?= csrf_field() ?>
+  <div class="form-panel">
+    <span class="card-title">Change Password</span>
+  </div>
+  <div class="form-panel form-grid">
+    <div class="form-group">
+      <label for="current_password">Current Password</label>
+      <input type="password" id="current_password" name="current_password" required>
+    </div>
+    <div class="form-group">
+      <label for="new_password">New Password (at least 8 characters)</label>
+      <input type="password" id="new_password" name="new_password" minlength="8" required>
+    </div>
+    <div class="form-group">
+      <label for="confirm_password">Confirm New Password</label>
+      <input type="password" id="confirm_password" name="confirm_password" minlength="8" required>
+    </div>
+  </div>
+  <div class="form-actions">
+    <button type="submit" class="btn-primary">Change Password</button>
+  </div>
+</form>

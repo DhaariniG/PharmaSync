@@ -128,7 +128,8 @@ Accepted, In_transit) each partner already has. `AdminDelivery::assign()` is
 finished or cancelled, check the partner is an Active Delivery_Partner, set
 `delivery_agent_id`, `assigned_by`, `status = Assigned`, `assigned_at = NOW()`,
 insert a `notifications` row "New delivery assigned: <order ref>" for the
-partner, write the audit row, commit. If a Ready_for_dispatch order has no
+partner and (Step 6) a "delivery partner assigned" one for the customer
+through `Notification::sendToCustomer()`, write the audit row, commit. If a Ready_for_dispatch order has no
 deliveries row (Step 5 not built yet), it appears under "Needs a delivery
 record" with a button that creates the Pending row (contact number = the
 customer's phone). Everything after Assigned is done by the Delivery Partner.

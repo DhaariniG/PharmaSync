@@ -11,8 +11,10 @@
  * (stock, Active, prescription) is checked again inside
  * CustomerOrder::place(), in one transaction.
  *
- * Payment in this version: cash on delivery or cash at pickup
- * (SPEC decision 17). No delivery fee.
+ * Payment: cash (on delivery / at pickup) or online with PayHere sandbox
+ * (SPEC decision 7, Step 7A). An online order is created exactly like a
+ * cash one, then the customer is sent to CustomerPaymentController::pay().
+ * No delivery fee.
  */
 class CustomerCheckoutController extends Controller
 {
@@ -50,6 +52,7 @@ class CustomerCheckoutController extends Controller
             'coverage'      => (new CustomerPrescription())->coverage($customerId, array_column($usable, 'prescription_id')),
             'members'       => (new CustomerFamilyMember())->forUser($customerId),
             'addresses'     => (new CustomerAddress())->forUser($customerId),
+            'onlineReady'   => PayHere::isConfigured(PayHere::config()),
             'old'           => Session::takeOld(),
         ]);
     }
@@ -67,6 +70,7 @@ class CustomerCheckoutController extends Controller
             'delivery_method' => (string) $this->input('delivery_method', ''),
             'address_id'      => (string) $this->input('address_id', ''),
             'prescription_id' => (string) $this->input('prescription_id', ''),
+            'payment_method'  => (string) $this->input('payment_method', ''),
         ]);
 
         // Who the order is for: one of THIS customer's family members.
@@ -93,21 +97,36 @@ class CustomerCheckoutController extends Controller
             $addressText = $this->addressText($address);
         }
 
+        // How to pay: cash, or online (only when PayHere is configured).
+        $paymentMethod = (string) $this->input('payment_method', Status::PAY_CASH);
+        if (!in_array($paymentMethod, CustomerOrder::CHECKOUT_PAYMENT_METHODS, true)) {
+            $this->back('Please choose how you will pay.');
+        }
+        if ($paymentMethod === Status::PAY_ONLINE_GATEWAY && !PayHere::isConfigured(PayHere::config())) {
+            $this->back('Online payment is not configured. Please choose Cash on Delivery.');
+        }
+
         try {
             $orderId = (new CustomerOrder())->place($customerId, [
                 'member_id'       => $memberId,
                 'method'          => $method,
                 'address'         => $addressText,
                 'prescription_id' => (int) $this->input('prescription_id', 0),
+                'payment_method'  => $paymentMethod,
             ]);
         } catch (RuntimeException $e) {
             $this->back($e->getMessage());
         }
 
         Session::takeOld();   // success: forget the saved choices
+        $isOnline = $paymentMethod === Status::PAY_ONLINE_GATEWAY;
         (new AuditLog())->record(Status::ACTION_CREATE, Status::MODULE_ORDER,
-            'Placed order ' . CustomerOrder::reference($orderId) . ' (' . $method . ', cash)');
+            'Placed order ' . CustomerOrder::reference($orderId) . ' (' . $method . ', ' . ($isOnline ? 'PayHere' : 'cash') . ')');
 
+        if ($isOnline) {
+            // The order exists now (Pending_review, payment Pending); pay it on PayHere.
+            $this->redirect('/customer/payhere/pay/' . $orderId);
+        }
         $this->flash('success', 'Thank you! Your order has been placed.');
         $this->redirect('/customer/order/confirmation/' . $orderId);
     }

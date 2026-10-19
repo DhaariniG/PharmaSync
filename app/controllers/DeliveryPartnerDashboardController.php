@@ -1,24 +1,28 @@
 <?php
 /**
- * DeliveryPartnerDashboardController - starter controller for the Delivery Partner module.
+ * DeliveryPartnerDashboardController - the partner's start page.
  *
- * Keep the two lines in index() as they are: requireRole() is what stops
- * another role from opening your pages, and $viewBase is what points
- * render() at app/views/deliveryPartner/.
- *
- * Add more controllers beside this one as DeliveryPartner<Feature>Controller.php and
- * register them in config/routes/deliveryPartner.php.
+ *   index()  GET /deliveryPartner/dashboard
+ *            counts of MY deliveries by status + my next 5 active ones.
  */
-class DeliveryPartnerDashboardController extends Controller
+class DeliveryPartnerDashboardController extends DeliveryPartnerBaseController
 {
-    protected string $viewBase = 'deliveryPartner';
+    /** How many upcoming deliveries the dashboard lists. */
+    private const NEXT_LIMIT = 5;
 
     public function index(): void
     {
-        $this->requireRole('Delivery_Partner');
+        $this->requireRole(Status::ROLE_DELIVERY_PARTNER);
 
-        $this->render('dashboard/index', [
-            'user' => $this->currentUser(),
+        $partnerId = (int) Session::id();
+        $model     = new DeliveryPartnerDelivery();
+
+        $this->render('dashboard.index', [
+            'counts'         => $model->countsByStatus($partnerId),
+            'deliveredToday' => $model->deliveredToday($partnerId),
+            'next'           => $model->nextActive($partnerId, self::NEXT_LIMIT),
+            'page_title'     => 'Dashboard',
+            'active_page'    => 'dashboard',
         ]);
     }
 }

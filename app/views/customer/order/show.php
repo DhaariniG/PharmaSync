@@ -22,9 +22,9 @@ $o = $order;
 <?php require __DIR__ . '/../partials/order-progress.php'; ?>
 
 <?php if ($o['status'] === Status::ORDER_REJECTED): ?>
-  <div class="note note-danger">The pharmacist rejected this order.<?= !empty($o['notes']) ? ' Note: ' . e($o['notes']) : '' ?> Nothing will be charged.</div>
+  <div class="note note-danger">The pharmacist rejected this order.<?= !empty($o['notes']) ? ' Note: ' . e($o['notes']) : '' ?> <?= $o['payment_status'] === Status::PAYMENT_REFUNDED ? 'Your online payment will be refunded (handled manually by the pharmacy).' : 'Nothing will be charged.' ?></div>
 <?php elseif ($o['status'] === Status::ORDER_CANCELLED): ?>
-  <div class="note note-plain">This order was cancelled. Nothing will be charged.</div>
+  <div class="note note-plain">This order was cancelled. <?= $o['payment_status'] === Status::PAYMENT_REFUNDED ? 'Your online payment will be refunded (handled manually by the pharmacy).' : 'Nothing will be charged.' ?></div>
 <?php endif; ?>
 
 <div class="row g-4">
@@ -69,7 +69,19 @@ $o = $order;
     <div class="ps-card p-4 mb-3">
       <h6 class="bold mb-3">Payment</h6>
       <div class="small mb-1"><span class="muted">Method:</span> <?= e(CustomerOrder::paymentMethodLabel($o)) ?></div>
-      <div class="small"><span class="muted">Status:</span> <?= e(CustomerOrder::paymentLabel($o['payment_status'])) ?></div>
+      <div class="small mb-1"><span class="muted">Status:</span> <?= e(CustomerOrder::paymentLabel($o['payment_status'], $o['payment_method'])) ?></div>
+      <?php if (!empty($o['transaction_reference'])): ?>
+        <div class="small mb-1"><span class="muted">PayHere reference:</span> <?= e($o['transaction_reference']) ?></div>
+      <?php endif; ?>
+      <?php if ($o['payment_status'] === Status::PAYMENT_SUCCESSFUL && $o['paid_at'] !== null): ?>
+        <div class="small mb-1"><span class="muted">Paid:</span> <?= e(dt($o['paid_at'])) ?></div>
+      <?php endif; ?>
+      <?php if (!empty($o['payment_notes'])): ?>
+        <div class="small muted"><?= e($o['payment_notes']) ?></div>
+      <?php endif; ?>
+      <?php if (CustomerOrder::canPayOnline($o)): ?>
+        <a href="<?= e(url('/customer/payhere/pay/' . (int) $o['order_id'])) ?>" class="btn btn-ps-primary w-100 mt-3">Pay now</a>
+      <?php endif; ?>
     </div>
 
     <?php if ($o['prescription_id'] !== null): ?>

@@ -1,7 +1,8 @@
 # PharmaSync – Database Schema (`pharmasync`)
 
 Generated from the **live database** (MariaDB 10.4, XAMPP) on 2026-10-06,
-after migrations up to `015`. The live database is the truth:
+after migrations up to `015`; migration `016` (Step 7A) added
+`payments.notes`. The live database is the truth:
 if this file and the database disagree, the database wins. Regenerate
 this file after every new migration.
 
@@ -15,7 +16,7 @@ Built from these files, in this order:
 `009_step1a_schema_additions.sql`, `010_seed_step1a_demo_data.sql`,
 `011_step1b_followup.sql`, `012_fix_demo_data.sql`,
 `013_system_settings.sql`, `014_deliveries_nullable_partner.sql`,
-`015_prescription_customer_notes.sql`.
+`015_prescription_customer_notes.sql`, `016_payment_notes.sql`.
 
 Placeholder prescription images: run
 `C:
@@ -513,6 +514,9 @@ Unique: `(token)`
 ### `payments`
 
 Payments for either an online or a physical order (exactly one is set). COD = Cash.
+PayHere sandbox = `Online_Gateway`: `transaction_reference` = PayHere's payment id,
+`collected_at` = paid time, `collected_by` NULL. `notes` (migration 016) holds
+"Sandbox: confirmed on return" when the demo return fallback marked it paid.
 
 | Column | Type | Null | Default | Key |
 |---|---|---|---|---|
@@ -525,6 +529,7 @@ Payments for either an online or a physical order (exactly one is set). COD = Ca
 | `collected_at` | datetime | yes |  |  |
 | `amount` | decimal(12,2) | no |  |  |
 | `payment_status` | enum('Pending','Successful','Failed','Refunded') | no | 'Pending' |  |
+| `notes` | varchar(255) | yes |  |  |
 | `payment_date` | datetime | no | current_timestamp() |  |
 
 Foreign keys:

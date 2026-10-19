@@ -46,7 +46,7 @@ NOT an actor: Sales Representative (removed).
    create-PO screens. The Admin **Audit Logs** page is a different
    thing and must be BUILT (section 4.3).
 7. Online payment = PayHere sandbox plus Cash on Delivery. (Step 4B:
-   cash only; PayHere comes in Step 4D, see decision 17.)
+   cash only; PayHere sandbox DONE in Step 7A, see 4.4.)
 8. Status words come from the schema (section 3), not the documents.
 9. Soft delete only: medicines and user accounts are set Inactive,
    never hard-deleted.
@@ -77,8 +77,9 @@ NOT an actor: Sales Representative (removed).
     - No delivery fee in this version (`delivery_fee` = 0).
     - Payment for now: Cash on Delivery (delivery orders) or Cash at
       pickup (pickup orders) = a `payments` row, method Cash, status
-      Pending, amount = order total. No card or online option is shown
-      until Step 4D (PayHere sandbox).
+      Pending, amount = order total. Step 7A added "Pay online" (PayHere
+      sandbox, method Online_Gateway, also Pending until PayHere confirms
+      it). No card option at checkout.
     - Delivered delivery orders become `Completed` when the customer
       presses "Confirm receipt".
 18. **Not built:** customer approval of substitutes (the pharmacist
@@ -192,7 +193,7 @@ State comes from the Step 0 audit (Oct 2026).
   movement, expiry, user activity, delivery), settings, profile.
 - [NEW] View customer feedback/complaints.
 
-### 4.4 Customer (complete except PayHere, Step 4D)
+### 4.4 Customer (complete, PayHere sandbox added in Step 7A)
 - [DONE 4C] Profile: name, email (unique), phone saved to `users` through
   the shared `User::updateProfile()`; change password through
   `User::changePassword()` (current password required, min 8).
@@ -222,7 +223,19 @@ State comes from the Step 0 audit (Oct 2026).
   one transaction. Pickup or Delivery, saved address, family member
   (proxy order). Rx items need an Approved prescription for the same
   person, still valid, not used by another live order (decision 17).
-- [TODO 4D] PayHere sandbox as a second payment option.
+- [DONE 7A] PayHere sandbox as a second payment option ("Pay online").
+  The order is created as usual (Pending_review, payment Online_Gateway /
+  Pending), then the customer is sent to the PayHere sandbox checkout.
+  PayHere's notify (md5sig checked, amount checked, payment row locked)
+  sets the payment Successful or Failed; "Pay now" re-opens it. Credentials
+  live in the git-ignored `config/payhere.local.php`; without them the
+  option shows "Online payment is not configured" and cash still works.
+  **Sandbox return fallback (demo only):** localhost cannot receive
+  notify, so when `sandbox` AND `trust_return_in_sandbox` are true, the
+  owner returning from PayHere marks a still-Pending payment Successful
+  with `payments.notes = "Sandbox: confirmed on return"` (migration 016).
+  Must be off on a real server. A paid order that is cancelled or
+  rejected becomes Refunded (refund handled manually).
 - [DONE 4B] Orders: list (status filter, 10 per page), detail with
   progress line, cancel (Pending_review / Approved only), confirm
   receipt (Delivered -> Completed), printable receipt, reorder.
@@ -289,28 +302,41 @@ State comes from the Step 0 audit (Oct 2026).
 - [TODO Step 7] Pharmacist sales report (section 7 says Pharmacist:
   sales).
 
-### 4.5b Delivery Partner (7 screens: 6 static, 1 missing)
+### 4.5b Delivery Partner (7 screens, all on the database, Step 6)
 Scope is fixed by section 2, decision 14. Screens:
-- [TODO] Dashboard.
-- [TODO] Deliveries: the partner's assigned deliveries (filter, search).
-- [TODO] Delivery Details (`order-detail`): order reference, customer
-  name, delivery address, customer contact number, medicines.
-- [TODO] Delivery History: past deliveries with their COD collection.
-- [NEW] Notifications (screen does not exist yet; Step 6 creates it).
-- [TODO] Profile and Edit Profile (own profile only).
+- [DONE 6] Dashboard: counts of MY deliveries (Assigned, Accepted,
+  In_transit, Delivered today, Failed) and the next 5 active ones.
+- [DONE 6] Deliveries: the partner's own active deliveries (status
+  filter, search by order reference or customer name, 10 per page).
+- [DONE 6] Delivery Details (`order-detail`): order reference, customer
+  name, delivery address, customer contact number, medicines and
+  quantities, payment method and the amount to collect (COD only).
+  Another partner's delivery is a 404.
+- [DONE 6] Delivery History: my Delivered and Failed deliveries, newest
+  first, with their COD collection, 10 per page.
+- [DONE 6] Notifications (own rows, mark read / all read, unread badge).
+- [DONE 6] Profile and Edit Profile (own profile only: name, email,
+  phone, password; vehicle read only, set by the Admin).
 
-Actions on Delivery Details:
-- [TODO] Accept assignment (Assigned -> Accepted).
-- [TODO] Update status: In_transit, Delivered, Failed.
-- [TODO] Confirm completion, with an optional receiver name (sets the
-  delivered time and the order to Delivered). The receiver name is
-  stored in `deliveries.notes`.
-- [TODO] Confirm COD payment collected: amount, time, optional
-  discrepancy note -> payment Successful. The discrepancy note is
-  stored in `deliveries.notes`.
-- [NEW] Report delivery issue (type + description) -> delivery Failed;
-  Admin sees it.
-- Show the customer's contact number.
+Actions on Delivery Details (one transaction each, delivery row locked
+`FOR UPDATE`, audit row, see docs/modules/DeliveryPartner.md):
+- [DONE 6] Accept assignment (Assigned -> Accepted).
+- [DONE 6] Update status: Accepted -> In_transit (order Dispatched).
+  Every other jump is refused with a message.
+- [DONE 6] Confirm completion: In_transit -> Delivered (delivered time,
+  order Delivered). The receiver name is REQUIRED (user decision,
+  Step 6) and stored with an optional note in `deliveries.notes`.
+- [DONE 6] Confirm COD payment collected: "COD collected" must be
+  ticked for a Cash payment; payment Successful with amount, collector
+  and time. A different amount needs a discrepancy note, stored in
+  `deliveries.notes`.
+- [DONE 6] Report delivery issue (type + description) -> delivery
+  Failed, a `delivery_issues` row, order back to Ready_for_dispatch for
+  re-assignment; customer, every Pharmacist and every Admin notified.
+- [DONE 6] Show the customer's contact number.
+- [DONE 6] Customer notified when the Admin assigns a partner
+  (`AdminDelivery::assign()`), when it is out for delivery, delivered
+  or failed.
 
 ---
 
@@ -355,7 +381,8 @@ label it, or remove it.
    and a `deliveries` row with status Pending is created -> Admin
    assigns a Delivery Partner (delivery Assigned) -> partner accepts
    (Accepted) -> In_transit (order becomes Dispatched) -> Delivered
-   (order becomes Delivered), or Failed with an issue report. The
+   (order becomes Delivered), or Failed with an issue report (the order
+   goes back to Ready_for_dispatch and the Admin re-assigns it). The
    customer then presses "Confirm receipt" and the order becomes
    Completed.
    COD: payment becomes Successful only when the partner confirms

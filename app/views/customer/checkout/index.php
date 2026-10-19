@@ -2,7 +2,8 @@
 /*
  * Checkout. Expects: $lines (CustomerCart::lines), $totals, $problems,
  * $rxNames (cart medicines that need a prescription), $prescriptions
- * (usable ones), $members, $addresses, $old (choices kept after an error).
+ * (usable ones), $members, $addresses, $onlineReady (PayHere configured),
+ * $old (choices kept after an error).
  *
  * The page only collects choices. CustomerOrder::place() checks every
  * rule again on the server when "Place order" is pressed.
@@ -11,6 +12,7 @@ $oldMember  = (int) ($old['member_id'] ?? 0);
 $oldMethod  = $old['delivery_method'] ?? Status::METHOD_PICKUP;
 $oldAddress = (int) ($old['address_id'] ?? 0);
 $oldRx      = (int) ($old['prescription_id'] ?? 0);
+$oldPay     = $onlineReady ? ($old['payment_method'] ?? Status::PAY_CASH) : Status::PAY_CASH;
 $blocked    = !empty($problems) || (!empty($rxNames) && empty($prescriptions));
 ?>
 <nav aria-label="breadcrumb">
@@ -128,8 +130,15 @@ $blocked    = !empty($problems) || (!empty($rxNames) && empty($prescriptions));
 
       <!-- Payment -->
       <div class="ps-card p-4 mb-3">
-        <h6 class="bold mb-1">Payment</h6>
-        <p class="small mb-0"><?= icon('store', 'me-1') ?>Cash: pay the delivery partner when it arrives, or pay at the counter when you pick it up.</p>
+        <h6 class="bold mb-3">Payment</h6>
+        <div class="check-row mb-2">
+          <input class="check-box" type="radio" name="payment_method" id="pCash" value="<?= e(Status::PAY_CASH) ?>" <?= $oldPay === Status::PAY_CASH ? 'checked' : '' ?>>
+          <label class="check-text" for="pCash"><strong>Cash</strong>: pay the delivery partner when it arrives (Cash on Delivery), or pay at the counter when you pick it up.</label>
+        </div>
+        <div class="check-row">
+          <input class="check-box" type="radio" name="payment_method" id="pOnline" value="<?= e(Status::PAY_ONLINE_GATEWAY) ?>" <?= $oldPay === Status::PAY_ONLINE_GATEWAY ? 'checked' : '' ?> <?= $onlineReady ? '' : 'disabled' ?>>
+          <label class="check-text" for="pOnline"><strong>Pay online</strong> with PayHere (test mode)<?php if (!$onlineReady): ?><br><span class="muted small">Online payment is not configured.</span><?php endif; ?></label>
+        </div>
       </div>
     </form>
 
@@ -183,7 +192,7 @@ $blocked    = !empty($problems) || (!empty($rxNames) && empty($prescriptions));
       <div class="flex between small mb-2"><span class="muted">Delivery fee</span><span><?= e(money(0)) ?></span></div>
       <div class="flex between small mb-2"><span class="muted">Tax (<?= e(rtrim(rtrim(number_format(TAX_RATE * 100, 2), '0'), '.')) ?>%)</span><span><?= e(money($totals['tax'])) ?></span></div>
       <hr>
-      <div class="flex between bold mb-3"><span>Total (cash)</span><span><?= e(money($totals['total'])) ?></span></div>
+      <div class="flex between bold mb-3"><span>Total</span><span><?= e(money($totals['total'])) ?></span></div>
 
       <button type="submit" form="checkoutForm" class="btn btn-ps-primary w-100 py-2" <?= $blocked ? 'disabled' : '' ?>>Place order</button>
       <?php if ($blocked): ?>

@@ -53,6 +53,14 @@ return [
     'POST /orders/confirm-receipt/{id}' => ['CustomerOrderController', 'confirmReceipt'],
     'POST /orders/reorder/{id}'         => ['CustomerOrderController', 'reorder'],
 
+    // --- PayHere sandbox (online payment) ---
+    // notify is called by PayHere's server: no login, no CSRF; the md5sig
+    // signature is the protection (CustomerPaymentController::notify).
+    'POST /payhere/notify'      => ['CustomerPaymentController', 'notify'],
+    'GET  /payhere/pay/{id}'    => ['CustomerPaymentController', 'pay'],
+    'GET  /payhere/return/{id}' => ['CustomerPaymentController', 'returned'],
+    'GET  /payhere/cancel/{id}' => ['CustomerPaymentController', 'cancelled'],
+
     // --- Prescriptions (every id is checked against the logged-in customer) ---
     'GET  /prescriptions'            => ['CustomerPrescriptionController', 'index'],
     'GET  /prescription/upload'      => ['CustomerPrescriptionController', 'uploadForm'],

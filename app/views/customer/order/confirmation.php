@@ -24,7 +24,7 @@ $o = $order;
       <hr>
       <div class="flex between small mb-1"><span class="muted">Subtotal</span><span><?= e(money($o['subtotal'])) ?></span></div>
       <div class="flex between small mb-1"><span class="muted">Tax</span><span><?= e(money($o['tax'])) ?></span></div>
-      <div class="flex between bold mt-2"><span>Total to pay in cash</span><span><?= e(money($o['total_amount'])) ?></span></div>
+      <div class="flex between bold mt-2"><span>Total</span><span><?= e(money($o['total_amount'])) ?></span></div>
     </div>
   </div>
   <div class="col-lg-4">
@@ -32,10 +32,13 @@ $o = $order;
       <div class="small mb-2"><span class="muted">For:</span> <?= e(CustomerOrder::whoFor($o)) ?></div>
       <?php if ($o['delivery_method'] === Status::METHOD_DELIVERY): ?>
         <div class="small mb-2"><span class="muted">Home delivery to:</span><br><?= e($o['delivery_address'] ?? '') ?></div>
-        <div class="small mb-3"><span class="muted">Payment:</span> cash on delivery</div>
       <?php else: ?>
         <div class="small mb-2"><span class="muted">Store pickup at:</span><br><?= e(STORE_ADDRESS) ?></div>
-        <div class="small mb-3"><span class="muted">Payment:</span> cash at pickup</div>
+      <?php endif; ?>
+      <div class="small mb-1"><span class="muted">Payment:</span> <?= e(CustomerOrder::paymentMethodLabel($o)) ?></div>
+      <div class="small mb-3"><span class="muted">Payment status:</span> <?= e(CustomerOrder::paymentLabel($o['payment_status'], $o['payment_method'])) ?><?= !empty($o['transaction_reference']) ? ' (ref. ' . e($o['transaction_reference']) . ')' : '' ?></div>
+      <?php if (CustomerOrder::canPayOnline($o)): ?>
+        <a href="<?= e(url('/customer/payhere/pay/' . (int) $o['order_id'])) ?>" class="btn btn-ps-primary w-100 mb-2">Pay now</a>
       <?php endif; ?>
       <a href="<?= e(url('/customer/orders/' . (int) $o['order_id'])) ?>" class="btn btn-ps-primary w-100">View order</a>
     </div>

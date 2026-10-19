@@ -20,3 +20,6 @@ backups/
 
 # Personal mail credentials (see config/local.example.php)
 config/local.php
+
+# PayHere sandbox credentials (see config/payhere.local.example.php)
+config/payhere.local.php

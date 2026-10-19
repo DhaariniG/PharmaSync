@@ -124,6 +124,7 @@ define('NEAR_EXPIRY_DAYS', 30);
 /* Store pickup (single branch) */
 define('STORE_NAME',    'PharmaSync Pharmacy - Colombo');
 define('STORE_ADDRESS', '12 Galle Road, Colombo 03');
+define('STORE_CITY',    'Colombo');     // PayHere billing city when a customer has no saved address
 define('STORE_PHONE',   '+94 11 234 5678');
 define('STORE_HOURS',   'Mon-Sat 8:00 AM - 8:00 PM | Sun 9:00 AM - 5:00 PM');
 define('STORE_PICKUP_PREP_HOURS', 2);

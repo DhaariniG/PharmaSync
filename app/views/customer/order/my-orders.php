@@ -55,7 +55,12 @@ $pageUrl = function (int $p) use ($status): string {
               <td><?= e($o['delivery_method'] === Status::METHOD_DELIVERY ? 'Home delivery' : 'Store pickup') ?></td>
               <td><?= (int) $o['item_count'] ?></td>
               <td><?= e(money($o['total_amount'])) ?></td>
-              <td><span class="ps-status ps-status-<?= e(CustomerOrder::tone($o['status'])) ?>"><?= e(CustomerOrder::label($o['status'])) ?></span></td>
+              <td>
+                <span class="ps-status ps-status-<?= e(CustomerOrder::tone($o['status'])) ?>"><?= e(CustomerOrder::label($o['status'])) ?></span>
+                <?php if (CustomerOrder::canPayOnline($o)): ?>
+                  <a href="<?= e(url('/customer/payhere/pay/' . (int) $o['order_id'])) ?>" class="btn btn-ps-primary btn-sm ms-2">Pay now</a>
+                <?php endif; ?>
+              </td>
             </tr>
           <?php endforeach; ?>
         </tbody>

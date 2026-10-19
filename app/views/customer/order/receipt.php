@@ -39,7 +39,13 @@ $o = $order;
         <tr><th>For</th><td><?= e(CustomerOrder::whoFor($o)) ?></td></tr>
         <tr><th>Received by</th><td><?= e($o['delivery_method'] === Status::METHOD_DELIVERY ? 'Home delivery: ' . ($o['delivery_address'] ?? '') : 'Store pickup') ?></td></tr>
         <tr><th>Order status</th><td><?= e(CustomerOrder::label($o['status'])) ?></td></tr>
-        <tr><th>Payment</th><td><?= e(CustomerOrder::paymentMethodLabel($o)) ?> &middot; <?= e(CustomerOrder::paymentLabel($o['payment_status'])) ?></td></tr>
+        <tr><th>Payment</th><td><?= e(CustomerOrder::paymentMethodLabel($o)) ?> &middot; <?= e(CustomerOrder::paymentLabel($o['payment_status'], $o['payment_method'])) ?></td></tr>
+        <?php if (!empty($o['transaction_reference'])): ?>
+          <tr><th>Transaction reference</th><td><?= e($o['transaction_reference']) ?></td></tr>
+        <?php endif; ?>
+        <?php if ($o['payment_status'] === Status::PAYMENT_SUCCESSFUL && $o['paid_at'] !== null): ?>
+          <tr><th>Paid on</th><td><?= e(dt($o['paid_at'])) ?><?= !empty($o['payment_notes']) ? ' (' . e($o['payment_notes']) . ')' : '' ?></td></tr>
+        <?php endif; ?>
         <?php if ($o['prescription_id'] !== null): ?>
             <tr><th>Prescription</th><td>#<?= (int) $o['prescription_id'] ?></td></tr>
         <?php endif; ?>

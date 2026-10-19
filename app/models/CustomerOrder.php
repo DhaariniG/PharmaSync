@@ -68,13 +68,23 @@ class CustomerOrder extends Model
         Status::PAYMENT_REFUNDED   => 'Refunded',
     ];
 
+    /** The same words for an online (PayHere) payment, where they differ. */
+    private const ONLINE_PAYMENT_LABELS = [
+        Status::PAYMENT_PENDING => 'Not paid yet (online payment)',
+        Status::PAYMENT_FAILED  => 'Online payment failed',
+    ];
+
+    /** Payment methods the customer can choose at checkout (decision 7). */
+    public const CHECKOUT_PAYMENT_METHODS = [Status::PAY_CASH, Status::PAY_ONLINE_GATEWAY];
+
     /** Order columns + payment + who it is for, used by lists and detail. */
     private const SELECT_SQL = 'SELECT o.order_id, o.customer_id, o.family_member_id, o.prescription_id,
                                        o.order_reference, o.delivery_method, o.delivery_address,
                                        o.status, o.subtotal, o.delivery_fee, o.tax, o.total_amount,
                                        o.notes, o.created_at, o.updated_at,
                                        fm.name AS member_name, fm.relationship AS member_relationship,
-                                       p.payment_method, p.payment_status,
+                                       p.payment_method, p.payment_status, p.amount AS payment_amount,
+                                       p.transaction_reference, p.collected_at AS paid_at, p.notes AS payment_notes,
                                        (SELECT COUNT(DISTINCT oi.medicine_id) FROM online_order_items oi
                                          WHERE oi.order_id = o.order_id) AS item_count
                                   FROM online_orders o
@@ -190,12 +200,13 @@ class CustomerOrder extends Model
      *   3. insert online_orders (Pending_review)
      *   4. insert online_order_items (batch_id NULL; the Pharmacist's
      *      FEFO fills it when preparing - no stock moves now)
-     *   5. insert payments (Cash, Pending, the order total)
+     *   5. insert payments (Cash or Online_Gateway, Pending, the order total)
      *   6. empty the cart
      * If any step fails, everything is rolled back and nothing is saved.
      *
      * $choice keys: member_id (NULL = account holder), method
-     * (Pickup/Delivery), address (text, Delivery only), prescription_id.
+     * (Pickup/Delivery), address (text, Delivery only), prescription_id,
+     * payment_method (Cash or Online_Gateway).
      * Returns the new order_id. Throws RuntimeException with a message
      * for the customer when a rule is broken.
      */
@@ -210,6 +221,10 @@ class CustomerOrder extends Model
             $lines = $cart->lines($customerId);
             if (empty($lines)) {
                 throw new RuntimeException('Your cart is empty.');
+            }
+            $paymentMethod = $choice['payment_method'] ?? Status::PAY_CASH;
+            if (!in_array($paymentMethod, self::CHECKOUT_PAYMENT_METHODS, true)) {
+                throw new RuntimeException('Please choose how you will pay.');
             }
             foreach ($lines as $line) {
                 if ($line['problem'] !== null) {
@@ -282,10 +297,11 @@ class CustomerOrder extends Model
                 ], 'online_order_items');
             }
 
-            // 5. Cash on delivery / cash at pickup: paid later, so Pending.
+            // 5. Cash (on delivery / at pickup) or PayHere: either way not
+            //    paid yet, so Pending. PayHere marks it paid later.
             $this->insertRow([
                 'online_order_id' => $orderId,
-                'payment_method'  => Status::PAY_CASH,
+                'payment_method'  => $paymentMethod,
                 'amount'          => $totals['total'],
                 'payment_status'  => Status::PAYMENT_PENDING,
             ], 'payments');
@@ -333,8 +349,9 @@ class CustomerOrder extends Model
     /**
      * Cancel while still Pending_review or Approved. The status check is
      * part of the UPDATE, so if the Pharmacist started preparing a moment
-     * ago, nothing changes. The Pending cash payment is marked Failed:
-     * nothing will ever be collected for a cancelled order.
+     * ago, nothing changes. A Pending payment (cash, or PayHere not
+     * completed) is marked Failed: nothing will be collected. A Successful
+     * PayHere payment is marked Refunded (the refund is done by hand).
      * Returns false if the order could not be cancelled.
      */
     public function cancel(int $customerId, int $orderId): bool
@@ -360,10 +377,19 @@ class CustomerOrder extends Model
                 return false;
             }
 
+            // Not paid yet (cash, or PayHere not completed): nothing will be charged.
             $this->exec(
                 'UPDATE payments SET payment_status = :failed
                   WHERE online_order_id = :id AND payment_status = :pending',
                 ['failed' => Status::PAYMENT_FAILED, 'id' => $orderId, 'pending' => Status::PAYMENT_PENDING]
+            );
+            // Already paid online: the money goes back. PayHere sandbox has no
+            // refund call in this project, so the refund is handled by hand
+            // (same rule as PharmacistOrder::reject()).
+            $refunded = $this->exec(
+                'UPDATE payments SET payment_status = :refunded
+                  WHERE online_order_id = :id AND payment_status = :successful',
+                ['refunded' => Status::PAYMENT_REFUNDED, 'id' => $orderId, 'successful' => Status::PAYMENT_SUCCESSFUL]
             );
 
             $reference = $this->fetchValue(
@@ -374,7 +400,9 @@ class CustomerOrder extends Model
                 $customerId,
                 'notify_orders',
                 'Order ' . $reference . ' cancelled',
-                'You cancelled this order. Nothing will be charged.'
+                $refunded > 0
+                    ? 'You cancelled this order. Your online payment will be refunded; the refund is handled manually by the pharmacy.'
+                    : 'You cancelled this order. Nothing will be charged.'
             );
 
             $db->commit();
@@ -417,12 +445,27 @@ class CustomerOrder extends Model
         return self::TONES[$status] ?? 'pending';
     }
 
-    public static function paymentLabel(?string $paymentStatus): string
+    /** The payment status in words; an online payment has its own words where they differ. */
+    public static function paymentLabel(?string $paymentStatus, ?string $paymentMethod = null): string
     {
+        if ($paymentMethod === Status::PAY_ONLINE_GATEWAY && isset(self::ONLINE_PAYMENT_LABELS[$paymentStatus ?? ''])) {
+            return self::ONLINE_PAYMENT_LABELS[$paymentStatus];
+        }
         return self::PAYMENT_LABELS[$paymentStatus ?? ''] ?? 'No payment recorded';
     }
 
-    /** "Cash on delivery", "Cash at pickup", "Card" or "Online payment". */
+    /**
+     * Show "Pay now": an online (PayHere) order that is not paid yet
+     * (Pending, or Failed after a declined card) and still open.
+     */
+    public static function canPayOnline(array $order): bool
+    {
+        return $order['payment_method'] === Status::PAY_ONLINE_GATEWAY
+            && in_array($order['payment_status'], [Status::PAYMENT_PENDING, Status::PAYMENT_FAILED], true)
+            && !in_array($order['status'], [Status::ORDER_REJECTED, Status::ORDER_CANCELLED], true);
+    }
+
+    /** "Cash on delivery", "Cash at pickup", "Card" or "Online payment (PayHere)". */
     public static function paymentMethodLabel(array $order): string
     {
         if ($order['payment_method'] === Status::PAY_CASH) {
@@ -432,7 +475,7 @@ class CustomerOrder extends Model
             return 'Card';
         }
         if ($order['payment_method'] === Status::PAY_ONLINE_GATEWAY) {
-            return 'Online payment';
+            return 'Online payment (PayHere)';
         }
         return 'No payment recorded';
     }

@@ -102,10 +102,13 @@
 }
 .icon-btn:hover{ background:var(--color-track); }
 .icon-btn .icon{ width:18px; height:18px; fill:var(--color-body); }
-.icon-btn .dot{
-  position:absolute; top:6px; right:6px;
-  width:8px; height:8px; border-radius:50%;
-  background:var(--color-red); border:2px solid #fff;
+/* Unread notifications on the bell */
+.icon-btn .count-badge{
+  position:absolute; top:2px; right:0;
+  min-width:18px; height:18px; padding:0 4px;
+  border-radius:var(--radius-pill);
+  background:var(--color-red); color:#fff;
+  font-size:.625rem; font-weight:700; line-height:18px; text-align:center;
 }
 .divider-v{ width:1px; height:32px; background:var(--color-border); }
 .user-chip{ display:flex; align-items:center; gap:.5rem; }

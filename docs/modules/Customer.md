@@ -1,8 +1,8 @@
 # Customer module – hand-off note
 
-> **Status:** complete on the database (Steps 4A, 4B, 4C). No session
-> sample data is left. Payment is cash only until Step 4D (PayHere
-> sandbox).
+> **Status:** complete on the database (Steps 4A, 4B, 4C, 7A). No session
+> sample data is left. Payment: cash (on delivery / at pickup) or online
+> with PayHere sandbox (Step 7A, section 6 below).
 
 Read this before the viva. Log in as `customer@pharmasync.com` / `Demo@1234`.
 Database tables and columns: `docs/SCHEMA.md`. What to build: `SPEC.md` 4.4.
@@ -52,6 +52,7 @@ browser -> public/index.php -> app/core/Router.php (config/routes/customer.php)
 | Order detail | GET `/orders/{id}` | CustomerOrder::show | CustomerOrder | online_orders, online_order_items, payments, deliveries, users, prescriptions |
 | Receipt | GET `/orders/receipt/{id}` | CustomerOrder::receipt | CustomerOrder | same as order detail |
 | Cancel / confirm receipt / reorder | POST `/orders/cancel/{id}`, `/orders/confirm-receipt/{id}`, `/orders/reorder/{id}` | CustomerOrder::cancel / confirmReceipt / reorder | CustomerOrder, CustomerCart, CustomerNotification, AuditLog | online_orders, payments, cart_items, notifications, audit_log |
+| PayHere (online payment) | GET `/payhere/pay/{id}`, `/payhere/return/{id}`, `/payhere/cancel/{id}`, POST `/payhere/notify` (no login) | CustomerPayment::pay / returned / cancelled / notify | CustomerPayment, CustomerOrder, `PayHere` (core), Notification, AuditLog | payments, online_orders, users, addresses, notifications, audit_log |
 | Notifications | GET `/notifications?page=`, POST `/notifications/read/{id}`, `/notifications/read-all` | CustomerNotification::index / markRead / markAllRead | CustomerNotification | notifications |
 | Header bell | every page (`partials/header.php`) | – | CustomerNotification | notifications |
 | Feedback & complaints | GET/POST `/feedback` | CustomerFeedback::index / store | CustomerFeedback, AuditLog | feedback, online_orders, audit_log |
@@ -276,6 +277,9 @@ customer a notification).
 | Profile input | `CustomerProfileController::update()` / `changePassword()` |
 | Family member with history | `CustomerFamilyMember::historyCount()`, checked in the controller AND again in `delete()` |
 | Family members / addresses of another customer | `find($customerId, $id)` in CustomerFamilyMember / CustomerAddress |
+| PayHere notify (no login, no CSRF) | `PayHere::verifyNotifySignature()` (md5sig, `hash_equals`) in `CustomerPaymentController::notify()`, then amount + currency in `CustomerPayment::applyNotify()` |
+| PayHere credentials | `config/payhere.local.php` (git-ignored), read by `PayHere::config()`; `isConfigured()` refuses placeholders |
+| Sandbox return fallback | `CustomerPaymentController::returned()` (both flags) + `CustomerPayment::confirmOnReturn()` (owner, online, Pending, open order) |
 
 **What later steps must add (customer notifications).** Use
 `(new Notification())->sendToCustomer($customerId, 'notify_orders' or 'notify_prescriptions', $title, $message)`
@@ -387,3 +391,112 @@ inside the same transaction as the change:
     autoloader looks in one flat folder, so every class name must be unique
     across all modules. The module prefix avoids clashes (e.g. the
     Pharmacist's PharmacistPrescription).
+
+---
+
+## 6. PayHere sandbox – online payment (Step 7A)
+
+PayHere sandbox (test mode) is the only payment gateway the supervisors
+approved (CLAUDE.md section 2, SPEC decision 7). No SDK and no library:
+PayHere only needs an HTML form and two MD5 hashes, written in plain PHP in
+`app/core/PayHere.php`. The formulas and fields were checked against the
+official PayHere "Checkout API" page (support.payhere.lk).
+
+**Files.** `app/core/PayHere.php` (hashes, signature check, form fields,
+reading the config), `app/models/CustomerPayment.php` (all the payment
+SQL), `app/controllers/CustomerPaymentController.php` (pay, return,
+cancel, notify), `app/views/customer/payment/redirect.php` (the page that
+posts the form), `config/payhere.local.example.php` (copy it to
+`config/payhere.local.php`, which git ignores, and put the sandbox Merchant
+ID and Secret in it), migration `016_payment_notes.sql` (`payments.notes`).
+
+**Setup.** Without `config/payhere.local.php`, or while it still holds the
+`YOUR_...` placeholders, the checkout shows "Online payment is not
+configured", the option is disabled and a forced POST is refused. Cash on
+Delivery always works.
+
+**The flow.**
+1. Checkout with "Pay online": the order is created exactly like a cash
+   one (`Pending_review`, `payments` row `Online_Gateway` / `Pending`), in
+   the same one transaction.
+2. The customer goes to `/customer/payhere/pay/{id}`, a page whose hidden
+   form posts itself to `https://sandbox.payhere.lk/pay/checkout` with
+   merchant_id, return_url, cancel_url, notify_url, order_id (our order
+   reference), items, currency LKR, amount, first/last name, email,
+   phone, address, city, country and the hash:
+   `UPPER(md5(merchant_id . order_id . amount(2 dp) . currency . UPPER(md5(merchant_secret))))`.
+3. PayHere's SERVER posts the result to `/customer/payhere/notify`. We
+   check `md5sig` = `UPPER(md5(merchant_id . order_id . payhere_amount .
+   payhere_currency . status_code . UPPER(md5(merchant_secret))))` with
+   `hash_equals()`, then in one transaction (payment row `FOR UPDATE`):
+   the amount and currency must equal the order total; status 2 ->
+   `Successful` with PayHere's payment id in `transaction_reference` and
+   the paid time in `collected_at` (`collected_by` stays NULL: no staff
+   member collected it); status -2 -> `Failed`; 0, -1, -3 -> no change.
+   The customer is notified ("Payment received" / "Payment failed") and an
+   audit row is written in the customer's name. A second notify for a paid
+   order changes nothing. The answer is always HTTP 200 plain text.
+4. The browser comes back to `/customer/payhere/return/{id}` and the
+   order confirmation shows the REAL payment status, or to
+   `/customer/payhere/cancel/{id}`: "Payment was cancelled. You can pay
+   again, or cancel this order and place a new one with Cash on Delivery." (order and payment unchanged).
+5. "Pay now" on My Orders, the order page and the confirmation page
+   re-opens the PayHere form for an `Online_Gateway` order whose payment is
+   Pending (or Failed after a declined card) and that is not Rejected or
+   Cancelled.
+
+**Sandbox return fallback (demo only).** PayHere cannot reach `localhost`,
+so in the demo notify never arrives. Only when the config has BOTH
+`sandbox = true` and `trust_return_in_sandbox = true`, only for the
+logged-in owner, only an online payment still `Pending` on an open order,
+the return page marks it `Successful` with `payments.notes = "Sandbox:
+confirmed on return"`. The code has a large comment: this must be off in
+production, because anyone can open a return URL.
+
+**Cancel and reject.** Customer cancels (Pending_review / Approved): a
+Pending payment becomes `Failed`; a paid one becomes `Refunded`. The
+Pharmacist rejects: the same two rules (`PharmacistOrder::reject()`), and
+the customer is told "refund handled manually". A PayHere success that
+arrives after the order was cancelled or rejected is not recorded as paid
+(it is logged for a manual refund).
+
+**Receipt.** Shows the payment method, its status, the PayHere transaction
+reference and the paid time (with the sandbox note if any).
+
+### More viva questions (PayHere)
+
+31. **Why PayHere and no library?** It is the only approved gateway, and it
+    only needs a form post and MD5 hashes, which plain PHP can do. No SDK
+    keeps every line explainable.
+32. **Why is the merchant secret never sent to the browser?** The hash
+    contains `md5(secret)` mixed with the order data; PayHere can check it,
+    but nobody can read the secret from it or change the amount without
+    breaking the hash.
+33. **Why is notify the only route without login and CSRF?** PayHere's
+    server calls it, not a logged-in browser, so there is no session or
+    CSRF token. The `md5sig` signature, which needs our secret, protects it
+    instead.
+34. **Why `hash_equals()` and not `===`?** It compares in constant time, so
+    an attacker cannot guess the signature character by character from
+    response times.
+35. **Why check the amount again if the signature is valid?** The signature
+    proves the message came from PayHere, not that the customer paid the
+    right order total. We compare in cents with the order's
+    `total_amount` and refuse any difference.
+36. **What if PayHere sends the same notify twice?** The payment row is
+    locked `FOR UPDATE`; the second message sees `Successful` and changes
+    nothing (idempotent). No second notification or audit row.
+37. **Why always answer HTTP 200?** PayHere retries when it gets an error;
+    a refused message (bad signature, wrong amount) must not be retried
+    forever. The text says what happened, and the details go to the log.
+38. **Why is the return page not trusted on a real server?** Anyone can
+    type the return URL. Only notify, signed by PayHere, proves payment.
+    The fallback exists only because localhost cannot receive notify, and
+    needs two config flags.
+39. **Where are the credentials and how do teammates set them up?** In
+    `config/payhere.local.php`, which `.gitignore` lists. They copy
+    `payhere.local.example.php` and fill in their own sandbox Merchant ID
+    and Secret. With placeholders the online option is switched off.
+40. **What happens to a paid order that is cancelled or rejected?** The
+    payment becomes `Refunded` and the customer is told the refund is
+    handled manually: the sandbox has no refund call in this project.

@@ -32,6 +32,20 @@ class PharmacistOrder extends Model
 
     public const NOTES_MAX = 1000;
 
+    /** Shown when an unpaid online order cannot start preparing. */
+    public const UNPAID_MESSAGE = 'This online order has not been paid yet. Preparing can start once payment is Successful.';
+
+    /**
+     * True for an online (PayHere) payment that is not Successful yet.
+     * Cash orders are paid at the door or the counter, so never wait here.
+     * $row needs payment_method and payment_status.
+     */
+    public static function awaitingOnlinePayment(array $row): bool
+    {
+        return $row['payment_method'] === Status::PAY_ONLINE_GATEWAY
+            && $row['payment_status'] !== Status::PAYMENT_SUCCESSFUL;
+    }
+
     /** Sellable stock of medicine alias "m" (InventoryBatch::SELLABLE). */
     private const STOCK_SQL = '(SELECT COALESCE(SUM(b.quantity), 0)
                                   FROM stock_batches b
@@ -343,7 +357,8 @@ class PharmacistOrder extends Model
     /**
      * Reject with a reason (before any stock is allocated). The reason goes
      * into notes; the pending payment becomes Failed (nothing will be
-     * collected). A rejected order no longer "uses" its prescription.
+     * collected), a PayHere payment already made becomes Refunded (refund
+     * handled by hand). A rejected order no longer "uses" its prescription.
      */
     public function reject(int $orderId, string $reason): array
     {
@@ -365,8 +380,19 @@ class PharmacistOrder extends Model
                 'UPDATE payments SET payment_status = :failed WHERE online_order_id = :id AND payment_status = :pending',
                 ['failed' => Status::PAYMENT_FAILED, 'id' => $orderId, 'pending' => Status::PAYMENT_PENDING]
             );
+            // Already paid online (PayHere): the money goes back to the
+            // customer. There is no refund call in this project, so the
+            // refund is handled by hand and the payment is marked Refunded.
+            $refunded = $this->exec(
+                'UPDATE payments SET payment_status = :refunded WHERE online_order_id = :id AND payment_status = :successful',
+                ['refunded' => Status::PAYMENT_REFUNDED, 'id' => $orderId, 'successful' => Status::PAYMENT_SUCCESSFUL]
+            );
 
             $this->tellCustomer($order, 'Order ' . $order['order_reference'] . ' was not approved', 'Reason: ' . $reason);
+            if ($refunded > 0) {
+                $this->tellCustomer($order, 'Refund for order ' . $order['order_reference'],
+                    'Your online payment will be refunded. The refund is handled manually by the pharmacy.');
+            }
             return $order;
         });
     }
@@ -398,6 +424,17 @@ class PharmacistOrder extends Model
             $order = $this->lockOrder($orderId);
             if ($order['status'] !== Status::ORDER_APPROVED) {
                 throw new RuntimeException('Only an Approved order can start preparing (this one is ' . $order['status'] . ').');
+            }
+
+            // An online (PayHere) order must be paid before stock is taken.
+            // Read after the order lock, so a payment arriving now is seen.
+            $payment = $this->fetchOne(
+                'SELECT payment_method, payment_status FROM payments
+                  WHERE online_order_id = :id ORDER BY payment_id DESC LIMIT 1',
+                ['id' => $orderId]
+            );
+            if ($payment !== null && self::awaitingOnlinePayment($payment)) {
+                throw new RuntimeException(self::UNPAID_MESSAGE);
             }
 
             $lines = $this->fetchAll(

@@ -257,3 +257,11 @@ one succeeded, the other was refused, one set of stock rows.)
     account) and `User::changePassword()` (current password checked with
     `password_verify`, new one stored with `password_hash`); the licence
     number is read only.
+26. **Why does preparing need a Successful payment but approving does
+    not?** Approving only checks the order (medicines, prescription); it
+    moves no stock, so the customer can still pay, or cancel, afterwards.
+    Preparing takes stock out of the batches (FEFO), which cannot simply be
+    undone. So for an online (PayHere) order `startPreparing()` checks,
+    inside its transaction after locking the order row, that the payment
+    is Successful; otherwise it refuses and nothing changes. Cash orders
+    are paid at the door or the counter, so they are not blocked.

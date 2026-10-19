@@ -10,7 +10,7 @@
  * done by the Delivery Partner in their own module.
  *
  * Each write is ONE transaction with its audit row (and, for assign(), the
- * partner's notification), so they are saved together or not at all.
+ * partner's and the customer's notifications), so they are saved together or not at all.
  */
 class AdminDelivery extends Model
 {
@@ -253,7 +253,7 @@ class AdminDelivery extends Model
 
     /**
      * Assign a Pending or Failed delivery to an Active Delivery Partner.
-     * ONE transaction: the delivery row, a notification for the partner and
+     * ONE transaction: the delivery row, notifications for the partner and the customer, and
      * the audit row. Returns the order reference.
      * Throws RuntimeException (message for the user) if not allowed.
      */
@@ -265,7 +265,8 @@ class AdminDelivery extends Model
         try {
             // Lock the delivery row: two Admins assigning at once cannot both win.
             $delivery = $this->fetchOne(
-                'SELECT d.delivery_id, d.status, d.delivery_agent_id, o.order_reference, o.status AS order_status
+                'SELECT d.delivery_id, d.status, d.delivery_agent_id, o.order_reference, o.status AS order_status,
+                        o.customer_id
                    FROM deliveries d
                    JOIN online_orders o ON o.order_id = d.order_id
                   WHERE d.delivery_id = :id FOR UPDATE',
@@ -307,6 +308,11 @@ class AdminDelivery extends Model
                 'title'   => 'New delivery assigned',
                 'message' => 'New delivery assigned: ' . $reference,
             ], 'notifications');
+
+            // The customer is told too (unless they switched order messages off).
+            (new Notification())->sendToCustomer((int) $delivery['customer_id'], 'notify_orders',
+                'Order ' . $reference . ': delivery partner assigned',
+                $partner['full_name'] . ' will deliver your order.');
 
             $verb = $delivery['status'] === Status::DELIVERY_FAILED ? 'Re-assigned' : 'Assigned';
             (new AuditLog())->record(Status::ACTION_ASSIGN, Status::MODULE_DELIVERY,

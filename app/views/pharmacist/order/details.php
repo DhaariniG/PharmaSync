@@ -103,6 +103,9 @@ $conditions = array_filter($flags, fn($f) => $f['type'] === Status::FLAG_CONDITI
                     <?= csrf_field() ?>
                     <button type="submit" class="od-btn od-btn-primary"><i data-lucide="check"></i> Approve order</button>
                 </form>
+            <?php elseif ($status === Status::ORDER_APPROVED && $o['payment_method'] !== null && PharmacistOrder::awaitingOnlinePayment($o)): ?>
+                <span class="od-tag od-tag-red">Payment pending</span>
+                <p class="od-alert od-alert-warn"><?= e(PharmacistOrder::UNPAID_MESSAGE) ?></p>
             <?php elseif ($status === Status::ORDER_APPROVED): ?>
                 <form method="POST" action="<?= e(url('/pharmacist/orders/' . $id . '/prepare')) ?>">
                     <?= csrf_field() ?>
@@ -166,6 +169,9 @@ $conditions = array_filter($flags, fn($f) => $f['type'] === Status::FLAG_CONDITI
 
         <div class="card od-card">
             <h3>Payment</h3>
+            <?php if ($o['payment_method'] !== null && PharmacistOrder::awaitingOnlinePayment($o)): ?>
+                <span class="od-tag od-tag-red">Payment pending</span>
+            <?php endif; ?>
             <div class="od-row"><span>Method</span><span><?= e($o['payment_method'] ?? 'No payment recorded') ?></span></div>
             <div class="od-row"><span>Status</span><span><?= e($o['payment_status'] ?? '—') ?></span></div>
             <div class="od-row"><span>Amount</span><span><?= $o['payment_amount'] !== null ? e(money($o['payment_amount'])) : '—' ?></span></div>
