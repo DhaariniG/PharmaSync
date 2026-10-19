@@ -22,12 +22,12 @@ $page_css   = $page_css ?? '';
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
 
 <!-- Shared across all Inventory Manager screens -->
-<link rel="stylesheet" href="<?= role_css('Inventory_Manager', 'component/variables.css') ?>">
-<link rel="stylesheet" href="<?= role_css('Inventory_Manager', 'component/sidebar.css') ?>">
-<link rel="stylesheet" href="<?= role_css('Inventory_Manager', 'component/topbar.css') ?>">
+<link rel="stylesheet" href="<?= role_css(Status::ROLE_INVENTORY_MANAGER, 'component/variables.css') ?>">
+<link rel="stylesheet" href="<?= role_css(Status::ROLE_INVENTORY_MANAGER, 'component/sidebar.css') ?>">
+<link rel="stylesheet" href="<?= role_css(Status::ROLE_INVENTORY_MANAGER, 'component/topbar.css') ?>">
 <?php if ($page_css !== ''): ?>
 <!-- This screen only -->
-<link rel="stylesheet" href="<?= role_css('Inventory_Manager', $page_css) ?>">
+<link rel="stylesheet" href="<?= role_css(Status::ROLE_INVENTORY_MANAGER, $page_css) ?>">
 <?php endif; ?>
 
 </head>

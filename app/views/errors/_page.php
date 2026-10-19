@@ -17,7 +17,7 @@ $backTxt = $slug ? 'Back to dashboard' : 'Back to home';
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>PharmaSync - <?= e($heading) ?></title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="<?= role_css('Inventory_Manager', 'component/variables.css') ?>">
+<link rel="stylesheet" href="<?= role_css(Status::ROLE_INVENTORY_MANAGER, 'component/variables.css') ?>">
 <style>
     .error-page { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: var(--space-lg); }
     .error-card { background: var(--color-white); border: 1px solid var(--color-border); border-radius: var(--radius-xl); padding: var(--space-xl); max-width: 440px; width: 100%; text-align: center; }

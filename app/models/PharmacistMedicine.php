@@ -14,11 +14,6 @@ class PharmacistMedicine extends Model
     /** Rows per page on the Medicines screen. */
     public const PER_PAGE = 10;
 
-    /** Sellable stock of medicine alias "m". */
-    private const STOCK_SQL = '(SELECT COALESCE(SUM(b.quantity), 0)
-                                  FROM stock_batches b
-                                 WHERE b.medicine_id = m.medicine_id
-                                   AND ' . InventoryBatch::SELLABLE . ')';
 
     /**
      * Names of the in-stock Active alternates of medicine "m" (same generic
@@ -65,7 +60,7 @@ class PharmacistMedicine extends Model
         }
         if (($filters['stock'] ?? '') === 'low') {
             // Same rule as the dashboard's low-stock number.
-            $where[] = self::STOCK_SQL . ' < m.reorder_level';
+            $where[] = InventoryBatch::MEDICINE_STOCK_SQL . ' < m.reorder_level';
         }
 
         return [' WHERE ' . implode(' AND ', $where), $params];
@@ -80,7 +75,7 @@ class PharmacistMedicine extends Model
         return $this->fetchAll(
             'SELECT m.medicine_id, m.name, m.generic_name, m.unit_price, m.requires_prescription,
                     m.reorder_level, c.category_name,
-                    ' . self::STOCK_SQL . ' AS stock,
+                    ' . InventoryBatch::MEDICINE_STOCK_SQL . ' AS stock,
                     ' . self::ALTERNATES_SQL . ' AS alternates
                FROM medicines m
                JOIN medicine_categories c ON c.category_id = m.category_id'

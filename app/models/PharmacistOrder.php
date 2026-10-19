@@ -46,11 +46,6 @@ class PharmacistOrder extends Model
             && $row['payment_status'] !== Status::PAYMENT_SUCCESSFUL;
     }
 
-    /** Sellable stock of medicine alias "m" (InventoryBatch::SELLABLE). */
-    private const STOCK_SQL = '(SELECT COALESCE(SUM(b.quantity), 0)
-                                  FROM stock_batches b
-                                 WHERE b.medicine_id = m.medicine_id
-                                   AND ' . InventoryBatch::SELLABLE . ')';
 
     /* ==================================================================
      * List
@@ -177,7 +172,7 @@ class PharmacistOrder extends Model
         return $this->fetchAll(
             'SELECT i.*, m.name AS medicine_name, m.generic_name, m.status AS medicine_status,
                     m.requires_prescription, b.batch_number, b.expiry_date,
-                    ' . self::STOCK_SQL . ' AS stock
+                    ' . InventoryBatch::MEDICINE_STOCK_SQL . ' AS stock
                FROM online_order_items i
                JOIN medicines m        ON m.medicine_id = i.medicine_id
           LEFT JOIN stock_batches b    ON b.batch_id = i.batch_id

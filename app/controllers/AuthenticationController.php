@@ -63,7 +63,7 @@ class AuthenticationController extends Controller
             $this->backTo('login', 'Invalid email or password.');
         }
 
-        if (($user['status'] ?? 'Active') !== 'Active') {
+        if (($user['status'] ?? Status::USER_ACTIVE) !== Status::USER_ACTIVE) {
             (new AuditLog())->record(Status::ACTION_OTHER, Status::MODULE_AUTHENTICATION,
                 'Failed login: account is ' . $user['status'], (int) $user['user_id']);
             $this->backTo('login', 'Your account is suspended or inactive. Please contact the pharmacy.');

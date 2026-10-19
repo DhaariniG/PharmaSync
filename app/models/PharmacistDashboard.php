@@ -51,8 +51,7 @@ class PharmacistDashboard extends Model
         return (int) $this->fetchValue(
             'SELECT COUNT(*) FROM medicines m
               WHERE m.status = :active
-                AND (SELECT COALESCE(SUM(b.quantity), 0) FROM stock_batches b
-                      WHERE b.medicine_id = m.medicine_id AND ' . InventoryBatch::SELLABLE . ') < m.reorder_level',
+                AND ' . InventoryBatch::MEDICINE_STOCK_SQL . ' < m.reorder_level',
             ['active' => Status::MEDICINE_ACTIVE]
         );
     }

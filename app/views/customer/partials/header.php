@@ -68,7 +68,7 @@ if ($__currentPath === '' || $__currentPath === false) {
           <div class="ps-menu">
             <a class="flex middle gap-2 text-dark nounderline" href="#" role="button" data-menu-toggle>
               <span class="hidden md-inline semibold small"><?= e($__user['name']) ?></span>
-              <div class="ps-avatar sm"><?= function_exists('ps_initials') ? ps_initials($__user['name']) : '' ?></div>
+              <div class="ps-avatar sm"><?= e(initials($__user['name'])) ?></div>
             </a>
             <div class="ps-menu-list">
               <a href="<?= BASE_URL ?>/customer/profile"><?= icon('user', 'me-2') ?>Profile</a>

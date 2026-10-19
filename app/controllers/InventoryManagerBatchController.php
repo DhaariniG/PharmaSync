@@ -324,11 +324,4 @@ class InventoryManagerBatchController extends InventoryManagerBaseController
         }
         return null;
     }
-
-    /** True if $value is a real date written as YYYY-MM-DD. */
-    private function isDate(string $value): bool
-    {
-        $date = DateTime::createFromFormat('Y-m-d', $value);
-        return $date !== false && $date->format('Y-m-d') === $value;
-    }
 }

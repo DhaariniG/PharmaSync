@@ -18,15 +18,6 @@ class InventoryMedicine extends Model
     /** Rows per page on the Medicines list. */
     public const PER_PAGE = 10;
 
-    /**
-     * Sellable stock of medicine "m", as a column you can SELECT.
-     * A subquery (not a JOIN + GROUP BY) so it can also be used in WHERE.
-     */
-    private const STOCK_SQL = '(SELECT COALESCE(SUM(b.quantity), 0)
-                                  FROM stock_batches b
-                                 WHERE b.medicine_id = m.medicine_id
-                                   AND ' . InventoryBatch::SELLABLE . ')';
-
     /* ==================================================================
      * Medicines list (search + filters + paging)
      * ================================================================== */
@@ -67,7 +58,7 @@ class InventoryMedicine extends Model
 
         // LIMIT/OFFSET are cast to int, so gluing them into the SQL is safe.
         return $this->fetchAll(
-            'SELECT m.*, c.category_name, ' . self::STOCK_SQL . ' AS stock
+            'SELECT m.*, c.category_name, ' . InventoryBatch::MEDICINE_STOCK_SQL . ' AS stock
                FROM medicines m
                JOIN medicine_categories c ON c.category_id = m.category_id'
             . $where .
@@ -103,7 +94,7 @@ class InventoryMedicine extends Model
     {
         $sql = 'SELECT * FROM (
                     SELECT m.medicine_id, m.name, m.reorder_level, m.category_id,
-                           c.category_name, ' . self::STOCK_SQL . ' AS stock
+                           c.category_name, ' . InventoryBatch::MEDICINE_STOCK_SQL . ' AS stock
                       FROM medicines m
                       JOIN medicine_categories c ON c.category_id = m.category_id
                      WHERE m.status = :status

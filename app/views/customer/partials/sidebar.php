@@ -1,13 +1,4 @@
 <?php
-function ps_initials(string $name): string {
-    $parts = preg_split('/\s+/', trim($name));
-    $initials = '';
-    foreach (array_slice($parts, 0, 2) as $p) {
-        $initials .= mb_strtoupper(mb_substr($p, 0, 1));
-    }
-    return $initials ?: 'U';
-}
-
 // 'guest' => true means a visitor who is not logged in can open it.
 // The others still show for guests, with a lock, and lead to the login page.
 $__navItems = [
@@ -55,7 +46,7 @@ if (!$__user) {
 
   <?php if ($__user): ?>
     <a href="<?= BASE_URL ?>/customer/profile" class="user-card nounderline text-dark">
-      <div class="ps-avatar"><?= ps_initials($__user['name']) ?></div>
+      <div class="ps-avatar"><?= e(initials($__user['name'])) ?></div>
       <div class="grow">
         <div class="semibold small"><?= e($__user['name']) ?></div>
         <div class="muted" style="font-size:.72rem;">Customer account</div>

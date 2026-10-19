@@ -30,21 +30,11 @@ class CustomerMedicine extends Model
     /** How far back "top selling" looks. */
     public const TOP_SELLING_DAYS = 90;
 
-    /**
-     * Sellable stock of medicine "m", as a column you can SELECT.
-     * A subquery (not a JOIN + GROUP BY) so it can also be used in WHERE.
-     * Public so CustomerCart can reuse it (the medicine table must be "m").
-     */
-    public const STOCK_SQL = '(SELECT COALESCE(SUM(b.quantity), 0)
-                                  FROM stock_batches b
-                                 WHERE b.medicine_id = m.medicine_id
-                                   AND ' . InventoryBatch::SELLABLE . ')';
-
     /** The columns every list on the shop needs. */
     private const SELECT_SQL = 'SELECT m.medicine_id, m.category_id, m.name, m.generic_name,
                                        m.description, m.unit_price, m.requires_prescription,
                                        m.image, m.status, c.category_name,
-                                       ' . self::STOCK_SQL . ' AS stock
+                                       ' . InventoryBatch::MEDICINE_STOCK_SQL . ' AS stock
                                   FROM medicines m
                                   JOIN medicine_categories c ON c.category_id = m.category_id';
 
@@ -119,7 +109,7 @@ class CustomerMedicine extends Model
             $where[] = 'm.requires_prescription = 1';
         }
         if (!empty($filters['in_stock'])) {
-            $where[] = self::STOCK_SQL . ' > 0';
+            $where[] = InventoryBatch::MEDICINE_STOCK_SQL . ' > 0';
         }
 
         return [' WHERE ' . implode(' AND ', $where), $params];
@@ -182,7 +172,7 @@ class CustomerMedicine extends Model
               WHERE m.status = :active
                 AND m.medicine_id <> :id
                 AND m.generic_name = (SELECT generic_name FROM medicines WHERE medicine_id = :same_id)
-                AND ' . self::STOCK_SQL . ' > 0
+                AND ' . InventoryBatch::MEDICINE_STOCK_SQL . ' > 0
               ORDER BY m.unit_price, m.name',
             ['active' => Status::MEDICINE_ACTIVE, 'id' => $id, 'same_id' => $id]
         );
@@ -289,7 +279,7 @@ class CustomerMedicine extends Model
     {
         return $this->fetchAll(
             self::SELECT_SQL . '
-              WHERE m.status = :active AND ' . self::STOCK_SQL . ' > 0
+              WHERE m.status = :active AND ' . InventoryBatch::MEDICINE_STOCK_SQL . ' > 0
               ORDER BY m.name
               LIMIT ' . max(0, $limit),
             ['active' => Status::MEDICINE_ACTIVE]
@@ -326,52 +316,5 @@ class CustomerMedicine extends Model
               ORDER BY name',
             ['active' => Status::MEDICINE_ACTIVE]
         );
-    }
-
-    /* ==================================================================
-     * Helpers still used by the session-based checkout, order and
-     * prescription screens until Steps 4B / 4C rebuild them.
-     * ================================================================== */
-
-    /**
-     * 'pack' for 1, 'packs' otherwise. The schema has no pack-size columns,
-     * so a cart or order quantity simply counts packs.
-     */
-    public static function unitName(array $row, int $qty = 1): string
-    {
-        return $qty === 1 ? 'pack' : 'packs';
-    }
-
-    /** "2 packs" - how the older screens show a quantity. */
-    public static function quantityLabel(array $row, int $qty): string
-    {
-        return $qty . ' ' . self::unitName($row, $qty);
-    }
-
-    /**
-     * The patient's allergies that this medicine may trigger: an allergy
-     * that names the medicine's generic name (or the other way round), as
-     * whole words. A warning only; the pharmacist still reviews the order.
-     */
-    public static function allergyMatches(array $medicine, array $allergies): array
-    {
-        $generic = strtolower(trim((string) ($medicine['generic_name'] ?? '')));
-        if ($generic === '') {
-            return [];
-        }
-
-        $matches = [];
-        foreach ($allergies as $allergy) {
-            $allergy = strtolower(trim((string) $allergy));
-            if (mb_strlen($allergy) < 3) {
-                continue;
-            }
-            $allergyHasGeneric = preg_match('/\b' . preg_quote($generic, '/') . '\b/', $allergy);
-            $genericHasAllergy = preg_match('/\b' . preg_quote($allergy, '/') . '\b/', $generic);
-            if ($allergyHasGeneric || $genericHasAllergy) {
-                $matches[] = $allergy;
-            }
-        }
-        return $matches;
     }
 }

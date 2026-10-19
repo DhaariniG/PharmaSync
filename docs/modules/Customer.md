@@ -204,8 +204,9 @@ Inactive medicine's product page is a 404.
 
 **Stock.** The customer sees *sellable* stock: the same rule as the
 Inventory Manager, `InventoryBatch::SELLABLE` (batch `Available`, not
-expired, quantity > 0). `CustomerMedicine::STOCK_SQL` wraps that rule in a
-`SUM` subquery; the cart reuses the same constant. So the expired
+expired, quantity > 0). `InventoryBatch::MEDICINE_STOCK_SQL` wraps that rule
+in a `SUM` subquery; the catalog, the cart and the Pharmacist and Inventory
+screens all use the same constant. So the expired
 Metformin batch is never counted, on any screen.
 
 **Price.** Always `medicines.unit_price` (SPEC decision 16). The cart

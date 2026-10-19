@@ -389,4 +389,56 @@ class Controller
 
         return $errors;
     }
+
+    /** True if $value is a real date written as YYYY-MM-DD (e.g. 2026-02-30 is not). */
+    protected function isDate(string $value): bool
+    {
+        $date = DateTime::createFromFormat('Y-m-d', $value);
+        return $date !== false && $date->format('Y-m-d') === $value;
+    }
+
+    /* ==================================================================
+     * CSV download (reports)
+     * ==================================================================
+     * Shared by the Admin and Inventory Manager report pages
+     * (SPEC section 6: CSV = fputcsv() + download headers, no library).
+     */
+
+    /**
+     * Send rows as a CSV download and stop.
+     * Content-Disposition: attachment makes the browser save the file
+     * instead of showing it.
+     */
+    protected function sendCsv(string $filename, array $header, array $rows): void
+    {
+        header('Content-Type: text/csv; charset=utf-8');
+        header('Content-Disposition: attachment; filename="' . $filename . '"');
+
+        $out = fopen('php://output', 'w');
+        fwrite($out, "\xEF\xBB\xBF");   // UTF-8 marker so Excel shows "Rs." and names correctly
+        fputcsv($out, $header);
+        foreach ($rows as $row) {
+            fputcsv($out, array_map([$this, 'csvCell'], $row));
+        }
+        fclose($out);
+        exit;
+    }
+
+    /**
+     * Stop "CSV injection": Excel runs a cell that starts with = + - or @
+     * as a formula. Such TEXT cells get a leading apostrophe so Excel
+     * shows them as plain text. Real numbers (e.g. a net change of -10)
+     * are left alone - a number cannot hold a formula.
+     */
+    protected function csvCell($value)
+    {
+        if (is_int($value) || is_float($value) || is_numeric($value)) {
+            return $value;
+        }
+        $value = (string) $value;
+        if ($value !== '' && in_array($value[0], ['=', '+', '-', '@'], true)) {
+            return "'" . $value;
+        }
+        return $value;
+    }
 }

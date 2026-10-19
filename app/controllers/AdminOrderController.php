@@ -5,7 +5,6 @@
  *   index()    two tabs: online orders (filters, counts per status) and
  *              counter sales (physical_orders), 10 per page
  *   detail()   one online order: customer, items, payments, delivery
- *   create(), urgent()   extras (SPEC 5): static screens, left as they are
  *
  * There is no POST action here: orders are changed by the Pharmacist,
  * the Customer and the Delivery Partner in their own modules.
@@ -88,19 +87,5 @@ class AdminOrderController extends AdminBaseController
             'active_page' => 'orders',
             'page_css'    => 'orders.css',
         ]);
-    }
-
-    /** Extra (SPEC 5): static screen, not wired until Step 7. */
-    public function create(): void
-    {
-        $this->requireRole(Status::ROLE_ADMIN);
-        $this->render('orders/create', ['user' => $this->currentUser()]);
-    }
-
-    /** Extra (SPEC 5): static screen, not wired until Step 7. */
-    public function urgent(): void
-    {
-        $this->requireRole(Status::ROLE_ADMIN);
-        $this->render('orders/urgent', ['user' => $this->currentUser()]);
     }
 }

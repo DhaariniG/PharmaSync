@@ -15,9 +15,7 @@ return [
 
     'GET  /accounts'        => ['AdminAccountController', 'index'],
 
-    // Orders: monitor only (no POST route). create and urgent are extras (SPEC 5).
-    'GET  /orders/urgent'       => ['AdminOrderController', 'urgent'],
-    'GET  /orders/create'       => ['AdminOrderController', 'create'],
+    // Orders: monitor only (no POST route).
     'GET  /orders/detail'       => ['AdminOrderController', 'detail'],
     'GET  /orders'              => ['AdminOrderController', 'index'],
 

@@ -66,7 +66,7 @@ class CustomerCart extends Model
         $rows = $this->fetchAll(
             'SELECT ci.quantity, m.medicine_id, m.category_id, m.name, m.generic_name,
                     m.unit_price, m.requires_prescription, m.image, m.status,
-                    c.category_name, ' . CustomerMedicine::STOCK_SQL . ' AS stock
+                    c.category_name, ' . InventoryBatch::MEDICINE_STOCK_SQL . ' AS stock
                FROM carts ct
                JOIN cart_items ci          ON ci.cart_id = ct.cart_id
                JOIN medicines m            ON m.medicine_id = ci.medicine_id
@@ -119,11 +119,6 @@ class CustomerCart extends Model
               WHERE ct.customer_id = :customer',
             ['customer' => $customerId]
         );
-    }
-
-    public function isEmpty(int $customerId): bool
-    {
-        return $this->count($customerId) === 0;
     }
 
     /** Packs of one medicine already in the cart (0 if none). */

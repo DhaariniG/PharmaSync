@@ -27,15 +27,13 @@ class PhysicalSale extends Model
     {
         return $this->fetchAll(
             "SELECT m.medicine_id, m.name, m.description, m.unit_price,
-                    sb.batch_id, sb.batch_number, sb.quantity, sb.expiry_date
-               FROM stock_batches sb
-               JOIN medicines m ON sb.medicine_id = m.medicine_id
-              WHERE sb.status = :batch_status
+                    b.batch_id, b.batch_number, b.quantity, b.expiry_date
+               FROM stock_batches b
+               JOIN medicines m ON b.medicine_id = m.medicine_id
+              WHERE " . InventoryBatch::SELLABLE . "
                 AND m.status = :medicine_status
-                AND sb.quantity > 0
-                AND sb.expiry_date >= CURDATE()
-              ORDER BY sb.expiry_date ASC, m.name ASC",
-            ['batch_status' => Status::BATCH_AVAILABLE, 'medicine_status' => Status::MEDICINE_ACTIVE]
+              ORDER BY b.expiry_date ASC, m.name ASC",
+            ['medicine_status' => Status::MEDICINE_ACTIVE]
         );
     }
 
@@ -97,10 +95,12 @@ class PhysicalSale extends Model
 
             foreach ($items as $item) {
                 $batch = $this->fetchOne(
-                    "SELECT sb.batch_id, sb.medicine_id, sb.quantity, sb.status, sb.expiry_date, m.unit_price
-                       FROM stock_batches sb
-                       JOIN medicines m ON sb.medicine_id = m.medicine_id
-                      WHERE sb.batch_id = :batch_id
+                    // "sellable" is 1 or 0: the same InventoryBatch::SELLABLE rule as every stock list.
+                    "SELECT b.batch_id, b.medicine_id, b.quantity, b.status, b.expiry_date, m.unit_price,
+                            (" . InventoryBatch::SELLABLE . ") AS sellable
+                       FROM stock_batches b
+                       JOIN medicines m ON b.medicine_id = m.medicine_id
+                      WHERE b.batch_id = :batch_id
                         AND m.status = :medicine_status",
                     ['batch_id' => $item['batch_id'], 'medicine_status' => Status::MEDICINE_ACTIVE]
                 );
@@ -108,7 +108,7 @@ class PhysicalSale extends Model
                 if ($batch === null) {
                     throw new RuntimeException('One of the selected medicines does not exist or is no longer active.');
                 }
-                if ($batch['status'] !== Status::BATCH_AVAILABLE || $batch['expiry_date'] < date('Y-m-d')) {
+                if ((int) $batch['sellable'] !== 1) {
                     throw new RuntimeException('One of the selected batches is expired or unavailable.');
                 }
 

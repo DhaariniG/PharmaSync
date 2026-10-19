@@ -36,15 +36,6 @@ class PharmacistPrescription extends Model
     public const DOSAGE_MAX     = 100;    // prescription_items.prescribed_dosage VARCHAR(100)
     public const NOTES_MAX      = 1000;
 
-    /**
-     * Sellable stock of medicine alias "m" (the same rule as every other
-     * screen: InventoryBatch::SELLABLE).
-     */
-    private const STOCK_SQL = '(SELECT COALESCE(SUM(b.quantity), 0)
-                                  FROM stock_batches b
-                                 WHERE b.medicine_id = m.medicine_id
-                                   AND ' . InventoryBatch::SELLABLE . ')';
-
     /* ==================================================================
      * Queue
      * ================================================================== */
@@ -196,7 +187,7 @@ class PharmacistPrescription extends Model
     {
         return $this->fetchAll(
             'SELECT pi.*, m.name AS medicine_name, m.generic_name, m.status AS medicine_status,
-                    ' . self::STOCK_SQL . ' AS stock,
+                    ' . InventoryBatch::MEDICINE_STOCK_SQL . ' AS stock,
                     s.name AS substitute_name,
                     (SELECT COALESCE(SUM(b.quantity), 0) FROM stock_batches b
                       WHERE b.medicine_id = s.medicine_id AND ' . InventoryBatch::SELLABLE . ') AS substitute_stock
@@ -246,7 +237,7 @@ class PharmacistPrescription extends Model
         $this->requirePending($prescriptionId);
 
         $medicine = $this->fetchOne(
-            'SELECT m.medicine_id, m.name, ' . self::STOCK_SQL . ' AS stock
+            'SELECT m.medicine_id, m.name, ' . InventoryBatch::MEDICINE_STOCK_SQL . ' AS stock
                FROM medicines m WHERE m.medicine_id = :id AND m.status = :active',
             ['id' => $medicineId, 'active' => Status::MEDICINE_ACTIVE]
         );
@@ -302,12 +293,12 @@ class PharmacistPrescription extends Model
         }
 
         return $this->fetchAll(
-            'SELECT m.medicine_id, m.name, m.generic_name, m.unit_price, ' . self::STOCK_SQL . ' AS stock
+            'SELECT m.medicine_id, m.name, m.generic_name, m.unit_price, ' . InventoryBatch::MEDICINE_STOCK_SQL . ' AS stock
                FROM medicines m
               WHERE m.status = :active
                 AND m.generic_name = :generic
                 AND m.medicine_id <> :id
-                AND ' . self::STOCK_SQL . ' > 0
+                AND ' . InventoryBatch::MEDICINE_STOCK_SQL . ' > 0
               ORDER BY m.name',
             [
                 'active'  => Status::MEDICINE_ACTIVE,

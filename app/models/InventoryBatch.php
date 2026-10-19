@@ -26,6 +26,17 @@ class InventoryBatch extends Model
                           . " AND b.expiry_date >= CURDATE()"
                           . " AND b.quantity > 0";
 
+    /**
+     * Sellable stock of the medicine aliased "m", as one SQL sub-select:
+     *   SELECT ..., InventoryBatch::MEDICINE_STOCK_SQL . ' AS stock FROM medicines m ...
+     * Used by every screen that shows "how many can we sell", so they all
+     * count stock the same way (the SELLABLE rule above).
+     */
+    public const MEDICINE_STOCK_SQL = '(SELECT COALESCE(SUM(b.quantity), 0)
+                                  FROM stock_batches b
+                                 WHERE b.medicine_id = m.medicine_id
+                                   AND ' . self::SELLABLE . ')';
+
     /** Rows per page on the Stock & Batches list. */
     public const PER_PAGE = 10;
 

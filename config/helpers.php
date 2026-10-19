@@ -45,6 +45,19 @@ if (!function_exists('dt')) {
     }
 }
 
+if (!function_exists('initials')) {
+    /** "Nadeesha Perera" -> "NP": the letters in an avatar circle. Print it with e(). */
+    function initials(string $name): string
+    {
+        $parts    = preg_split('/\s+/', trim($name));
+        $initials = '';
+        foreach (array_slice($parts, 0, 2) as $part) {
+            $initials .= mb_strtoupper(mb_substr($part, 0, 1));
+        }
+        return $initials !== '' ? $initials : 'U';
+    }
+}
+
 if (!function_exists('old')) {
     /** Re-fill a form field after a failed validation. */
     function old(string $key, array $oldData, string $default = ''): string
@@ -74,7 +87,7 @@ if (!function_exists('url')) {
 }
 
 if (!function_exists('asset')) {
-    /** URL for a file under public/, e.g. asset('assets/css/main.css'). */
+    /** URL for a file under public/, e.g. asset('assets/js/lucide.min.js'). */
     function asset(string $path): string
     {
         return BASE_URL . '/' . ltrim($path, '/');

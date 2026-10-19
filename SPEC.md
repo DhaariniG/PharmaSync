@@ -147,51 +147,53 @@ Use shared constants in code.
 
 Legend: [DONE] works on the real database, [FIX] exists but wrong or
 partly fake, [TODO] screen is static or missing, [NEW] needs new tables.
-State comes from the Step 0 audit (Oct 2026).
+State checked against the code in Step 7B (Oct 2026).
 
 ### 4.1 Auth (shared)
 - [DONE] Register (customer only), login (rejects non-Active), logout,
   forgot/reset password, hashing, role redirect, guards.
 - [DONE] Reset password works through PHPMailer (approved library).
-- Profile for every role: name, email, phone, change password.
-  [DONE] Customer (4C), Inventory Manager, Admin. [TODO] Delivery Partner (Step 6).
+- [DONE] Profile for every role: name, email, phone, change password
+  (shared `User::updateProfile()` / `changePassword()`): Customer (4C),
+  Inventory Manager, Admin, Pharmacist (5B), Delivery Partner (6).
 
-### 4.2 Inventory Manager (16 screens: 3 on DB, 13 static)
-- [DONE] Medicines list, add, edit on the database.
-- [FIX] Medicine delete is a hard DELETE -> change to set Inactive.
-- [FIX] Medicine search box does nothing -> make it work.
-- [TODO] Stock & Batches list and Add batch (batch number, mfg date,
-  expiry, purchase price, selling price, quantity). Receiving stock
-  adds a batch and writes `stock_changes`.
-- [TODO] Suppliers: list, add, update.
-- [TODO] Purchase orders: raise -> Admin approves/rejects -> receive
-  (receiving adds batches). Create PO must really save.
-- [TODO] Low-stock alerts and near-expiry alerts (SQL on page load).
-- [TODO] Stock movements (read `stock_changes`, filter by date/medicine).
-- [NEW] Supplier returns (damaged/expired): reduces stock, writes
+### 4.2 Inventory Manager (all screens on the database)
+- [DONE] Medicines list (search, filters), add, edit; deactivate /
+  reactivate (soft delete, status Inactive).
+- [DONE] Stock & Batches list and Add batch (batch number, mfg date,
+  expiry, purchase price, selling price, quantity); batch adjustment
+  (manual correction with a reason). Every change writes `stock_changes`.
+- [DONE] Suppliers: list, add, update, deactivate / reactivate.
+- [DONE] Purchase orders: raise -> Admin approves/rejects -> receive
+  (receiving adds batches and writes `stock_changes`); cancel.
+- [DONE] Low-stock alerts and near-expiry alerts (SQL on page load).
+- [DONE] Stock movements (read `stock_changes`, filter by date/medicine).
+- [DONE] Supplier returns (damaged/expired): reduces stock, writes
   `stock_changes`.
-- [NEW] Out-of-stock request list: view, mark Resolved.
-- [TODO] Reports: inventory, expiry, stock movement.
-- [TODO] Dashboard numbers, notifications, profile.
+- [DONE] Out-of-stock request list: view, mark Resolved.
+- [DONE] Reports: inventory, expiry, stock movement (HTML, print, CSV).
+- [DONE] Dashboard numbers, notifications, profile.
 - The stock edit log (`stock_changes`) is append-only: no edit or delete
   in the UI.
 
-### 4.3 Admin (20 screens: 3 on DB, 17 static)
-- [DONE] Accounts list, create, detail/edit.
-- [FIX] Delete -> deactivate. Create form must offer STAFF roles only
-  (Pharmacist, Inventory_Manager, Delivery_Partner). Customers register
-  themselves.
-- [TODO] Purchase order approvals (approve/reject with note).
-- [TODO] Read-only: suppliers, supplier detail, inventory, inventory
-  detail, orders, order detail, deliveries.
-- [TODO] Assign a Delivery Partner to a delivery (deliveries/create)
-  and monitor progress.
-- [NEW build] Audit Logs page: filter by user, module, date, keyword.
-  Reads the `audit_log` table (currently empty). Rows are written by a
-  shared helper when important actions happen.
-- [TODO] Dashboard totals, reports (sales, inventory turnover, stock
-  movement, expiry, user activity, delivery), settings, profile.
-- [NEW] View customer feedback/complaints.
+### 4.3 Admin (all screens on the database)
+- [DONE] Accounts list, create, detail/edit; deactivate / reactivate
+  (no delete). The create form offers STAFF roles only (Pharmacist,
+  Inventory_Manager, Delivery_Partner). Customers register themselves.
+- [DONE] Purchase order approvals (approve; reject with a required note).
+- [DONE] Read-only: suppliers, supplier detail, inventory, inventory
+  detail, orders, order detail, deliveries, delivery detail.
+- [DONE] Assign a Delivery Partner to a delivery (deliveries/create)
+  and monitor progress (Step 6 adds the customer notification).
+- [DONE] Audit Logs page: filter by user, module, action, date, keyword.
+  Rows are written by the shared `AuditLog` helper.
+- [DONE] Dashboard totals, reports (sales, inventory turnover, stock
+  movement, expiry, user activity, delivery; HTML, print, CSV),
+  settings, profile.
+- [DONE] View customer feedback/complaints, mark Resolved.
+- [TODO] Read-only prescriptions screen (section 7 says Admin: view
+  prescriptions). Not built.
+- REMOVED (Step 7B): the static extras orders/create and orders/urgent.
 
 ### 4.4 Customer (complete, PayHere sandbox added in Step 7A)
 - [DONE 4C] Profile: name, email (unique), phone saved to `users` through
@@ -297,10 +299,10 @@ State comes from the Step 0 audit (Oct 2026).
   bar, live "needs attention" counts), Profile & Settings (name, email,
   phone, password through the shared User model; licence read only).
 - [DONE 5B, per order] Delivery issue reports are shown read only on the
-  order details. [TODO Step 6] A list of all reported issues once the
-  Delivery Partner can report them.
-- [TODO Step 7] Pharmacist sales report (section 7 says Pharmacist:
-  sales).
+  order details. [TODO] A list of all reported issues (the Delivery
+  Partner can report them since Step 6). Not built.
+- [TODO] Pharmacist sales report (section 7 says Pharmacist: sales).
+  Not built.
 
 ### 4.5b Delivery Partner (7 screens, all on the database, Step 6)
 Scope is fixed by section 2, decision 14. Screens:
@@ -343,7 +345,8 @@ Actions on Delivery Details (one transaction each, delivery row locked
 ## 5. Extras (exist in code, not in the documents)
 
 Do not delete. Do not wire until Step 7 unless the user asks.
-- Admin: orders/create, orders/urgent.
+- REMOVED in Step 7B (static, out of scope): Admin orders/create and
+  orders/urgent.
 - Customer: allergy/condition flags. (Customer approving a substitute
   is NOT built, decision 18.)
 - Removed by decision 15 (not extras any more): Customer promo codes,
