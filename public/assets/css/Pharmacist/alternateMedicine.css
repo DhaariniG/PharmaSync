@@ -435,3 +435,7 @@ body {
 .counter-num.color-alert {
     color: #ef4444;
 }
+/* Step 5A: real Alternative Review */
+.alt-empty { font-size: 13px; color: #64748b; }
+.alt-submit { margin-top: 16px; width: auto; }
+label.alt-option-card { cursor: pointer; }

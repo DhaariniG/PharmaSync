@@ -10,7 +10,7 @@
         
         <!-- Center: Recorded On Date -->
         <div style="font-size: 13px; color: #64748b; font-weight: 500; text-align: center; white-space: nowrap;">
-            Recorded on: <strong style="color: #0f172a; font-weight: 600;"><?= htmlspecialchars($order['sale_date'] ?? $order['created_at'] ?? 'N/A') ?></strong>
+            Recorded on: <strong style="color: #0f172a; font-weight: 600;"><?= e(dt($order['sale_date'])) ?></strong>
         </div>
 
         <!-- Right: Print Bill Button -->
@@ -23,15 +23,15 @@
     <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px;">
         <div class="card" style="background: #ffffff; padding: 16px; border-radius: 8px; border: 1px solid #e2e8f0;">
             <span style="font-size: 11px; font-weight: 700; color: #64748b; display: block; margin-bottom: 4px;">CUSTOMER NAME</span>
-            <strong style="font-size: 14px; color: #1e293b;"><?= htmlspecialchars($order['customer_name'] ?? 'Walk-in Customer') ?></strong>
+            <strong style="font-size: 14px; color: #1e293b;"><?= e($order['customer_name'] ?? 'Walk-in Customer') ?></strong>
         </div>
         <div class="card" style="background: #ffffff; padding: 16px; border-radius: 8px; border: 1px solid #e2e8f0;">
             <span style="font-size: 11px; font-weight: 700; color: #64748b; display: block; margin-bottom: 4px;">PROCESSED BY</span>
-            <strong style="font-size: 14px; color: #1e293b;"><?= htmlspecialchars($order['pharmacist_name'] ?? $order['pharmacist'] ?? 'Pharmacist') ?></strong>
+            <strong style="font-size: 14px; color: #1e293b;"><?= e($order['pharmacist_name']) ?></strong>
         </div>
         <div class="card" style="background: #ffffff; padding: 16px; border-radius: 8px; border: 1px solid #e2e8f0;">
             <span style="font-size: 11px; font-weight: 700; color: #64748b; display: block; margin-bottom: 4px;">PAYMENT METHOD</span>
-            <strong style="font-size: 14px; color: #1e293b;"><?= htmlspecialchars($order['payment_method'] ?? 'Cash') ?></strong>
+            <strong style="font-size: 14px; color: #1e293b;"><?= e($order['payment_method'] ?? 'No payment recorded') ?></strong>
         </div>
     </div>
 
@@ -55,11 +55,11 @@
                 <?php foreach (($order['items'] ?? []) as $item): ?>
                 <tr style="border-bottom: 1px solid #f1f5f9; font-size: 13px;">
                     <td style="padding: 12px; font-weight: 600; color: #1e293b; vertical-align: middle;">
-                        <?= htmlspecialchars($item['medicine_name'] ?? $item['name'] ?? 'Unknown Medicine') ?>
+                        <?= e($item['medicine_name']) ?>
                     </td>
                     <td style="padding: 12px; color: #64748b; vertical-align: middle;">
                         <span style="background: #fef08a; padding: 2px 6px; border-radius: 4px; font-size: 10px; font-weight: 700; color: #854d0e; display: inline-block;">
-                            <?= htmlspecialchars($item['batch_number'] ?? 'N/A') ?>
+                            <?= e($item['batch_number'] ?? 'N/A') ?>
                         </span>
                     </td>
                     <td style="padding: 12px; text-align: center; font-weight: 600; color: #1e293b; vertical-align: middle;">
@@ -69,7 +69,7 @@
                         <?= !empty($item['prescribed_quantity']) ? (int) $item['prescribed_quantity'] : '-' ?>
                     </td>
                     <td style="padding: 12px; color: #334155; vertical-align: middle; line-height: 1.4;">
-                        <?= htmlspecialchars($item['frequency'] ?? 'None specified') ?>
+                        <?= e($item['frequency'] ?? 'None specified') ?>
                     </td>
                     <td style="padding: 12px; text-align: right; color: #64748b; vertical-align: middle; white-space: nowrap;">
                         Rs. <?= number_format((float)($item['unit_price'] ?? 0), 2) ?>
@@ -95,7 +95,7 @@
     <!-- Notes Card -->
     <div class="card" style="background: #f8fafc; padding: 16px; border-radius: 8px; border: 1px solid #e2e8f0;">
         <span style="font-size: 11px; font-weight: 700; color: #64748b; display: block; margin-bottom: 4px;">NOTES / REMARKS</span>
-        <p style="font-size: 13px; color: #334155; margin: 0;"><?= htmlspecialchars($order['notes']) ?></p>
+        <p style="font-size: 13px; color: #334155; margin: 0;"><?= e($order['notes']) ?></p>
     </div>
     <?php endif; ?>
 

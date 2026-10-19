@@ -1,5 +1,9 @@
 <?php
-/** Authenticated routes for the Delivery Partner UI prototype. */
+/**
+ * Authenticated routes for the Delivery Partner UI prototype.
+ * Only the Proposal-scope screens are allowed (SPEC decision 14).
+ * They are still static; Step 6 wires them to the database.
+ */
 class DeliveryPartnerPageController extends Controller
 {
     protected string $viewBase = 'deliveryPartner';
@@ -7,7 +11,7 @@ class DeliveryPartnerPageController extends Controller
     public function show(string $page): void
     {
         $this->requireRole('Delivery_Partner');
-        $allowed = ['support', 'profile', 'new-delivery', 'privacy', 'terms', 'earnings-report', 'settings', 'withdraw', 'payment-history', 'order-detail', 'audit-log', 'earnings', 'delivery-history', 'edit-profile', 'upload-document', 'add-payout-method', 'deliveries'];
+        $allowed = ['deliveries', 'delivery-history', 'order-detail', 'profile', 'edit-profile'];
         if (!in_array($page, $allowed, true)) {
             http_response_code(404);
             $this->renderShared('errors/404');

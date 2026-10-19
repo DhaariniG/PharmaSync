@@ -239,3 +239,17 @@ body {
 .btn-action-review:hover {
     background-color: #008080;
 }
+/* Step 5A: filter form, status colours, empty row, page links */
+.queue-count { font-size: 12px; color: #64748b; }
+.queue-filter-form { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 12px 0 20px; }
+.queue-filter-form .search-field-wrapper { flex: 1; min-width: 220px; max-width: 380px; }
+.queue-filter-form select { height: 38px; padding: 0 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 13px; background: #ffffff; }
+.queue-filter-form button { border: 0; cursor: pointer; }
+.queue-clear { font-size: 13px; color: #008B8B; }
+.status-tag.approved { background-color: #dcfce7; color: #15803d; }
+.status-tag.prepared { background-color: #e0f2fe; color: #0284c7; }
+.status-tag.rejected { background-color: #fee2e2; color: #b91c1c; }
+.queue-empty { text-align: center; color: #94a3b8; padding: 35px 20px; }
+.queue-pager { display: flex; gap: 6px; justify-content: center; margin-top: 16px; }
+.queue-pager a { padding: 4px 10px; border: 1px solid #e2e8f0; border-radius: 6px; font-size: 13px; color: #334155; text-decoration: none; }
+.queue-pager a.active { background: #008B8B; border-color: #008B8B; color: #ffffff; }

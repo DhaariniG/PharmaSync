@@ -72,11 +72,6 @@
         <span class="footer-dot"></span>
         <span>PharmaSync Driver Logistics &bull; System status: All services operational</span>
       </div>
-      <div class="footer-links">
-        <a href="<?= url('/deliveryPartner/privacy') ?>">Privacy</a>
-        <a href="<?= url('/deliveryPartner/terms') ?>">Terms</a>
-        <a href="<?= url('/deliveryPartner/support') ?>">Contact Dispatch</a>
-      </div>
     </footer>
   </div>
 </div>

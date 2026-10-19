@@ -1,39 +1,38 @@
-            <!-- Settings Layout Container Split Grid -->
-            <div class="settings-grid">
+<?php
+/*
+ * The pharmacist's own profile. Expects: $account (users row), $license.
+ * Name, email and phone are saved through the shared User model; the
+ * licence number is read only (set by the Admin).
+ */
+?>
+<div class="st-grid">
+    <div class="st-card">
+        <h3>Personal information</h3>
+        <form method="POST" action="<?= e(url('/pharmacist/settings/profile')) ?>">
+            <?= csrf_field() ?>
+            <label for="stName">Full name</label>
+            <input type="text" id="stName" name="full_name" maxlength="<?= (int) User::MAX_LENGTHS['full_name'] ?>" value="<?= e($account['full_name'] ?? '') ?>" required>
+            <label for="stEmail">Email</label>
+            <input type="email" id="stEmail" name="email" maxlength="<?= (int) User::MAX_LENGTHS['email'] ?>" value="<?= e($account['email'] ?? '') ?>" required>
+            <label for="stPhone">Phone</label>
+            <input type="tel" id="stPhone" name="phone" maxlength="<?= (int) User::MAX_LENGTHS['phone'] ?>" value="<?= e($account['phone'] ?? '') ?>" required>
+            <label>Licence number (set by the Admin)</label>
+            <div class="st-readonly"><?= e($license ?? 'Not recorded') ?></div>
+            <button type="submit" class="st-btn">Save changes</button>
+        </form>
+    </div>
 
-                <!-- Left Column: Navigation Section Tabs -->
-                <div class="settings-nav-stack">
-                    <div class="card nav-tabs-card">
-                        <a href="<?= url('/pharmacist/settings?tab=account') ?>" class="tab-link <?= $active_tab === 'account' ? 'active' : '' ?>">
-                            <i data-lucide="user"></i> Account Profile
-                        </a>
-                        <a href="<?= url('/pharmacist/settings?tab=security') ?>" class="tab-link <?= $active_tab === 'security' ? 'active' : '' ?>">
-                            <i data-lucide="shield-check"></i> Security & Password
-                        </a>
-                        <a href="<?= url('/pharmacist/settings?tab=notifications') ?>" class="tab-link <?= $active_tab === 'notifications' ? 'active' : '' ?>">
-                            <i data-lucide="bell-ring"></i> Notifications Settings
-                        </a>
-                    </div>
-                </div>
-
-                <!-- Right Column: the panel for the open tab -->
-                <div class="settings-form-stack">
-                    <form action="<?= url('/pharmacist/settings') ?>" method="POST">
-                        <?= csrf_field() ?>
-                        <input type="hidden" name="tab" value="<?= e($active_tab) ?>">
-
-                        <?php
-                        // $active_tab is checked against a fixed list in the controller,
-                        // so only these three files can ever be included.
-                        require __DIR__ . '/tabs/' . $active_tab . '.html';
-                        ?>
-
-                        <!-- Global Footer Action Submission Buttons Row -->
-                        <div class="settings-action-bar">
-                            <button type="button" class="btn btn-cancel" onclick="window.location.reload();">Cancel Adjustments</button>
-                            <button type="submit" class="btn btn-save"><i data-lucide="save"></i> Save System Settings</button>
-                        </div>
-                    </form>
-                </div>
-
-            </div>
+    <div class="st-card">
+        <h3>Change password</h3>
+        <form method="POST" action="<?= e(url('/pharmacist/settings/password')) ?>">
+            <?= csrf_field() ?>
+            <label for="stCur">Current password</label>
+            <input type="password" id="stCur" name="current_password" autocomplete="current-password" required>
+            <label for="stNew">New password (at least 8 characters)</label>
+            <input type="password" id="stNew" name="new_password" autocomplete="new-password" minlength="8" required>
+            <label for="stConf">Confirm new password</label>
+            <input type="password" id="stConf" name="confirm_password" autocomplete="new-password" minlength="8" required>
+            <button type="submit" class="st-btn">Change password</button>
+        </form>
+    </div>
+</div>

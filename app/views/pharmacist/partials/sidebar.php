@@ -16,6 +16,12 @@ $active_page = $active_page ?? '';
         <a href="<?= url('/pharmacist/prescriptions') ?>" class="nav-item <?= $active_page === 'prescriptions' ? 'active' : '' ?>">
             <i data-lucide="clipboard-list"></i> Prescription Queue
         </a>
+        <a href="<?= url('/pharmacist/orders') ?>" class="nav-item <?= $active_page === 'orders' ? 'active' : '' ?>">
+            <i data-lucide="package-check"></i> Online Orders
+        </a>
+        <a href="<?= url('/pharmacist/pickup') ?>" class="nav-item <?= $active_page === 'pickup' ? 'active' : '' ?>">
+            <i data-lucide="hand-coins"></i> Pickup Handover
+        </a>
         <a href="<?= url('/pharmacist/medicines') ?>" class="nav-item <?= $active_page === 'medicines' ? 'active' : '' ?>">
             <i data-lucide="package"></i> Medicine Availability
         </a>
@@ -32,7 +38,7 @@ $active_page = $active_page ?? '';
             <i data-lucide="bell"></i> Notifications
         </a>
         <a href="<?= url('/pharmacist/settings') ?>" class="nav-item <?= $active_page === 'settings' ? 'active' : '' ?>">
-            <i data-lucide="settings"></i> Settings
+            <i data-lucide="settings"></i> Profile &amp; Settings
         </a>
         <?php /* Logout is POST-only + CSRF (a GET link could be triggered by another site). */ ?>
         <form method="post" action="<?= url('/' . AUTH_SLUG . '/logout') ?>" class="sidebar-logout-form">

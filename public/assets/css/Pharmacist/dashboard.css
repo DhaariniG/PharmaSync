@@ -58,16 +58,6 @@ body {
     color: #64748b;
 }
 
-.notification-indicator {
-    position: absolute;
-    top: -1px;
-    right: 0px;
-    width: 7px;
-    height: 7px;
-    background-color: #ef4444;
-    border-radius: 50%;
-}
-
 .profile-details {
     display: flex;
     flex-direction: column;
@@ -85,13 +75,6 @@ body {
     font-weight: 700;
     color: #64748b;
     margin-top: 1px;
-}
-
-.profile-avatar {
-    width: 36px;
-    height: 36px;
-    border-radius: 50%;
-    background: #e2e8f0;
 }
 /* Card Foundations */
 .card {
@@ -128,10 +111,6 @@ body {
     font-size: 26px;
     font-weight: 700;
     color: #0f172a;
-}
-
-.value-rejected {
-    color: #dc2626;
 }
 
 .metric-icon {
@@ -173,7 +152,7 @@ body {
     margin-bottom: 18px;
 }
 
-.widget-header h3, .alerts-widget h3 {
+.widget-header h3 {
     font-size: 16px;
     font-weight: 600;
     color: #1e293b;
@@ -225,55 +204,12 @@ tr:last-child td {
     display: inline-block;
 }
 
-.status-approved { background-color: #dcfce7; color: #16a34a; }
-.status-pending { background-color: #e0f7fa; color: #00838f; }
-.status-rejected { background-color: #fee2e2; color: #ef4444; }
-
 /* Alerts Right Panel Components */
 .alerts-widget {
     padding: 20px;
     display: flex;
     flex-direction: column;
     gap: 15px;
-}
-
-.alert-box {
-    border-radius: 8px;
-    padding: 15px;
-    border-left: 4px solid transparent;
-}
-
-.alert-warning {
-    background-color: #fffbeb;
-    border-left-color: #f59e0b;
-}
-
-.alert-danger {
-    background-color: #f0fdfa;
-    border-left-color: #0d9488;
-}
-
-.alert-title {
-    font-size: 13px;
-    font-weight: 700;
-    margin-bottom: 6px;
-    display: flex;
-    align-items: center;
-    gap: 6px;
-}
-
-.alert-warning .alert-title { color: #b45309; }
-.alert-danger .alert-title { color: #115e59; }
-
-.alert-desc {
-    font-size: 12px;
-    color: #334155;
-    margin-bottom: 4px;
-}
-
-.alert-subtext {
-    font-size: 11px;
-    color: #64748b;
 }
 
 /* Action Buttons Container Bar at bottom */
@@ -295,24 +231,10 @@ tr:last-child td {
     transition: all 0.2s;
     outline: none;
 }
-
-.btn-primary {
-    background-color: #006666;
-    color: #ffffff;
-    border: none;
-    box-shadow: 0 4px 10px rgba(0, 102, 102, 0.2);
-}
-
-.btn-primary:hover {
-    background-color: #004d4d;
-}
-
-.btn-secondary {
-    background-color: #ffffff;
-    color: #006666;
-    border: 1.5px solid #006666;
-}
-
-.btn-secondary:hover {
-    background-color: #f0fdfa;
-}
+/* Step 5B: real dashboard (db- = dashboard) */
+.db-link { text-decoration: none; color: inherit; }
+.db-link:hover { border-color: #008B8B; }
+.db-sub { font-size: 11px; color: #64748b; margin-top: 6px; }
+.db-recent { padding: 22px; }
+.db-ref { color: #008B8B; font-weight: 700; text-decoration: none; }
+.db-empty { font-size: 13px; color: #64748b; padding: 12px 0; }

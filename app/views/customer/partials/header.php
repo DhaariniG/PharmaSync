@@ -1,13 +1,16 @@
 <?php
+// The header is shared by every customer page, so it asks the models for
+// its own small numbers instead of every controller passing them in.
 $__user = $_SESSION['user'] ?? null;
-$__cartCount = 0;
-if (class_exists('Cart')) {
-    $__cartModel = new Cart();
-    $__cartCount = $__cartModel->count();
-}
+
+// Cart count from the database. Guests have no cart.
+$__cartCount = $__user ? (new CustomerCart())->count((int) Session::id()) : 0;
+
+// Active medicine names for the search suggestions (search-suggest.js).
+$__suggestions = (new CustomerMedicine())->suggestionList();
 $__unreadCount = 0;
-if ($__user && class_exists('Notification')) {   // guests have no inbox
-    $__unreadCount = (new Notification())->unreadCount();
+if ($__user) {   // guests have no inbox
+    $__unreadCount = (new CustomerNotification())->unreadCount((int) Session::id());
 }
 // Current path, with the install folder AND the /customer segment removed,
 // so the nav rules in sidebar.php stay written as '/orders', '/profile' etc.
@@ -16,7 +19,7 @@ $base = rtrim(parse_url(BASE_URL, PHP_URL_PATH) ?? '', '/');
 if ($base !== '' && strpos($__currentPath, $base) === 0) {
     $__currentPath = substr($__currentPath, strlen($base));
 }
-$__rolePrefix = '/' . ROLE_SLUGS['Customer'];
+$__rolePrefix = '/' . ROLE_SLUGS[Status::ROLE_CUSTOMER];
 if (strpos($__currentPath, $__rolePrefix) === 0) {
     $__currentPath = substr($__currentPath, strlen($__rolePrefix));
 }
@@ -42,16 +45,17 @@ if ($__currentPath === '' || $__currentPath === false) {
     <header class="ps-topbar">
       <button class="btn btn-sm lg-hidden" type="button" id="psSidebarToggle"><?= icon('menu') ?></button>
 
-      <form action="<?= BASE_URL ?>/customer/search" method="GET" class="ps-search-wrap">
+      <form action="<?= e(url('/customer/search')) ?>" method="GET" class="ps-search-wrap relative">
         <?= icon('search', 'small') ?>
-        <input type="text" name="q" class="ps-search w-100" placeholder="Search medicines, orders...">
+        <input type="text" name="q" class="ps-search w-100" placeholder="Search medicines..." data-suggest data-product-url="<?= e(url('/customer/product/')) ?>">
+        <ul class="ps-suggest" hidden></ul>
       </form>
 
       <div class="ms-auto flex middle gap-3">
         <a href="<?= BASE_URL ?>/customer/cart" class="relative text-dark" title="Cart">
           <?= icon('shopping-cart', 'size-5') ?>
           <?php if ($__cartCount > 0): ?>
-            <span class="ps-cart-badge absolute"><?= $__cartCount ?></span>
+            <span class="ps-cart-badge absolute"><?= (int) $__cartCount ?></span>
           <?php endif; ?>
         </a>
         <?php if ($__user): ?>
@@ -63,7 +67,7 @@ if ($__currentPath === '' || $__currentPath === false) {
         <?php if ($__user): ?>
           <div class="ps-menu">
             <a class="flex middle gap-2 text-dark nounderline" href="#" role="button" data-menu-toggle>
-              <span class="hidden md-inline semibold small"><?= htmlspecialchars($__user['name']) ?></span>
+              <span class="hidden md-inline semibold small"><?= e($__user['name']) ?></span>
               <div class="ps-avatar sm"><?= function_exists('ps_initials') ? ps_initials($__user['name']) : '' ?></div>
             </a>
             <div class="ps-menu-list">
@@ -86,8 +90,8 @@ if ($__currentPath === '' || $__currentPath === false) {
 
     <?php if ($__flash = $_SESSION['flash'] ?? null): ?>
       <?php foreach ($__flash as $__type => $__msg): ?>
-        <div class="note note-<?= htmlspecialchars($__type) ?> show rounded-0 mb-0 text-center" data-autohide role="alert">
-          <?= htmlspecialchars($__msg) ?>
+        <div class="note note-<?= e($__type) ?> show rounded-0 mb-0 text-center" data-autohide role="alert">
+          <?= e($__msg) ?>
           <button type="button" class="close-x" data-dismiss-alert aria-label="Close"></button>
         </div>
       <?php endforeach; unset($_SESSION['flash']); endif; ?>

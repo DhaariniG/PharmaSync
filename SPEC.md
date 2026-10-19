@@ -45,7 +45,8 @@ NOT an actor: Sales Representative (removed).
    "Inventory Audit", and any Admin add-supplier / add-inventory /
    create-PO screens. The Admin **Audit Logs** page is a different
    thing and must be BUILT (section 4.3).
-7. Online payment = PayHere sandbox plus Cash on Delivery.
+7. Online payment = PayHere sandbox plus Cash on Delivery. (Step 4B:
+   cash only; PayHere comes in Step 4D, see decision 17.)
 8. Status words come from the schema (section 3), not the documents.
 9. Soft delete only: medicines and user accounts are set Inactive,
    never hard-deleted.
@@ -56,6 +57,66 @@ NOT an actor: Sales Representative (removed).
     wire them to the database until Step 7, unless the user says so.
 13. PHPMailer and the Lucide icon file are APPROVED (supervisor
     permission). Keep them. Reset-password email keeps using PHPMailer.
+14. Delivery Partner scope is limited to the Proposal use cases and the
+    Interim Report scope. No earnings, withdrawals, payouts, document
+    upload, support pages, route optimization, or delivery audit log.
+15. Every module is limited to the Proposal and Interim Report scope.
+    Customer promo codes, save-for-later, delivery-slot picker and
+    reschedule, download-my-data and close-account are removed.
+16. **Price rule:** the price a customer sees and pays (online and at the
+    POS counter) is `medicines.unit_price`. `stock_batches.selling_price`
+    is informational only.
+17. **Online orders (Step 4B):**
+    - Every online order starts as `Pending_review`. The Pharmacist
+      reviews and prepares EVERY order, OTC or Rx.
+    - An order with Rx items is linked to ONE prescription
+      (`online_orders.prescription_id`): Approved, for the same person
+      (`family_member_id`, NULL = the account holder), `valid_until` in
+      the future, and not used by another order that is not Cancelled
+      or Rejected.
+    - No delivery fee in this version (`delivery_fee` = 0).
+    - Payment for now: Cash on Delivery (delivery orders) or Cash at
+      pickup (pickup orders) = a `payments` row, method Cash, status
+      Pending, amount = order total. No card or online option is shown
+      until Step 4D (PayHere sandbox).
+    - Delivered delivery orders become `Completed` when the customer
+      presses "Confirm receipt".
+18. **Not built:** customer approval of substitutes (the pharmacist
+    decides, decision 19) and more than one file per prescription.
+19. **Substitution (Step 5A):** the pharmacist's decision, with no
+    customer approval step. For an out-of-stock item the pharmacist may
+    pick an in-stock Active medicine with the same generic name; the item
+    becomes `Substitute_approved` (`substitute_medicine_id`,
+    `substitute_decision = Approved`) and the customer is told in the
+    approval notification.
+20. **Approving needs at least one item.** Items that are out of stock and
+    have no substitute are saved as `Awaiting_restock`; approval is still
+    allowed.
+21. **Drug interactions never block on their own:** the pharmacist must
+    remove or substitute an item, or write an override justification
+    (required text), which is saved in `pharmacist_notes`.
+22. **Validity:** approval sets `approved_at = now` and
+    `valid_until = now + prescription_valid_hours` (SystemSetting).
+23. **Notifications:** new code writes them through the shared
+    `Notification` model (`send`, `sendToRole`, `sendToCustomer`), inside
+    the caller's transaction. Every Active pharmacist is notified of a new
+    prescription and a new online order.
+24. **Online order fulfilment (Step 5B):**
+    - Flow: `Pending_review` -> `Approved` (or `Rejected`, reason
+      required) -> `Preparing` (stock is allocated here, FEFO) ->
+      `Ready_for_pickup` or `Ready_for_dispatch` (a Pending `deliveries`
+      row is created) -> pickup: `Completed` at handover; delivery: the
+      Delivery Partner flow (Step 6).
+    - The pharmacist may reject from `Pending_review` or `Approved`
+      (no stock allocated yet). Once an order is `Preparing` it cannot be
+      rejected or cancelled.
+    - A shortage is handled by the pharmacist reducing or removing the
+      short line (total, tax and the pending payment are recomputed and
+      the customer is told), never by silently shipping less. An order
+      with no line left is rejected instead.
+    - Pickup handover: payment Cash -> `Successful`, `collected_by` =
+      the pharmacist, `collected_at` = now. A representative's name goes
+      into `online_orders.notes`.
 
 ---
 
@@ -68,7 +129,7 @@ Use shared constants in code.
 |---|---|
 | Prescription | Pending, Approved, Prepared, Rejected (rejection needs a note; approval is valid 24 hours) |
 | Prescription item | Pending, Available, Substitute_suggested, Substitute_approved, Awaiting_restock |
-| Online order | Pending_review, Approved, Preparing, **Ready_for_dispatch (NEW, delivery order waiting for a partner)**, Ready_for_pickup, Dispatched, Delivered, Rejected, **Cancelled (NEW)**, **Completed (NEW, pickup handed over)**. Delivery flow: Preparing -> Ready_for_dispatch -> Dispatched -> Delivered. Pickup flow: Preparing -> Ready_for_pickup -> Completed. |
+| Online order | Pending_review, Approved, Preparing, **Ready_for_dispatch (NEW, delivery order waiting for a partner)**, Ready_for_pickup, Dispatched, Delivered, Rejected, **Cancelled (NEW)**, **Completed (NEW, pickup handed over, or delivery receipt confirmed by the customer)**. Every order starts Pending_review. Delivery flow: Pending_review -> Approved -> Preparing -> Ready_for_dispatch -> Dispatched -> Delivered -> Completed (customer confirms receipt). Pickup flow: Pending_review -> Approved -> Preparing -> Ready_for_pickup -> Completed. Cancelled: by the customer, only from Pending_review or Approved. |
 | Delivery | Pending, Assigned, Accepted, In_transit, Delivered, Failed (Failed = attempted; reason goes in a delivery issue report) |
 | Payment status | Pending, Successful, Failed, Refunded (Successful = paid) |
 | Payment method | Cash, Card, Online_Gateway (COD uses Cash) |
@@ -92,7 +153,7 @@ State comes from the Step 0 audit (Oct 2026).
   forgot/reset password, hashing, role redirect, guards.
 - [DONE] Reset password works through PHPMailer (approved library).
 - Profile for every role: name, email, phone, change password.
-  [TODO] Inventory Manager, Delivery, Admin profiles are static or missing.
+  [DONE] Customer (4C), Inventory Manager, Admin. [TODO] Delivery Partner (Step 6).
 
 ### 4.2 Inventory Manager (16 screens: 3 on DB, 13 static)
 - [DONE] Medicines list, add, edit on the database.
@@ -131,78 +192,137 @@ State comes from the Step 0 audit (Oct 2026).
   movement, expiry, user activity, delivery), settings, profile.
 - [NEW] View customer feedback/complaints.
 
-### 4.4 Customer (17 screens: 3 on DB, 3 mixed, 11 session/sample data)
-- [DONE] Profile, family members, addresses, settings (database).
-- [TODO] Catalog, search (with plain-JS suggestion dropdown), product
-  page, alternates, home (top-selling, popular, available): move from
-  `CustomerMedicine::seed()` to the `medicines` + `stock_batches` tables.
-  OTC and Rx marked.
-- [TODO] Cart on the database (`carts`, `cart_items`). Login required to
+### 4.4 Customer (complete except PayHere, Step 4D)
+- [DONE 4C] Profile: name, email (unique), phone saved to `users` through
+  the shared `User::updateProfile()`; change password through
+  `User::changePassword()` (current password required, min 8).
+- [DONE 4C] Family members (add, edit, remove; a member named on an
+  order or prescription cannot be removed, because `family_members` has
+  no status column) and addresses (orders keep a text copy, so removing
+  an address never changes an order). Allergy/condition flags kept.
+- [DONE 4C] Settings: only `customer_settings` (order and prescription
+  notification switches; they decide whether those messages are sent).
+- [DONE 4A] Catalog, search (with plain-JS suggestion dropdown), product
+  page, alternates, home (top-selling, popular, available) on the
+  `medicines` + `stock_batches` tables. OTC and Rx marked.
+- [DONE 4A] Cart on the database (`carts`, `cart_items`). Login required to
   add. Quantity cannot exceed available stock.
-- [FIX] Prescription upload: file saves, but the record goes to the
-  session. Save to `prescriptions` (+ items). JPG/PNG/PDF, max 5 MB,
-  optional notes, status Pending.
-- [TODO] Prescription status and history from the database.
-- [TODO] Checkout -> `online_orders`, `online_order_items`, `payments`.
-  Pickup or Delivery, address, family member (proxy order),
-  PayHere sandbox or Cash on Delivery. Prescription items need an
-  Approved, unexpired (24 h) prescription.
-- [TODO] Orders: list, detail, track, cancel before processing, confirm
-  receipt, digital receipt, reorder.
-- [NEW] "Notify me when available" on out-of-stock medicines
+- REMOVED (decision 15): promo codes, save-for-later (4A),
+  delivery-slot picker and reschedule, download-my-data and
+  close-account (4B). All code is gone.
+- [DONE 4B] Prescription upload to `prescriptions`: for the customer or
+  a family member, one file (JPG/PNG/PDF, max 5 MB, extension AND real
+  content checked), random file name in `storage/prescriptions/`,
+  optional customer note (`customer_notes`, migration 015), status
+  Pending.
+- [DONE 4B] Prescription history (10 per page), detail, and the image
+  served by a controller to its owner only.
+- [DONE 4B] Checkout -> `online_orders` (Pending_review),
+  `online_order_items` (batch_id NULL), `payments` (Cash, Pending), in
+  one transaction. Pickup or Delivery, saved address, family member
+  (proxy order). Rx items need an Approved prescription for the same
+  person, still valid, not used by another live order (decision 17).
+- [TODO 4D] PayHere sandbox as a second payment option.
+- [DONE 4B] Orders: list (status filter, 10 per page), detail with
+  progress line, cancel (Pending_review / Approved only), confirm
+  receipt (Delivered -> Completed), printable receipt, reorder.
+- [DONE 4B] Dashboard on real data.
+- [DONE 4A] "Notify me when available" on out-of-stock medicines
   (one pending request per customer per medicine).
-- [TODO] Notifications from the `notifications` table.
-- [NEW] Submit feedback / complaints.
+- [DONE 4C] Notifications from the `notifications` table (10 per page,
+  mark read, mark all read, unread badge). Written for: order received,
+  order cancelled, prescription received (4C), back in stock (Inventory
+  Manager). The Pharmacist and Delivery steps must add: prescription
+  approved / rejected, order status changes, delivery assigned / out
+  for delivery / delivered / failed (use `CustomerNotification::notify()`).
+- [DONE 4C] Submit feedback / complaints (`feedback`), optional own
+  order, list of own submissions with Pending / Resolved.
 
-### 4.5 Pharmacist (16 screens: 7 on DB, 9 static, 1 orphan view)
+### 4.5 Pharmacist
 - [DONE] POS sale create/store, history, edit, details on the database;
   stock is deducted and `stock_changes` written.
-- [FIX] POS: remove the hardcoded fallback order on the "completed"
-  screen and the default names ("Sarah Jenkins", "Paracetamol") on the
-  bill. Only sell Active medicines (already done).
-- [FIX] Prescription queue works; Prescription review is static ->
-  load the real prescription by id.
-- [TODO] Verify or reject prescription (rejection note required),
-  edit quantities, suggest/approve substitute, set `valid_until`
-  (24 h from approval).
-- [TODO] Drug interaction warning from `drug_interactions`
-  (override needs a written justification, saved in the notes).
-- [TODO] Orders: list, details, verify availability, prepare, update
-  status. Preparing allocates and deducts stock by **FEFO** (see
-  section 6, rule 2) and writes `stock_changes`. A prepared Delivery
-  order becomes Ready_for_dispatch (and gets a Pending `deliveries`
-  row); a prepared Pickup order becomes Ready_for_pickup.
-- [TODO] In-store pickup: find order by reference or customer name,
-  mark Completed with timestamp.
-- [TODO] Medicines (read-only search), notifications, dashboard,
-  settings save (currently "not implemented").
-- Orphan view `pharmacist/medicine/availability.php`: wire or delete.
-- View delivery issue reports.
+- [DONE 5A] POS: no fallback order on the "completed" screen and no
+  default names on the bill; a missing sale is a 404. Only Active
+  medicines are sold.
+- [DONE 5A] Prescription queue: Pending first (oldest first), status
+  filter, search by customer or family member name, 10 per page.
+- [DONE 5A] Review screen on the database: the file (shared
+  `PrescriptionFile` helper), who it is for, the customer's note, the
+  patient's allergies and conditions; add/remove prescribed medicines
+  (quantity, dosage, instructions) with live sellable stock.
+- [DONE 5A] Substitute (Alternative Review): same generic name, Active,
+  in stock; pharmacist's decision (decision 19).
+- [DONE 5A] Drug interaction warning from `drug_interactions` (override
+  needs a written justification, saved in the notes; decision 21).
+- [DONE 5A] Approve (at least one item; valid_until from the setting)
+  or Reject (reason required), one transaction each, audit log, customer
+  notified. Only Pending prescriptions can change.
+- [DONE 5A] Medicines: read-only list (search, category, Rx/OTC, stock,
+  price, in-stock alternates). The orphan `availability.php` was deleted.
+- [DONE 5B] Online orders: list (Pending_review first, status / type
+  filters, search by reference or customer, 10 per page) and details
+  (items with batches, prescription and what it allows, patient's
+  allergies and conditions, interaction warning, payment, delivery and
+  its issues, read only).
+- [DONE 5B] Approve (Rx lines re-checked against the prescription,
+  medicines Active) / Reject (reason required, from Pending_review or
+  Approved; frees the prescription).
+- [DONE 5B] Start preparing: **FEFO** allocation in one transaction with
+  row locks (section 6, rule 2): items split per batch, batches reduced
+  (Depleted at 0), one `stock_changes` row per batch. A shortage changes
+  nothing; the pharmacist reduces or removes the short line (totals and
+  pending payment recomputed, customer notified) and tries again.
+- [DONE 5B] Mark ready: Pickup -> Ready_for_pickup; Delivery ->
+  Ready_for_dispatch + a Pending `deliveries` row; the prescription
+  becomes Prepared.
+- [DONE 5B] In-store pickup: find by reference or customer name, hand
+  over -> Completed, cash payment Successful (collected_by, collected_at),
+  representative's name in the order notes.
+- [DONE 5B] Printable invoice (window.print + @media print).
+- [DONE 5B] Dashboard (real numbers, each card links to its list),
+  Notifications (own rows, mark read / all read, unread badge in the top
+  bar, live "needs attention" counts), Profile & Settings (name, email,
+  phone, password through the shared User model; licence read only).
+- [DONE 5B, per order] Delivery issue reports are shown read only on the
+  order details. [TODO Step 6] A list of all reported issues once the
+  Delivery Partner can report them.
+- [TODO Step 7] Pharmacist sales report (section 7 says Pharmacist:
+  sales).
 
-### 4.5b Delivery Partner (18 screens, all static)
-Core screens to wire to the database:
-- [TODO] Dashboard, assigned deliveries (filter, search), accept,
-  delivery details, order detail, update status, confirm completion
-  (sets delivered time and the order to Delivered), delivery history,
-  notifications.
-- [TODO] Cash on Delivery: confirm payment collected -> payment
-  Successful with amount and time.
+### 4.5b Delivery Partner (7 screens: 6 static, 1 missing)
+Scope is fixed by section 2, decision 14. Screens:
+- [TODO] Dashboard.
+- [TODO] Deliveries: the partner's assigned deliveries (filter, search).
+- [TODO] Delivery Details (`order-detail`): order reference, customer
+  name, delivery address, customer contact number, medicines.
+- [TODO] Delivery History: past deliveries with their COD collection.
+- [NEW] Notifications (screen does not exist yet; Step 6 creates it).
+- [TODO] Profile and Edit Profile (own profile only).
+
+Actions on Delivery Details:
+- [TODO] Accept assignment (Assigned -> Accepted).
+- [TODO] Update status: In_transit, Delivered, Failed.
+- [TODO] Confirm completion, with an optional receiver name (sets the
+  delivered time and the order to Delivered). The receiver name is
+  stored in `deliveries.notes`.
+- [TODO] Confirm COD payment collected: amount, time, optional
+  discrepancy note -> payment Successful. The discrepancy note is
+  stored in `deliveries.notes`.
 - [NEW] Report delivery issue (type + description) -> delivery Failed;
   Admin sees it.
-- [TODO] Profile and edit profile.
-Everything else on the 18 is an extra (section 5).
+- Show the customer's contact number.
 
 ---
 
 ## 5. Extras (exist in code, not in the documents)
 
 Do not delete. Do not wire until Step 7 unless the user asks.
-- Admin: orders/create, orders/urgent, deliveries/optimize.
-- Delivery: earnings, earnings report, withdraw, payment history,
-  add payout method, upload document, audit log, support, privacy, terms.
-- Customer: promo codes, save-for-later, delivery-slot picker and
-  reschedule, allergy/condition flags, customer approving a
-  substitute, download data, close account.
+- Admin: orders/create, orders/urgent.
+- Customer: allergy/condition flags. (Customer approving a substitute
+  is NOT built, decision 18.)
+- Removed by decision 15 (not extras any more): Customer promo codes,
+  save-for-later, delivery-slot picker and reschedule, download data,
+  close account.
 - Pharmacist: sale edit / cancel / refund (already on the database;
   leave as is).
 At Step 7 the user decides per extra: wire it, leave it static and
@@ -226,14 +346,18 @@ label it, or remove it.
    rows, one per batch. Every deduction writes a `stock_changes` row
    (`Sale`, `reference_type = 'Online_Order'`).
 3. A prescription medicine is ordered online only with an Approved,
-   unexpired prescription.
+   unexpired prescription for the same person, that lists it (or its
+   approved substitute), in at most the prescribed quantity, and that no
+   other live order uses.
 4. Purchase order: Inventory Manager raises (Pending) -> Admin approves
    or rejects -> Inventory Manager receives stock against it (Received).
 5. Delivery: Pharmacist prepares the order -> order Ready_for_dispatch
    and a `deliveries` row with status Pending is created -> Admin
    assigns a Delivery Partner (delivery Assigned) -> partner accepts
    (Accepted) -> In_transit (order becomes Dispatched) -> Delivered
-   (order becomes Delivered), or Failed with an issue report.
+   (order becomes Delivered), or Failed with an issue report. The
+   customer then presses "Confirm receipt" and the order becomes
+   Completed.
    COD: payment becomes Successful only when the partner confirms
    collection.
 6. Pickup: Pharmacist prepares the order -> Ready_for_pickup ->

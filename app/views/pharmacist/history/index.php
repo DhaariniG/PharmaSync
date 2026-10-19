@@ -42,8 +42,8 @@
 <td>
     <?php 
         $statusClass = 'completed';
-        if ($row['status'] === 'Cancelled') $statusClass = 'cancelled';
-        if ($row['status'] === 'Refunded') $statusClass = 'refunded';
+        if ($row['status'] === PhysicalSale::LABEL_CANCELLED) $statusClass = 'cancelled';
+        if ($row['status'] === PhysicalSale::LABEL_REFUNDED) $statusClass = 'refunded';
     ?>
     <span class="status-tag <?= $statusClass ?>">
         <?= e($row['status']) ?>
@@ -60,7 +60,7 @@
                 <i data-lucide="file-text" class="action-icon"></i> View Details
             </a>
 
-            <?php if ($row['status'] !== 'Cancelled' && $row['status'] !== 'Refunded'): ?>
+            <?php if ($row['status'] !== PhysicalSale::LABEL_CANCELLED && $row['status'] !== PhysicalSale::LABEL_REFUNDED): ?>
                 <!-- Edit Order -->
                 <a href="<?= url('/pharmacist/sales/' . (int) $row['raw_id'] . '/edit') ?>" class="btn-action-edit" title="Edit Quantities">
                     <i data-lucide="edit-3" class="action-icon"></i> Edit
@@ -117,7 +117,7 @@
         // Cancel / Refund Prompt Handler
         function handleCancellation(form, orderId) {
             const isCancel = confirm("Click OK to mark Order #POS-" + orderId + " as CANCELLED (Inventory Restored).\nClick Cancel to mark as REFUNDED.");
-            const actionType = isCancel ? 'Cancelled' : 'Refunded';
+            const actionType = isCancel ? '<?= e(PhysicalSale::LABEL_CANCELLED) ?>' : '<?= e(PhysicalSale::LABEL_REFUNDED) ?>';
             
             const reason = prompt("Enter reason for " + actionType.toLowerCase() + " order #POS-" + orderId + ":", "Customer request at counter");
             

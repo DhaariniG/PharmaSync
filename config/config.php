@@ -103,52 +103,10 @@ define('DB_USER',    'root');
 define('DB_PASS',    '');            // default XAMPP root has no password
 define('DB_CHARSET', 'utf8mb4');
 
-/*
- * TODO(step 4): delete SEED_VERSION, DEMO_CUSTOMER_ID and
- * SEEDED_SESSION_KEYS once the last session model (Cart, Order,
- * Prescription, CustomerMedicine, Notification) reads from MySQL.
- *
- * Those models still keep sample data in the session, and only seed when
- * their session key is empty. An old browser session therefore keeps
- * serving data in the OLD shape after a seed changes.
- *
- * Bump this number whenever you change the shape of any seed array. Sessions
- * on an older number are re-seeded on their next request.
- */
-define('SEED_VERSION', 3);
-
-/*
- * The account the customer sample data (orders, prescriptions, family,
- * addresses) belongs to - customer@pharmasync.com in the demo accounts.
- * Other accounts start with an empty module.
- */
-define('DEMO_CUSTOMER_ID', 1);
-
-/*
- * Session keys that get cleared when SEED_VERSION changes. Add your own
- * module's keys here. 'user' and 'csrf_token' are deliberately NOT in this
- * list, so a re-seed never signs anyone out or breaks an open form.
- */
-define('SEEDED_SESSION_KEYS', [
-    // customer
-    'orders', 'prescriptions', 'notifications',
-    'cart', 'saved_for_later', 'promo_code', 'recently_viewed',
-    'reorder_prescription_id',
-    // Add the session keys your own models seed, grouped by module, e.g.
-    //   // pharmacist
-    //   'dispense_queue',
-]);
-
 /* ==========================================================================
    5. Uploads
    ========================================================================== */
 define('PRESCRIPTION_MAX_SIZE',      5 * 1024 * 1024);   // 5 MB
-define('PRESCRIPTION_ALLOWED_TYPES', ['image/jpeg', 'image/png', 'application/pdf']);
-define('PRESCRIPTION_MIME_EXT', [
-    'image/jpeg'      => 'jpg',
-    'image/png'       => 'png',
-    'application/pdf' => 'pdf',
-]);
 
 /** Medicine photos and other images that ARE served straight from public/. */
 define('MAX_UPLOAD_BYTES',   5 * 1024 * 1024);
@@ -157,8 +115,7 @@ define('ALLOWED_IMAGE_MIME', ['image/jpeg', 'image/png', 'image/webp']);
 /* ==========================================================================
    6. Business rules (shared - pharmacist and delivery read these too)
    ========================================================================== */
-define('DELIVERY_FEE', 150.00);
-define('TAX_RATE',     0.02);
+define('TAX_RATE',     0.02);   // no delivery fee in this version (SPEC decision 17)
 define('CURRENCY',     'Rs.');
 
 /* A batch that expires within this many days shows on Expiry Alerts. */
@@ -169,8 +126,6 @@ define('STORE_NAME',    'PharmaSync Pharmacy - Colombo');
 define('STORE_ADDRESS', '12 Galle Road, Colombo 03');
 define('STORE_PHONE',   '+94 11 234 5678');
 define('STORE_HOURS',   'Mon-Sat 8:00 AM - 8:00 PM | Sun 9:00 AM - 5:00 PM');
-define('STORE_PICKUP_HOURS',      [9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]); // Mon-Sat
-define('STORE_PICKUP_HOURS_SUN',  [9, 10, 11, 12, 13, 14, 15, 16]);             // Sunday
 define('STORE_PICKUP_PREP_HOURS', 2);
 
 /* ==========================================================================

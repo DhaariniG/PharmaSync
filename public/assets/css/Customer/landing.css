@@ -210,7 +210,6 @@
   gap: 10px 14px;
   margin-top: 20px;
 }
-.lp-or { color: var(--lp-muted); font-size: .9rem; }
 
 .lp-link-strong {
   display: inline-flex;
@@ -629,3 +628,8 @@
 @media (prefers-reduced-motion: reduce) {
   .lp-stamp { animation: none; }
 }
+
+/* The landing search box holds the suggestion list (search-suggest.js). */
+.lp-search-field { position: relative; flex: 1; min-width: 0; }
+.lp-search-field input { width: 100%; }
+.lp-popular + .lp-popular { padding-top: 0; }

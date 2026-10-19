@@ -1,46 +1,277 @@
 <?php
 /**
- * PharmacistOrderController - order screens and confirmation mock-ups.
+ * PharmacistOrderController - online orders: review, preparing (FEFO),
+ * ready, pickup handover, invoice.
+ *
+ *   index()          GET  /pharmacist/orders?status=&method=&q=&page=
+ *   show()           GET  /pharmacist/orders/{id}
+ *   approve()        POST /pharmacist/orders/{id}/approve
+ *   reject()         POST /pharmacist/orders/{id}/reject          (reason required)
+ *   startPreparing() POST /pharmacist/orders/{id}/prepare         (FEFO, one transaction)
+ *   reduceLine()     POST /pharmacist/orders/{id}/items/{item}/reduce
+ *   removeLine()     POST /pharmacist/orders/{id}/items/{item}/remove
+ *   markReady()      POST /pharmacist/orders/{id}/ready
+ *   invoice()        GET  /pharmacist/orders/{id}/invoice         (printable)
+ *   pickup()         GET  /pharmacist/pickup?q=                   ready pickup orders
+ *   handover()       POST /pharmacist/orders/{id}/handover
+ *
+ * Every rule and transaction is in PharmacistOrder; this controller
+ * checks the form, reports the result and writes the audit row.
  */
-class PharmacistOrderController extends Controller
+class PharmacistOrderController extends PharmacistBaseController
 {
-    protected string $viewBase = 'pharmacist';
-
-    /** GET /pharmacist/orders/confirmation */
-    public function confirmation(): void
+    public function index(): void
     {
-        $this->requireRole('Pharmacist');
+        $this->requireRole(Status::ROLE_PHARMACIST);
 
-        $this->renderBare('order.confirmation', [
-            'page_title'      => 'Order Confirmation',
-            'active_page'     => 'prescriptions',
-            'page_css'        => 'orderConfirmation.css',
+        $status = (string) $this->input('status', '');
+        $method = (string) $this->input('method', '');
+        $filters = [
+            'status' => in_array($status, Status::ORDER_STATUSES, true) ? $status : '',
+            'method' => in_array($method, Status::DELIVERY_METHODS, true) ? $method : '',
+            'q'      => mb_substr($this->text('q'), 0, 100),
+        ];
+
+        $model = new PharmacistOrder();
+        $total = $model->count($filters);
+        $pages = max(1, (int) ceil($total / PharmacistOrder::PER_PAGE));
+        $page  = min(max(1, (int) $this->input('page', 1)), $pages);
+
+        $this->render('order.index', [
+            'orders'          => $model->list($filters, PharmacistOrder::PER_PAGE, ($page - 1) * PharmacistOrder::PER_PAGE),
+            'filters'         => $filters,
+            'page'            => $page,
+            'pages'           => $pages,
+            'total'           => $total,
+            'page_title'      => 'Online Orders',
+            'active_page'     => 'orders',
+            'page_css'        => 'orderList.css',
             'container_class' => 'dashboard-container',
         ]);
     }
 
-    /** GET /pharmacist/orders/details */
-    public function details(): void
+    public function show($id): void
     {
-        $this->requireRole('Pharmacist');
+        $this->requireRole(Status::ROLE_PHARMACIST);
+
+        $model = new PharmacistOrder();
+        $order = $this->findOr404($model, $id);
+        $items = $model->items((int) $order['order_id']);
 
         $this->render('order.details', [
-            'page_title'  => 'Order Details',
-            'active_page' => 'prescriptions',
-            'page_css'    => 'orderDetails.css',
+            'order'           => $order,
+            'items'           => $items,
+            'shortages'       => in_array($order['status'], PharmacistOrder::ADJUSTABLE, true) ? $model->shortages((int) $order['order_id']) : [],
+            'interactions'    => (new PharmacistPrescription())->interactionsAmong(array_column($items, 'medicine_id')),
+            'flags'           => (new PharmacistPrescription())->healthFlags($order),
+            'rxLines'         => $model->prescriptionLines($order['prescription_id'] === null ? null : (int) $order['prescription_id']),
+            'issues'          => $model->deliveryIssues($order['delivery_id'] === null ? null : (int) $order['delivery_id']),
+            'page_title'      => 'Order ' . $order['order_reference'],
+            'active_page'     => 'orders',
+            'page_css'        => 'orderDetails.css',
+            'container_class' => 'container',
         ]);
     }
 
-    /** GET /pharmacist/orders/process (draws its own top bar) */
-    public function process(): void
+    public function approve($id): void
     {
-        $this->requireRole('Pharmacist');
+        $this->requireRole(Status::ROLE_PHARMACIST);
+        $this->verifyCsrf();
 
-        $this->render('order.process', [
-            'page_title'  => 'Process Order',
-            'active_page' => 'prescriptions',
-            'page_css'    => 'physicalSale.css',
-            'show_topbar' => false,
+        $order = $this->findOr404(new PharmacistOrder(), $id);
+        $this->run($order, function () use ($order) {
+            (new PharmacistOrder())->approve((int) $order['order_id']);
+            $this->audit(Status::ACTION_APPROVE, 'Approved order ' . $order['order_reference']);
+            return 'Order approved. The customer was notified.';
+        });
+    }
+
+    public function reject($id): void
+    {
+        $this->requireRole(Status::ROLE_PHARMACIST);
+        $this->verifyCsrf();
+
+        $order  = $this->findOr404(new PharmacistOrder(), $id);
+        $reason = $this->text('reason');
+        if ($reason === '') {
+            $this->back($order, 'error', 'A reason is required to reject an order.');
+        }
+        if (mb_strlen($reason) > PharmacistOrder::NOTES_MAX) {
+            $this->back($order, 'error', 'The reason can be at most ' . PharmacistOrder::NOTES_MAX . ' characters.');
+        }
+
+        $this->run($order, function () use ($order, $reason) {
+            (new PharmacistOrder())->reject((int) $order['order_id'], $reason);
+            $this->audit(Status::ACTION_REJECT, 'Rejected order ' . $order['order_reference']);
+            return 'Order rejected. The customer was notified with your reason.';
+        });
+    }
+
+    public function startPreparing($id): void
+    {
+        $this->requireRole(Status::ROLE_PHARMACIST);
+        $this->verifyCsrf();
+
+        $order = $this->findOr404(new PharmacistOrder(), $id);
+        try {
+            $result = (new PharmacistOrder())->startPreparing((int) $order['order_id'], (int) Session::id());
+        } catch (RuntimeException $e) {
+            $this->back($order, 'error', $e->getMessage());
+        } catch (Throwable $e) {
+            error_log('Start preparing failed: ' . $e->getMessage());
+            $this->back($order, 'error', 'Preparing could not start. Nothing was changed.');
+        }
+
+        if (!$result['ok']) {
+            $parts = [];
+            foreach ($result['shortages'] as $s) {
+                $parts[] = $s['medicine_name'] . ' short by ' . $s['short'] . ' (ordered ' . $s['quantity'] . ', in stock ' . $s['stock'] . ')';
+            }
+            $this->back($order, 'error', 'Not enough stock, nothing was changed: ' . implode('; ', $parts)
+                . '. Reduce or remove the short lines below, then try again.');
+        }
+
+        $this->audit(Status::ACTION_UPDATE, 'Started preparing order ' . $order['order_reference'] . ' (FEFO stock allocated)');
+        $this->back($order, 'success', 'Stock allocated (FEFO). Use the packing list below. The customer was notified.');
+    }
+
+    public function reduceLine($id, $itemId): void
+    {
+        $this->requireRole(Status::ROLE_PHARMACIST);
+        $this->verifyCsrf();
+
+        $order    = $this->findOr404(new PharmacistOrder(), $id);
+        $quantity = (int) $this->input('quantity', 0);
+
+        $this->run($order, function () use ($order, $itemId, $quantity) {
+            $text = (new PharmacistOrder())->reduceLine((int) $order['order_id'], (int) $itemId, $quantity);
+            $this->audit(Status::ACTION_UPDATE, 'Order ' . $order['order_reference'] . ': ' . $text);
+            return $text . '. Total and payment updated; the customer was notified.';
+        });
+    }
+
+    public function removeLine($id, $itemId): void
+    {
+        $this->requireRole(Status::ROLE_PHARMACIST);
+        $this->verifyCsrf();
+
+        $order = $this->findOr404(new PharmacistOrder(), $id);
+        $this->run($order, function () use ($order, $itemId) {
+            $text = (new PharmacistOrder())->removeLine((int) $order['order_id'], (int) $itemId);
+            $this->audit(Status::ACTION_UPDATE, 'Order ' . $order['order_reference'] . ': ' . $text);
+            return $text . '. Total and payment updated; the customer was notified.';
+        });
+    }
+
+    public function markReady($id): void
+    {
+        $this->requireRole(Status::ROLE_PHARMACIST);
+        $this->verifyCsrf();
+
+        $order = $this->findOr404(new PharmacistOrder(), $id);
+        $this->run($order, function () use ($order) {
+            (new PharmacistOrder())->markReady((int) $order['order_id']);
+            $isPickup = $order['delivery_method'] === Status::METHOD_PICKUP;
+            $this->audit(Status::ACTION_UPDATE, 'Order ' . $order['order_reference'] . ' marked ready for ' . ($isPickup ? 'pickup' : 'dispatch'));
+            return $isPickup
+                ? 'Ready for pickup. The customer was notified.'
+                : 'Ready for dispatch. A delivery record was created; the Admin assigns a partner.';
+        });
+    }
+
+    public function invoice($id): void
+    {
+        $this->requireRole(Status::ROLE_PHARMACIST);
+
+        $model = new PharmacistOrder();
+        $order = $this->findOr404($model, $id);
+        if (in_array($order['status'], [Status::ORDER_REJECTED, Status::ORDER_CANCELLED], true)) {
+            $this->back($order, 'error', 'There is no invoice for a rejected or cancelled order.');
+        }
+
+        $this->renderBare('order.invoice', [
+            'order' => $order,
+            'items' => $model->items((int) $order['order_id']),
         ]);
+    }
+
+    public function pickup(): void
+    {
+        $this->requireRole(Status::ROLE_PHARMACIST);
+
+        $q = mb_substr($this->text('q'), 0, 100);
+
+        $this->render('order.pickup', [
+            'orders'          => (new PharmacistOrder())->readyPickups($q),
+            'q'               => $q,
+            'page_title'      => 'Pickup Handover',
+            'active_page'     => 'pickup',
+            'page_css'        => 'processOrder.css',
+            'container_class' => 'container',
+        ]);
+    }
+
+    public function handover($id): void
+    {
+        $this->requireRole(Status::ROLE_PHARMACIST);
+        $this->verifyCsrf();
+
+        $order          = $this->findOr404(new PharmacistOrder(), $id);
+        $representative = mb_substr($this->text('representative'), 0, 100);
+
+        try {
+            (new PharmacistOrder())->handover((int) $order['order_id'], (int) Session::id(), $representative);
+        } catch (RuntimeException $e) {
+            $this->flash('error', $e->getMessage());
+            $this->redirect('/pharmacist/pickup');
+        } catch (Throwable $e) {
+            error_log('Handover failed: ' . $e->getMessage());
+            $this->flash('error', 'The handover could not be saved. Nothing was changed.');
+            $this->redirect('/pharmacist/pickup');
+        }
+
+        $this->audit(Status::ACTION_UPDATE, 'Handed over order ' . $order['order_reference']
+            . ($representative !== '' ? ' to ' . $representative : '') . '; cash collected');
+        $this->flash('success', 'Order ' . $order['order_reference'] . ' handed over and payment recorded.');
+        $this->redirect('/pharmacist/pickup');
+    }
+
+    /* ------------------------------------------------------------------ */
+
+    private function findOr404(PharmacistOrder $model, $id): array
+    {
+        $order = $model->find((int) $id);
+        if ($order === null) {
+            $this->notFound();
+        }
+        return $order;
+    }
+
+    /**
+     * Run one action: show its success message, or the rule message
+     * (RuntimeException), or a general error; then back to the order.
+     */
+    private function run(array $order, callable $action): void
+    {
+        try {
+            $message = $action();
+        } catch (RuntimeException $e) {
+            $this->back($order, 'error', $e->getMessage());
+        } catch (Throwable $e) {
+            error_log('Pharmacist order action failed: ' . $e->getMessage());
+            $this->back($order, 'error', 'That could not be saved. Nothing was changed.');
+        }
+        $this->back($order, 'success', $message);
+    }
+
+    private function back(array $order, string $type, string $message): void
+    {
+        $this->flash($type, $message);
+        $this->redirect('/pharmacist/orders/' . (int) $order['order_id']);
+    }
+
+    private function audit(string $action, string $description): void
+    {
+        (new AuditLog())->record($action, Status::MODULE_ORDER, $description);
     }
 }

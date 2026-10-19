@@ -82,3 +82,13 @@ button.nav-item {
     cursor: pointer;
     text-align: left;
 }
+
+/* Top bar bell with the unread count (partials/topbar.php), shared by every screen */
+.top-navbar .header-right-profile { display: flex; align-items: center; gap: 18px; }
+.top-navbar .notification-wrapper { position: relative; color: #475569; display: inline-flex; }
+.top-navbar .notification-wrapper i { width: 20px; height: 20px; }
+.topbar-badge {
+    position: absolute; top: -8px; right: -10px; min-width: 18px; height: 18px; padding: 0 5px;
+    border-radius: 999px; background: #dc2626; color: #ffffff; font-size: 11px; font-weight: 700;
+    display: inline-flex; align-items: center; justify-content: center;
+}

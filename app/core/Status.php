@@ -183,7 +183,10 @@ class Status
     public const FEEDBACK_STATUSES       = ['Pending', 'Resolved'];
 
     /* ---------- family_members / family_member_health_flags ---------- */
+    public const RELATIONSHIP_SELF = 'Self';   // the account holder's own family_members row
     public const RELATIONSHIPS = ['Self', 'Father', 'Mother', 'Spouse', 'Child', 'Sibling', 'Other'];
+    public const FLAG_ALLERGY   = 'allergy';     // lowercase in the schema
+    public const FLAG_CONDITION = 'condition';
     public const FLAG_TYPES    = ['allergy', 'condition'];   // lowercase in the schema
 
     /* ---------- audit_log.action ---------- */

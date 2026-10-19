@@ -5,47 +5,50 @@
   </div>
 </div>
 
-<div class="row g-4 mb-1">
-  <div class="col-lg-8">
-    <div class="ps-card p-4">
+<div class="row g-4 mb-4">
+  <div class="col-lg-7">
+    <div class="ps-card p-4 h-100">
       <div class="flex between middle mb-3">
         <h6 class="bold mb-0"><?= icon('id-card', 'me-2') ?>Personal Information</h6>
       </div>
-      <form method="POST" action="<?= BASE_URL ?>/customer/profile/update">
-          <?= csrf_field() ?>
+      <?php // Saved to the users table through the shared User::updateProfile(). ?>
+      <form method="POST" action="<?= e(url('/customer/profile/update')) ?>">
+        <?= csrf_field() ?>
         <div class="row g-3">
           <div class="col-md-6">
-            <label class="field-label small muted">Full Name</label>
-            <input type="text" name="name" class="field" value="<?= htmlspecialchars($user['name']) ?>">
+            <label class="field-label small muted" for="pName">Full name</label>
+            <input type="text" name="full_name" id="pName" class="field" maxlength="<?= (int) User::MAX_LENGTHS['full_name'] ?>" value="<?= e($account['full_name'] ?? '') ?>" required>
           </div>
           <div class="col-md-6">
-            <label class="field-label small muted">Email Address</label>
-            <input type="email" class="field" value="<?= htmlspecialchars($user['email']) ?>" disabled>
+            <label class="field-label small muted" for="pEmail">Email address</label>
+            <input type="email" name="email" id="pEmail" class="field" maxlength="<?= (int) User::MAX_LENGTHS['email'] ?>" value="<?= e($account['email'] ?? '') ?>" required>
           </div>
           <div class="col-md-6">
-            <label class="field-label small muted">Phone Number</label>
-            <input type="tel" name="phone" class="field" value="<?= htmlspecialchars($user['phone']) ?>">
-          </div>
-          <div class="col-md-6">
-            <label class="field-label small muted">Date of Birth</label>
-            <input type="text" class="field" value="<?= !empty($user['dob']) ? date('M j, Y', strtotime($user['dob'])) : 'Not set' ?>" disabled>
+            <label class="field-label small muted" for="pPhone">Phone number</label>
+            <input type="tel" name="phone" id="pPhone" class="field" maxlength="<?= (int) User::MAX_LENGTHS['phone'] ?>" value="<?= e($account['phone'] ?? '') ?>" required>
           </div>
         </div>
-        <button type="submit" class="btn btn-ps-primary mt-3"><?= icon('save', 'me-2') ?>Save Changes</button>
+        <button type="submit" class="btn btn-ps-primary mt-3"><?= icon('save', 'me-2') ?>Save changes</button>
       </form>
     </div>
   </div>
-  <div class="col-lg-4">
-    <div class="ps-banner p-4 h-100">
-      <div class="flex middle gap-2 mb-2">
-        <?= icon('heart-pulse', 'size-4') ?>
-        <h6 class="bold mb-0">Health Insights</h6>
-      </div>
-      <p class="small mb-3">Your health profile is <?= (int) ($user['profile_complete'] ?? 0) ?>% complete. Update your conditions for better personalized care.</p>
-      <div class="meter mb-3" style="height:6px; background: rgba(255,255,255,.3);">
-        <div class="meter-fill bg-white" style="width: <?= (int) ($user['profile_complete'] ?? 0) ?>%;"></div>
-      </div>
-      <a href="#healthProfile" class="btn btn-plain btn-sm">Complete Profile</a>
+
+  <div class="col-lg-5">
+    <div class="ps-card p-4 h-100" id="password">
+      <h6 class="bold mb-1"><?= icon('lock', 'me-2') ?>Change password</h6>
+      <p class="muted small mb-3">
+        <?= !empty($settings['password_changed_at']) ? 'Last changed ' . e(dt($settings['password_changed_at'], 'd M Y')) . '.' : 'Use at least 8 characters.' ?>
+      </p>
+      <form method="POST" action="<?= e(url('/customer/profile/password')) ?>">
+        <?= csrf_field() ?>
+        <label class="field-label small muted" for="curPw">Current password</label>
+        <input type="password" name="current_password" id="curPw" class="field mb-2" autocomplete="current-password" required>
+        <label class="field-label small muted" for="newPw">New password</label>
+        <input type="password" name="new_password" id="newPw" class="field mb-2" autocomplete="new-password" minlength="8" required>
+        <label class="field-label small muted" for="confPw">Confirm new password</label>
+        <input type="password" name="confirm_password" id="confPw" class="field mb-3" autocomplete="new-password" minlength="8" required>
+        <button type="submit" class="btn btn-ps-outline btn-sm">Change password</button>
+      </form>
     </div>
   </div>
 </div>
@@ -56,15 +59,15 @@
  * family member marked 'Self', so there is only one place this data lives.
  * Everyone else's are managed on their own page.
  */
-$selfAllergies  = $selfMember ? FamilyMember::allergiesOf($selfMember) : [];
-$selfConditions = $selfMember ? FamilyMember::conditionsOf($selfMember) : [];
+$selfAllergies  = $selfMember ? CustomerFamilyMember::allergiesOf($selfMember) : [];
+$selfConditions = $selfMember ? CustomerFamilyMember::conditionsOf($selfMember) : [];
 ?>
 
 <div class="ps-card p-4 mb-4" id="healthProfile">
   <div class="flex between middle mb-1 wrap gap-2">
     <h6 class="bold mb-0"><?= icon('clipboard-plus', 'me-2') ?>Health Profile</h6>
     <?php if ($selfMember): ?>
-      <span class="muted small"><?= htmlspecialchars($selfMember['name']) ?> &middot; account holder</span>
+      <span class="muted small"><?= e($selfMember['name']) ?> &middot; account holder</span>
     <?php endif; ?>
   </div>
   <p class="muted small mb-3">What the pharmacist checks a prescription against. Each family member keeps their own list &mdash; open their card below.</p>
@@ -82,13 +85,13 @@ $selfConditions = $selfMember ? FamilyMember::conditionsOf($selfMember) : [];
           <div class="flex wrap gap-2 mb-2">
             <?php foreach ($selfAllergies as $a): ?>
               <span class="tag rounded-pill flex middle gap-1" style="background:#fde8e6; color: var(--ps-danger);">
-                <?= htmlspecialchars($a['value']) ?>
+                <?= e($a['value']) ?>
                 <form method="POST" action="<?= BASE_URL ?>/customer/profile/delete-flag" class="inline"
-                      onsubmit="return confirm('Remove <?= htmlspecialchars($a['value'], ENT_QUOTES) ?> from your allergies?');">
+                      onsubmit="return confirm('Remove <?= e($a['value']) ?> from your allergies?');">
                   <?= csrf_field() ?>
                   <input type="hidden" name="member_id" value="<?= (int) $selfMember['id'] ?>">
                   <input type="hidden" name="flag_id" value="<?= (int) $a['id'] ?>">
-                  <button type="submit" class="btn-text small" aria-label="Remove <?= htmlspecialchars($a['value'], ENT_QUOTES) ?>">&times;</button>
+                  <button type="submit" class="btn-text small" aria-label="Remove <?= e($a['value']) ?>">&times;</button>
                 </form>
               </span>
             <?php endforeach; ?>
@@ -110,13 +113,13 @@ $selfConditions = $selfMember ? FamilyMember::conditionsOf($selfMember) : [];
           <div class="flex wrap gap-2 mb-2">
             <?php foreach ($selfConditions as $c): ?>
               <span class="tag rounded-pill ps-badge-otc flex middle gap-1">
-                <?= htmlspecialchars($c['value']) ?>
+                <?= e($c['value']) ?>
                 <form method="POST" action="<?= BASE_URL ?>/customer/profile/delete-flag" class="inline"
-                      onsubmit="return confirm('Remove <?= htmlspecialchars($c['value'], ENT_QUOTES) ?> from your conditions?');">
+                      onsubmit="return confirm('Remove <?= e($c['value']) ?> from your conditions?');">
                   <?= csrf_field() ?>
                   <input type="hidden" name="member_id" value="<?= (int) $selfMember['id'] ?>">
                   <input type="hidden" name="flag_id" value="<?= (int) $c['id'] ?>">
-                  <button type="submit" class="btn-text small" aria-label="Remove <?= htmlspecialchars($c['value'], ENT_QUOTES) ?>">&times;</button>
+                  <button type="submit" class="btn-text small" aria-label="Remove <?= e($c['value']) ?>">&times;</button>
                 </form>
               </span>
             <?php endforeach; ?>
@@ -147,13 +150,13 @@ $selfConditions = $selfMember ? FamilyMember::conditionsOf($selfMember) : [];
     <div class="p-3 border rounded mb-2">
       <div class="flex between top wrap gap-2">
         <div>
-          <span class="semibold"><?= htmlspecialchars($addr['label']) ?></span>
+          <span class="semibold"><?= e($addr['label']) ?></span>
           <?php if ($addr['is_default']): ?><span class="tag ps-badge-otc ms-1">Default</span><?php endif; ?>
           <div class="muted small mt-1">
-            <?= htmlspecialchars($addr['line1']) ?>, <?= htmlspecialchars($addr['city']) ?><?= $addr['postcode'] !== '' ? ' ' . htmlspecialchars($addr['postcode']) : '' ?>
+            <?= e($addr['line1']) ?>, <?= e($addr['city']) ?><?= $addr['postcode'] !== '' ? ' ' . e($addr['postcode']) : '' ?>
           </div>
           <?php if ($addr['phone'] !== ''): ?>
-            <div class="muted small"><?= htmlspecialchars($addr['phone']) ?></div>
+            <div class="muted small"><?= e($addr['phone']) ?></div>
           <?php endif; ?>
         </div>
 
@@ -166,7 +169,7 @@ $selfConditions = $selfMember ? FamilyMember::conditionsOf($selfMember) : [];
           <?php endif; ?>
 
           <form method="POST" action="<?= BASE_URL ?>/customer/profile/delete-address/<?= (int) $addr['id'] ?>" class="inline"
-                onsubmit="return confirm('Delete the <?= htmlspecialchars($addr['label'], ENT_QUOTES) ?> address?');">
+                onsubmit="return confirm('Delete the <?= e($addr['label']) ?> address?');">
             <?= csrf_field() ?>
             <button type="submit" class="btn btn-danger btn-sm">Delete</button>
           </form>
@@ -180,26 +183,26 @@ $selfConditions = $selfMember ? FamilyMember::conditionsOf($selfMember) : [];
           <div class="col-md-3">
             <label class="field-label small">Label</label>
             <select name="label" class="field field-sm">
-              <?php foreach (Address::LABELS as $l): ?>
+              <?php foreach (CustomerAddress::LABELS as $l): ?>
                 <option value="<?= $l ?>" <?= $addr['label'] === $l ? 'selected' : '' ?>><?= $l ?></option>
               <?php endforeach; ?>
             </select>
           </div>
           <div class="col-md-5">
             <label class="field-label small">Street address</label>
-            <input type="text" name="line1" class="field field-sm" maxlength="255" value="<?= htmlspecialchars($addr['line1']) ?>" required>
+            <input type="text" name="line1" class="field field-sm" maxlength="255" value="<?= e($addr['line1']) ?>" required>
           </div>
           <div class="col-md-4">
             <label class="field-label small">City</label>
-            <input type="text" name="city" class="field field-sm" maxlength="100" value="<?= htmlspecialchars($addr['city']) ?>" required>
+            <input type="text" name="city" class="field field-sm" maxlength="100" value="<?= e($addr['city']) ?>" required>
           </div>
           <div class="col-md-3">
             <label class="field-label small">Postcode</label>
-            <input type="text" name="postcode" class="field field-sm" maxlength="20" value="<?= htmlspecialchars($addr['postcode']) ?>">
+            <input type="text" name="postcode" class="field field-sm" maxlength="20" value="<?= e($addr['postcode']) ?>">
           </div>
           <div class="col-md-5">
             <label class="field-label small">Contact phone</label>
-            <input type="tel" name="phone" class="field field-sm" maxlength="30" value="<?= htmlspecialchars($addr['phone']) ?>">
+            <input type="tel" name="phone" class="field field-sm" maxlength="30" value="<?= e($addr['phone']) ?>">
           </div>
           <div class="col-md-4 flex bottom gap-2">
             <label class="check-row small mt-3">
@@ -226,7 +229,7 @@ $selfConditions = $selfMember ? FamilyMember::conditionsOf($selfMember) : [];
       <div class="col-md-3">
         <label class="field-label small" for="newLabel">Label</label>
         <select id="newLabel" name="label" class="field field-sm">
-          <?php foreach (Address::LABELS as $l): ?>
+          <?php foreach (CustomerAddress::LABELS as $l): ?>
             <option value="<?= $l ?>"><?= $l ?></option>
           <?php endforeach; ?>
         </select>
@@ -270,17 +273,17 @@ $selfConditions = $selfMember ? FamilyMember::conditionsOf($selfMember) : [];
   <div class="row g-2 mb-3">
     <?php foreach ($members as $m): ?>
       <?php
-        $mAllergies  = FamilyMember::allergiesOf($m);
-        $mConditions = FamilyMember::conditionsOf($m);
+        $mAllergies  = CustomerFamilyMember::allergiesOf($m);
+        $mConditions = CustomerFamilyMember::conditionsOf($m);
       ?>
       <div class="col-md-6">
         <div class="ps-card p-3 h-100">
           <div class="flex middle gap-3">
-            <div class="ps-avatar sm"><?= htmlspecialchars(mb_strtoupper(mb_substr($m['name'], 0, 1))) ?></div>
+            <div class="ps-avatar sm"><?= e(mb_strtoupper(mb_substr($m['name'], 0, 1))) ?></div>
             <div class="grow">
-              <div class="semibold small"><?= htmlspecialchars($m['name']) ?></div>
+              <div class="semibold small"><?= e($m['name']) ?></div>
               <div class="muted small">
-                <?= htmlspecialchars($m['relationship'] === 'Self' ? 'Account holder' : $m['relationship']) ?>
+                <?= e($m['relationship'] === Status::RELATIONSHIP_SELF ? 'Account holder' : $m['relationship']) ?>
                 <?php if (!empty($m['date_of_birth'])): ?>
                   &middot; born <?= date('Y', strtotime($m['date_of_birth'])) ?>
                 <?php endif; ?>
@@ -291,10 +294,10 @@ $selfConditions = $selfMember ? FamilyMember::conditionsOf($selfMember) : [];
 
           <div class="flex wrap gap-2 mt-2">
             <?php foreach ($mAllergies as $a): ?>
-              <span class="tag rounded-pill" style="background:#fde8e6; color: var(--ps-danger);"><?= htmlspecialchars($a['value']) ?></span>
+              <span class="tag rounded-pill" style="background:#fde8e6; color: var(--ps-danger);"><?= e($a['value']) ?></span>
             <?php endforeach; ?>
             <?php foreach ($mConditions as $c): ?>
-              <span class="tag rounded-pill ps-badge-otc"><?= htmlspecialchars($c['value']) ?></span>
+              <span class="tag rounded-pill ps-badge-otc"><?= e($c['value']) ?></span>
             <?php endforeach; ?>
             <?php if (!$mAllergies && !$mConditions): ?>
               <span class="muted small">No allergies or conditions recorded.</span>
@@ -314,8 +317,8 @@ $selfConditions = $selfMember ? FamilyMember::conditionsOf($selfMember) : [];
     <div class="col-md-3">
       <label class="field-label small" for="relationship">Relationship</label>
       <select id="relationship" name="relationship" class="field field-sm">
-        <?php foreach (FamilyMember::RELATIONSHIPS as $r): ?>
-          <?php if ($r === 'Self') continue; ?>
+        <?php foreach (CustomerFamilyMember::RELATIONSHIPS as $r): ?>
+          <?php if ($r === Status::RELATIONSHIP_SELF) continue; ?>
           <option value="<?= $r ?>"><?= $r ?></option>
         <?php endforeach; ?>
       </select>

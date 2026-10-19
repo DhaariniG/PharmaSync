@@ -106,7 +106,7 @@ class Controller
 
     /**
      * Load a model by class name. Models are autoloaded, so this is only a
-     * convenience: $this->model('Cart') is the same as new Cart().
+     * convenience: $this->model('CustomerCart') is the same as new CustomerCart().
      */
     protected function model(string $name): Model
     {

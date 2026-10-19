@@ -1,15 +1,17 @@
 <?php
 
 /**
- * CustomerSettings - one customer's choices on the Settings page.
- * Owner: customer module. Table: database/007_add_customer_settings_table.sql
+ * CustomerSettings - one customer's choices (table customer_settings).
+ * Owner: customer module.
  *
- *   notify_orders          show order notifications
- *   notify_prescriptions   show prescription notifications
- *   notify_refills         show refill reminders
- *   notify_offers          show promotions and health tips
- *   password_changed_at    when the password was last changed from Settings
+ *   notify_orders          send order notifications (Notification::sendToCustomer)
+ *   notify_prescriptions   send prescription notifications
+ *   notify_refills         column kept, not used: there are no refill reminders
+ *   notify_offers          column kept, not used: promotions were removed (decision 15)
+ *   password_changed_at    when the password was last changed (Profile page)
  *
+ * Only notify_orders and notify_prescriptions are shown on the Settings
+ * page, because only they change what the system does.
  * A customer with no row yet simply gets DEFAULTS; the row is created the
  * first time they save.
  */
@@ -24,12 +26,10 @@ class CustomerSettings extends Model
         'password_changed_at'  => null,
     ];
 
-    /** The four notification switches, with their Settings page wording. */
+    /** The switches on the Settings page, with their wording. */
     public const NOTIFICATION_TYPES = [
-        'notify_orders'        => ['Order updates', 'Packing, dispatch and delivery alerts'],
-        'notify_prescriptions' => ['Prescription updates', 'Approvals, prepared items and suggested alternatives'],
-        'notify_refills'       => ['Refill reminders', 'When a repeat medicine is running low'],
-        'notify_offers'        => ['Offers and health tips', 'Occasional promotions and seasonal advice'],
+        'notify_orders'        => ['Order updates', 'When an order is received, cancelled or changes status'],
+        'notify_prescriptions' => ['Prescription updates', 'When a prescription is received, approved or rejected'],
     ];
 
     public function get(int $userId): array

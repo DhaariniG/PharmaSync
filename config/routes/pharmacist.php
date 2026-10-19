@@ -30,26 +30,42 @@ return [
     // History (counter sales + online prescriptions)
     'GET  /history' => ['PharmacistHistoryController', 'index'],                // history
 
-    // Prescriptions Workflow
-    'GET  /prescriptions/review'  => ['PharmacistPrescriptionController', 'review'],
-    'GET  /review-prescription'   => ['PharmacistPrescriptionController', 'review'], // Alias link
-    'GET  /prescriptions'         => ['PharmacistPrescriptionController', 'index'],  // prescriptions queue
+    // Prescriptions: queue, review, items, substitute (Alternative Review), decision
+    'GET  /prescriptions/{id}/items/{item}/substitute'       => ['PharmacistPrescriptionController', 'substituteForm'],
+    'POST /prescriptions/{id}/items/{item}/substitute'       => ['PharmacistPrescriptionController', 'setSubstitute'],
+    'POST /prescriptions/{id}/items/{item}/clear-substitute' => ['PharmacistPrescriptionController', 'clearSubstitute'],
+    'POST /prescriptions/{id}/items/{item}/remove'           => ['PharmacistPrescriptionController', 'removeItem'],
+    'POST /prescriptions/{id}/items'                         => ['PharmacistPrescriptionController', 'addItem'],
+    'POST /prescriptions/{id}/approve'                       => ['PharmacistPrescriptionController', 'approve'],
+    'POST /prescriptions/{id}/reject'                        => ['PharmacistPrescriptionController', 'reject'],
+    'GET  /prescriptions/{id}/file'                          => ['PharmacistPrescriptionController', 'file'],
+    'GET  /prescriptions/{id}'                               => ['PharmacistPrescriptionController', 'show'],
+    'GET  /prescriptions'                                    => ['PharmacistPrescriptionController', 'index'],
 
-    // Medicines & Alternatives Workflow
-    'GET  /medicines/alternatives' => ['PharmacistMedicineController', 'alternate'],
-    'GET  /alternative-review'     => ['PharmacistMedicineController', 'alternate'], // Alias link
-    'GET  /medicines'              => ['PharmacistMedicineController', 'index'],     // medicines list
+    // Medicines (read only)
+    'GET  /medicines' => ['PharmacistMedicineController', 'index'],
 
-    // Notifications
-    'GET  /notifications' => ['PharmacistNotificationController', 'index'],     // notifications
+    // Notifications (own rows only)
+    'POST /notifications/read-all'  => ['PharmacistNotificationController', 'markAllRead'],
+    'POST /notifications/{id}/read' => ['PharmacistNotificationController', 'markRead'],
+    'GET  /notifications'           => ['PharmacistNotificationController', 'index'],
 
-    // Order screens (static mock-ups)
-    'GET  /orders/confirmation' => ['PharmacistOrderController', 'confirmation'],
-    'GET  /orders/details'      => ['PharmacistOrderController', 'details'],
-    'GET  /orders/process'      => ['PharmacistOrderController', 'process'],
+    // Online orders: review, FEFO preparing, ready, handover, invoice
+    'POST /orders/{id}/items/{item}/reduce' => ['PharmacistOrderController', 'reduceLine'],
+    'POST /orders/{id}/items/{item}/remove' => ['PharmacistOrderController', 'removeLine'],
+    'POST /orders/{id}/approve'             => ['PharmacistOrderController', 'approve'],
+    'POST /orders/{id}/reject'              => ['PharmacistOrderController', 'reject'],
+    'POST /orders/{id}/prepare'             => ['PharmacistOrderController', 'startPreparing'],
+    'POST /orders/{id}/ready'               => ['PharmacistOrderController', 'markReady'],
+    'POST /orders/{id}/handover'            => ['PharmacistOrderController', 'handover'],
+    'GET  /orders/{id}/invoice'             => ['PharmacistOrderController', 'invoice'],
+    'GET  /orders/{id}'                     => ['PharmacistOrderController', 'show'],
+    'GET  /orders'                          => ['PharmacistOrderController', 'index'],
+    'GET  /pickup'                          => ['PharmacistOrderController', 'pickup'],
 
-    // Settings
-    'POST /settings' => ['PharmacistSettingsController', 'save'],
-    'GET  /settings' => ['PharmacistSettingsController', 'index'],              // settings
+    // Profile & settings (shared User model)
+    'POST /settings/profile'  => ['PharmacistSettingsController', 'update'],
+    'POST /settings/password' => ['PharmacistSettingsController', 'changePassword'],
+    'GET  /settings'          => ['PharmacistSettingsController', 'index'],
 
 ];

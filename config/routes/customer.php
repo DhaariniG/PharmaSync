@@ -6,7 +6,8 @@
  * adds it. So 'GET /cart' below is reachable at /customer/cart.
  *
  * Guests (not logged in) can open the landing page, catalog, search,
- * product pages, alternatives and the cart - see CustomerGuestAccess.
+ * product pages and alternatives - see CustomerGuestAccess. The cart
+ * and "Notify me" need a login.
  * Every other page needs a signed-in Customer and sends guests to the
  * login page, then back here.
  */
@@ -27,40 +28,42 @@ return [
     // --- Product ---
     'GET  /product/{id}'         => ['CustomerProductController', 'show'],
 
-    // --- Cart ---
+    // --- "Notify me when available" (login required) ---
+    'POST /stock-request'        => ['CustomerStockRequestController', 'store'],
+
+    // --- Cart (login required) ---
+    'GET  /cart/resume'           => ['CustomerCartController', 'resume'],
     'GET  /cart'                  => ['CustomerCartController', 'index'],
     'POST /cart/add'              => ['CustomerCartController', 'add'],
     'POST /cart/update'           => ['CustomerCartController', 'update'],
     'POST /cart/remove'           => ['CustomerCartController', 'remove'],
-    'POST /cart/save-for-later'   => ['CustomerCartController', 'saveForLater'],
-    'POST /cart/move-to-cart'     => ['CustomerCartController', 'moveToCart'],
-    'POST /cart/apply-promo'      => ['CustomerCartController', 'applyPromo'],
+    'POST /cart/clear'            => ['CustomerCartController', 'clear'],
 
     // --- Checkout ---
     'GET  /checkout'              => ['CustomerCheckoutController', 'index'],
     'POST /checkout/place-order'  => ['CustomerCheckoutController', 'placeOrder'],
+    'POST /checkout/add-address'  => ['CustomerCheckoutController', 'addAddress'],
 
-    // --- Orders ---
-    'GET  /order/confirmation/{id}' => ['CustomerOrderController', 'confirmation'],
-    'GET  /orders'                  => ['CustomerOrderController', 'myOrders'],
-    'GET  /orders/{id}'             => ['CustomerOrderController', 'show'],
-    'POST /orders/reorder/{id}'     => ['CustomerOrderController', 'reorder'],
-    'POST /orders/cancel/{id}'      => ['CustomerOrderController', 'cancel'],
-    'POST /orders/reschedule/{id}'  => ['CustomerOrderController', 'reschedule'],
+    // --- Orders (every id is checked against the logged-in customer) ---
+    'GET  /order/confirmation/{id}'     => ['CustomerOrderController', 'confirmation'],
+    'GET  /orders'                      => ['CustomerOrderController', 'index'],
+    'GET  /orders/receipt/{id}'         => ['CustomerOrderController', 'receipt'],
+    'GET  /orders/{id}'                 => ['CustomerOrderController', 'show'],
+    'POST /orders/cancel/{id}'          => ['CustomerOrderController', 'cancel'],
+    'POST /orders/confirm-receipt/{id}' => ['CustomerOrderController', 'confirmReceipt'],
+    'POST /orders/reorder/{id}'         => ['CustomerOrderController', 'reorder'],
 
-    // --- Prescriptions ---
-    'GET  /prescription/upload'    => ['CustomerPrescriptionController', 'uploadForm'],
-    'POST /prescription/upload'    => ['CustomerPrescriptionController', 'upload'],
-    'GET  /prescription/status/{id}' => ['CustomerPrescriptionController', 'status'],
+    // --- Prescriptions (every id is checked against the logged-in customer) ---
+    'GET  /prescriptions'            => ['CustomerPrescriptionController', 'index'],
+    'GET  /prescription/upload'      => ['CustomerPrescriptionController', 'uploadForm'],
+    'POST /prescription/upload'      => ['CustomerPrescriptionController', 'upload'],
+    'GET  /prescription/status/{id}' => ['CustomerPrescriptionController', 'show'],
     'GET  /prescription/file/{id}'   => ['CustomerPrescriptionController', 'file'],
-    'POST /prescription/approve-alternative/{id}' => ['CustomerPrescriptionController', 'approveAlternative'],
-    'POST /prescription/continue-waiting/{id}'    => ['CustomerPrescriptionController', 'continueWaiting'],
-    'POST /prescription/confirm/{id}'             => ['CustomerPrescriptionController', 'confirmPrepared'],
-    'POST /prescription/add-to-cart/{id}'         => ['CustomerPrescriptionController', 'addToCart'],
 
     // --- Profile ---
     'GET  /profile'                => ['CustomerProfileController', 'show'],
     'POST /profile/update'         => ['CustomerProfileController', 'update'],
+    'POST /profile/password'       => ['CustomerProfileController', 'changePassword'],
 
     // Family members: the four CRUD operations for this module.
     // READ one, then CREATE, UPDATE, DELETE.
@@ -84,18 +87,17 @@ return [
     'POST /profile/delete-address/{id}'  => ['CustomerProfileController', 'deleteAddress'],
     'POST /profile/default-address/{id}' => ['CustomerProfileController', 'setDefaultAddress'],
 
-    // --- Settings ---
+    // --- Settings (only what customer_settings stores) ---
     'GET  /settings'               => ['CustomerSettingsController', 'index'],
     'POST /settings/notifications' => ['CustomerSettingsController', 'saveNotifications'],
-    'POST /settings/password'      => ['CustomerSettingsController', 'changePassword'],
-    'GET  /settings/download-data' => ['CustomerSettingsController', 'downloadData'],
-    'POST /settings/close-account' => ['CustomerSettingsController', 'closeAccount'],
 
-    // --- Notifications ---
-    'GET  /notifications'                 => ['CustomerNotificationController', 'index'],
-    'POST /notifications/mark-all-read'   => ['CustomerNotificationController', 'markAllRead'],
-    'POST /notifications/mark-all-unread' => ['CustomerNotificationController', 'markAllUnread'],
-    'POST /notifications/toggle-read'     => ['CustomerNotificationController', 'toggleRead'],
-    'POST /notifications/clear'           => ['CustomerNotificationController', 'clearAll'],
+    // --- Notifications (notifications table, own rows only) ---
+    'GET  /notifications'           => ['CustomerNotificationController', 'index'],
+    'POST /notifications/read-all'  => ['CustomerNotificationController', 'markAllRead'],
+    'POST /notifications/read/{id}' => ['CustomerNotificationController', 'markRead'],
+
+    // --- Feedback and complaints ---
+    'GET  /feedback'                => ['CustomerFeedbackController', 'index'],
+    'POST /feedback'                => ['CustomerFeedbackController', 'store'],
 
 ];

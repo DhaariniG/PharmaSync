@@ -1,183 +1,137 @@
 <?php
-
+/**
+ * CustomerCartController - the shopping cart (CustomerCart model).
+ *
+ *   index()   GET  /customer/cart          the cart page
+ *   add()     POST /customer/cart/add      add a medicine (merges quantities)
+ *   resume()  GET  /customer/cart/resume   finish a guest's "Add to cart" after login
+ *   update()  POST /customer/cart/update   change a line's quantity
+ *   remove()  POST /customer/cart/remove   remove one line
+ *   clear()   POST /customer/cart/clear    empty the cart
+ *
+ * Only a signed-in Customer has a cart. Every quantity is checked against
+ * the sellable stock in the model, never trusted from the page.
+ */
 class CustomerCartController extends Controller
 {
-    use CustomerGuestAccess;   // browsing works without logging in
+    use CustomerGuestAccess;
 
     protected string $viewBase = 'customer';
 
     public function index(): void
     {
-        $this->allowGuest();
+        $this->requireRole(Status::ROLE_CUSTOMER);
 
-        $cart = new Cart();
-        $medicineModel = new CustomerMedicine();
-
-        // No delivery fee on this page: the customer picks home delivery or
-        // store pickup at checkout, so the fee is only known from there on.
-        $totals = $cart->totals('none');
-
-        // Each line knows the most it may hold, for the stepper's max.
-        $userId = $this->currentUser()['id'] ?? null;
-        $items = $cart->items();
-        foreach ($items as &$line) {
-            $line['limit'] = $cart->limitFor($line['medicine'], $userId)['max'];
-        }
-        unset($line);
-
-        $promoCode = $_SESSION['promo_code'] ?? null;
+        $cart       = new CustomerCart();
+        $customerId = (int) Session::id();
+        $lines      = $cart->lines($customerId);
+        $totals     = $cart->totals($customerId);
 
         $this->render('cart.index', [
-            'promoProblem'   => $promoCode ? $cart->promoProblem($promoCode) : null,
-            'items'          => $items,
-            'subtotal'       => $totals['subtotal'],
-            'tax'            => $totals['tax'],
-            'discount'       => $totals['discount'],
-            'cartTotal'      => $totals['total'],
-            'promoCode'      => $_SESSION['promo_code'] ?? null,
-            'hasRxItem'      => $cart->hasRxItem(),
-            'savedItems'     => $cart->savedItems(),
-            'recentlyViewed' => $medicineModel->recentlyViewed(),
-            'promoError'     => $this->flash('promo_error'),
+            'lines'     => $lines,
+            'subtotal'  => $totals['subtotal'],
+            'tax'       => $totals['tax'],
+            'cartTotal' => $totals['total'],
+            'hasRxItem' => $cart->hasRxItem($customerId),
         ]);
-    }
-
-    public function saveForLater(): void
-    {
-        $this->allowGuest();
-
-        $this->verifyCsrf();
-        (new Cart())->saveForLater((int) $this->input('medicine_id'));
-        $this->redirect('/customer/cart');
-    }
-
-    public function moveToCart(): void
-    {
-        $this->allowGuest();
-
-        $this->verifyCsrf();
-
-        // Same limits as "Add to cart": stock, per-order limit, prescription.
-        $cart = new Cart();
-        $medicine = (new CustomerMedicine())->find((int) $this->input('medicine_id'));
-        if ($medicine) {
-            $limit = $cart->limitFor($medicine, $this->currentUser()['id'] ?? null);
-            if ($cart->quantityOf((int) $medicine['id']) < $limit['max']) {
-                $cart->moveToCart((int) $medicine['id']);
-            } else {
-                $this->flash('error', $limit['reason']);
-            }
-        }
-        $this->redirect('/customer/cart');
-    }
-
-    public function applyPromo(): void
-    {
-        $this->allowGuest();
-
-        $this->verifyCsrf();
-
-        $code = strtoupper(trim((string) $this->input('promo_code', '')));
-
-        if ($code === '') {
-            unset($_SESSION['promo_code']);
-            $this->redirect('/customer/cart');
-            return;
-        }
-
-        // Rules for each code live in Cart::PROMOS (expiry, minimum spend,
-        // once per customer, over-the-counter items only).
-        $problem = (new Cart())->promoProblem($code);
-        if ($problem === null) {
-            $_SESSION['promo_code'] = $code;
-            $this->flash('success', 'Promo code "' . $code . '" applied — '
-                . (int) round(Cart::PROMOS[$code]['rate'] * 100) . '% off over-the-counter items.');
-        } else {
-            unset($_SESSION['promo_code']);
-            $this->flash('promo_error', $problem);
-        }
-
-        $this->redirect('/customer/cart');
     }
 
     public function add(): void
     {
-        $this->allowGuest();
-
         $this->verifyCsrf();
 
         $medicineId = (int) $this->input('medicine_id');
-        $qty = max(1, (int) $this->input('quantity', 1));
+        $quantity   = (int) $this->input('quantity', 1);
 
-        $medicineModel = new CustomerMedicine();
-        $medicine = $medicineModel->find($medicineId);
-
-        if (!$medicine) {
-            $this->flash('error', 'That medicine could not be found.');
-        } elseif (!empty($medicine['requires_rx'])) {
-            // Prescription medicine only reaches the cart from an approved
-            // prescription (prescription page), never from a plain "Add".
-            $this->flash('error', $medicine['name'] . ' needs a prescription. Upload one, and once our pharmacist approves it you can add it from the prescription page.');
-        } else {
-            // Never more than stock or the per-order limit - counting what
-            // is already in the cart, not just this click (BUG-04).
-            $result = (new Cart())->addWithinLimit($medicine, $qty, $this->currentUser()['id'] ?? null);
-            if ($result['added'] === 0) {
-                $this->flash('error', $result['note']);
-            } elseif ($result['note'] !== null) {
-                $this->flash('success', 'Added ' . $result['added'] . ' ' . CustomerMedicine::unitName($medicine, $result['added'])
-                    . ' of ' . $medicine['name'] . '. ' . $result['note']);
-            } else {
-                $this->flash('success', $medicine['name'] . ' added to cart.');
-            }
+        // A guest must log in first. Remember what they wanted and where
+        // they were; resume() finishes the add once they are logged in.
+        if ($this->isGuest()) {
+            $_SESSION['pending_cart_add'] = [
+                'medicine_id' => $medicineId,
+                'quantity'    => $quantity,
+                'back'        => $this->safeReferer('/customer/catalog'),
+            ];
+            $this->sendGuestToLogin('/customer/cart/resume', 'Please log in to add medicines to your cart.');
         }
 
-        if ($this->input('buy_now')) {
-            $this->redirect('/customer/checkout');
-            return;
-        }
+        $this->requireRole(Status::ROLE_CUSTOMER);
 
-        // Go back to whichever page the "Add to cart" form was submitted from,
-        // but only if it's a same-host internal path (prevents open redirects).
+        $this->addAndFlash($medicineId, $quantity);
+
+        // Back to the page the form was on (same-site paths only).
         header('Location: ' . $this->safeReferer('/customer/cart'));
+        exit;
+    }
+
+    /** After login: add what the guest asked for, then go back to that page. */
+    public function resume(): void
+    {
+        $this->requireRole(Status::ROLE_CUSTOMER);
+
+        $pending = $_SESSION['pending_cart_add'] ?? null;
+        unset($_SESSION['pending_cart_add']);
+
+        if (!is_array($pending)) {
+            $this->redirect('/customer/cart');
+        }
+
+        $this->addAndFlash((int) $pending['medicine_id'], (int) $pending['quantity']);
+
+        // 'back' came from safeReferer(), so it is always a page on this site.
+        header('Location: ' . $pending['back']);
         exit;
     }
 
     public function update(): void
     {
-        $this->allowGuest();
-
         $this->verifyCsrf();
+        $this->requireRole(Status::ROLE_CUSTOMER);
 
-        $medicineId = (int) $this->input('medicine_id');
-        $qty = (int) $this->input('quantity', 1);
+        $error = (new CustomerCart())->setQuantity(
+            (int) Session::id(),
+            (int) $this->input('medicine_id'),
+            (int) $this->input('quantity')
+        );
 
-        $medicine = (new CustomerMedicine())->find($medicineId);
-        if (!$medicine) {
-            $this->redirect('/customer/cart');
-            return;
-        }
-
-        if ($qty <= 0) {
-            (new Cart())->remove($medicineId);
+        if ($error !== null) {
+            $this->flash('error', $error);
         } else {
-            $result = (new Cart())->setWithinLimit($medicine, $qty, $this->currentUser()['id'] ?? null);
-            if ($result['note'] !== null) {
-                $this->flash('error', $result['note']);
-            }
+            $this->flash('success', 'Cart updated.');
         }
         $this->redirect('/customer/cart');
     }
 
     public function remove(): void
     {
-        $this->allowGuest();
-
         $this->verifyCsrf();
+        $this->requireRole(Status::ROLE_CUSTOMER);
 
-        $medicineId = (int) $this->input('medicine_id');
-        (new Cart())->remove($medicineId);
-        $this->flash('success', 'Item removed from cart.');
+        (new CustomerCart())->remove((int) Session::id(), (int) $this->input('medicine_id'));
+
+        $this->flash('success', 'Item removed from your cart.');
         $this->redirect('/customer/cart');
+    }
+
+    public function clear(): void
+    {
+        $this->verifyCsrf();
+        $this->requireRole(Status::ROLE_CUSTOMER);
+
+        (new CustomerCart())->clear((int) Session::id());
+
+        $this->flash('success', 'Your cart is now empty.');
+        $this->redirect('/customer/cart');
+    }
+
+    /** Add to the signed-in customer's cart and set the flash message. */
+    private function addAndFlash(int $medicineId, int $quantity): void
+    {
+        $error = (new CustomerCart())->add((int) Session::id(), $medicineId, $quantity);
+
+        if ($error !== null) {
+            $this->flash('error', $error);
+        } else {
+            $this->flash('success', 'Added to your cart.');
+        }
     }
 }

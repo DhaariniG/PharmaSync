@@ -8,7 +8,7 @@
 <link rel="stylesheet" href="<?= asset('assets/css/DeliveryPartner/chrome.css') ?>" />
 <link rel="stylesheet" href="<?= asset('assets/css/DeliveryPartner/pages.css') ?>" />
 </head>
-<body data-page="profile" data-page-title="Delivery History" data-user-name="<?= e($user['name'] ?? $user['full_name'] ?? 'Driver') ?>" data-user-role="Senior Delivery Partner" data-user-initials="SJ">
+<body data-page="history" data-page-title="Delivery History" data-user-name="<?= e($user['name'] ?? $user['full_name'] ?? 'Driver') ?>" data-user-role="Senior Delivery Partner" data-user-initials="SJ">
 
 <div class="app">
   <div id="sidebar-root"><?php require __DIR__ . '/../partials/sidebar.php'; ?></div>
@@ -56,21 +56,21 @@
               </tr>
             </thead>
             <tbody>
-              <tr class="row-link" onclick="window.location='order-detail.php?id=PH-9021-A'">
+              <tr class="row-link" onclick="window.location='<?= url('/deliveryPartner/order-detail') ?>?id=PH-9021-A'">
                 <td>2024-10-23 14:12</td>
                 <td class="order-id"><a class="order-id-link" href="<?= url('/deliveryPartner/order-detail') ?>?id=PH-9021-A" onclick="event.stopPropagation()">#PH-9021-A</a></td>
                 <td>City General Pharmacy</td>
                 <td><span class="badge cold-chain">Cold Chain</span></td>
                 <td><span class="status-badge transit">In Transit</span></td>
               </tr>
-              <tr class="row-link" onclick="window.location='order-detail.php?id=PH-8812-B'">
+              <tr class="row-link" onclick="window.location='<?= url('/deliveryPartner/order-detail') ?>?id=PH-8812-B'">
                 <td>2024-10-23 13:45</td>
                 <td class="order-id"><a class="order-id-link" href="<?= url('/deliveryPartner/order-detail') ?>?id=PH-8812-B" onclick="event.stopPropagation()">#PH-8812-B</a></td>
                 <td>Riverside Clinic</td>
                 <td><span class="badge standard">Standard</span></td>
                 <td><span class="status-badge delivered">Completed</span></td>
               </tr>
-              <tr class="row-link" onclick="window.location='order-detail.php?id=PH-2024-8839'">
+              <tr class="row-link" onclick="window.location='<?= url('/deliveryPartner/order-detail') ?>?id=PH-2024-8839'">
                 <td>2024-10-22 13:45</td>
                 <td class="order-id"><a class="order-id-link" href="<?= url('/deliveryPartner/order-detail') ?>?id=PH-2024-8839" onclick="event.stopPropagation()">#PH-2024-8839</a></td>
                 <td>Robert Thompson</td>
@@ -103,11 +103,6 @@
       <div class="footer-left">
         <span class="footer-dot"></span>
         <span>PharmaSync Driver Logistics &bull; System status: All services operational</span>
-      </div>
-      <div class="footer-links">
-        <a href="<?= url('/deliveryPartner/privacy') ?>">Privacy</a>
-        <a href="<?= url('/deliveryPartner/terms') ?>">Terms</a>
-        <a href="<?= url('/deliveryPartner/support') ?>">Contact Dispatch</a>
       </div>
     </footer>
   </div>

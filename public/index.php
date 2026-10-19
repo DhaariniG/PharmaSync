@@ -30,19 +30,6 @@ spl_autoload_register(function (string $class): void {
     }
 });
 
-/* --------------------------------------------------------------------------
- * Drop sample data left over from an older seed shape. See SEED_VERSION in
- * config/config.php. Each model re-seeds itself on its next call. The
- * signed-in user and the CSRF token are deliberately left alone, so this
- * never signs anyone out or breaks a form that is already open.
- * -------------------------------------------------------------------------- */
-if (($_SESSION['seed_version'] ?? null) !== SEED_VERSION) {
-    foreach (SEEDED_SESSION_KEYS as $staleKey) {
-        unset($_SESSION[$staleKey]);
-    }
-    $_SESSION['seed_version'] = SEED_VERSION;
-}
-
 $router = new Router(require CONFIG_PATH . '/routes.php');
 
 $router->dispatch(

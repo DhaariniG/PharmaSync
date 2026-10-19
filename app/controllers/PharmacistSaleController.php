@@ -13,20 +13,20 @@
  *
  * No SQL here - everything goes through the PhysicalSale model.
  */
-class PharmacistSaleController extends Controller
+class PharmacistSaleController extends PharmacistBaseController
 {
     protected string $viewBase = 'pharmacist';
 
     /** The only choices the cancel button may send. */
-    private const CANCEL_TYPES = ['Cancelled', 'Refunded'];
+    private const CANCEL_TYPES = [PhysicalSale::LABEL_CANCELLED, PhysicalSale::LABEL_REFUNDED];
 
     /** The only payment methods the counter accepts. */
-    private const PAYMENT_METHODS = ['Cash', 'Card'];
+    private const PAYMENT_METHODS = [Status::PAY_CASH, Status::PAY_CARD];
 
     /** GET /pharmacist/sales */
     public function create(): void
     {
-        $this->requireRole('Pharmacist');
+        $this->requireRole(Status::ROLE_PHARMACIST);
 
         $model = new PhysicalSale();
 
@@ -42,12 +42,12 @@ class PharmacistSaleController extends Controller
     /** POST /pharmacist/sales */
     public function store(): void
     {
+        $this->requireRole(Status::ROLE_PHARMACIST);
         $this->verifyCsrf();
-        $this->requireRole('Pharmacist');
 
         $customerName  = $this->text('customer_name');
         $notes         = $this->text('notes');
-        $paymentMethod = $this->text('payment_method', 'Cash');
+        $paymentMethod = $this->text('payment_method', Status::PAY_CASH);
 
         if (mb_strlen($customerName) > 150 || mb_strlen($notes) > 1000) {
             $this->fail('/pharmacist/sales', 'The customer name or notes are too long.');
@@ -100,39 +100,16 @@ class PharmacistSaleController extends Controller
     /** GET /pharmacist/sales/{id}/completed */
     public function completed($id): void
     {
-        $this->requireRole('Pharmacist');
+        $this->requireRole(Status::ROLE_PHARMACIST);
 
-        try {
-            $order = $this->findOrder($id);
-        } catch (\Throwable $e) {
-            $order = [
-                'order_id'       => (int) $id,
-                'customer_name'  => 'Dilani Silva',
-                'pharmacist'     => 'Sarah Jenkins',
-                'payment_method' => 'Cash',
-                'created_at'     => date('Y-m-d H:i:s'),
-                'total_amount'   => 350.00,
-                'items'          => [
-                    [
-                        'name'                => 'Paracetamol 500mg',
-                        'batch_number'        => 'PCM-001',
-                        'quantity'            => 20,
-                        'prescribed_quantity' => 20,
-                        'frequency'           => '1 tablet twice daily after meals',
-                        'unit_price'          => 25.00,
-                        'subtotal'            => 500.00
-                    ]
-                ]
-            ];
-        }
-
-        $this->renderBare('sale.completed', ['order' => $order]);
+        // A sale that does not exist is a 404 (findOrder), never a made-up receipt.
+        $this->renderBare('sale.completed', ['order' => $this->findOrder($id)]);
     }
 
     /** GET /pharmacist/sales/{id}/bill */
     public function show($id): void
     {
-        $this->requireRole('Pharmacist');
+        $this->requireRole(Status::ROLE_PHARMACIST);
 
         $this->renderBare('sale.bill', ['order' => $this->findOrder($id)]);
     }
@@ -140,11 +117,11 @@ class PharmacistSaleController extends Controller
     /** GET /pharmacist/sales/{id}/edit */
     public function edit($id): void
     {
-        $this->requireRole('Pharmacist');
+        $this->requireRole(Status::ROLE_PHARMACIST);
 
         $order = $this->findOrder($id);
 
-        if ($order['status'] !== 'Completed') {
+        if ($order['status'] !== PhysicalSale::LABEL_COMPLETED) {
             $this->fail('/pharmacist/history', 'A cancelled or refunded sale cannot be edited.');
         }
 
@@ -154,8 +131,8 @@ class PharmacistSaleController extends Controller
     /** POST /pharmacist/sales/{id}/update */
     public function update($id): void
     {
+        $this->requireRole(Status::ROLE_PHARMACIST);
         $this->verifyCsrf();
-        $this->requireRole('Pharmacist');
 
         $order = $this->findOrder($id);
         $back  = '/pharmacist/sales/' . $order['order_id'] . '/edit';
@@ -190,8 +167,8 @@ class PharmacistSaleController extends Controller
     /** POST /pharmacist/sales/{id}/cancel */
     public function cancel($id): void
     {
+        $this->requireRole(Status::ROLE_PHARMACIST);
         $this->verifyCsrf();
-        $this->requireRole('Pharmacist');
 
         $order  = $this->findOrder($id);
         $type   = $this->text('action_type');
@@ -242,7 +219,7 @@ class PharmacistSaleController extends Controller
     /** GET /pharmacist/sales/{id}/details */
     public function details($id): void
     {
-        $this->requireRole('Pharmacist');
+        $this->requireRole(Status::ROLE_PHARMACIST);
 
         $order = $this->findOrder($id);
 

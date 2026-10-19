@@ -21,8 +21,7 @@ return [
     'GET  /orders/detail'       => ['AdminOrderController', 'detail'],
     'GET  /orders'              => ['AdminOrderController', 'index'],
 
-    // Deliveries: the Admin assigns and monitors. optimize is an extra (SPEC 5).
-    'GET  /deliveries/optimize'        => ['AdminDeliveryController', 'optimize'],
+    // Deliveries: the Admin assigns and monitors.
     'GET  /deliveries/create'          => ['AdminDeliveryController', 'create'],
     'POST /deliveries/assign'          => ['AdminDeliveryController', 'assign'],
     'POST /deliveries/create-pending'  => ['AdminDeliveryController', 'createPending'],

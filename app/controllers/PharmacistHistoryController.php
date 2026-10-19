@@ -2,14 +2,14 @@
 /**
  * PharmacistHistoryController - counter sales and online prescriptions in one list.
  */
-class PharmacistHistoryController extends Controller
+class PharmacistHistoryController extends PharmacistBaseController
 {
     protected string $viewBase = 'pharmacist';
 
     /** GET /pharmacist/history */
     public function index(): void
     {
-        $this->requireRole('Pharmacist');
+        $this->requireRole(Status::ROLE_PHARMACIST);
 
         $history = [];
 

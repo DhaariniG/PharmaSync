@@ -59,22 +59,6 @@ body {
     align-items: center;
 }
 
-.header-bell-icon {
-    width: 20px;
-    height: 20px;
-    color: #475569;
-}
-
-.notification-indicator {
-    position: absolute;
-    top: -2px;
-    right: -1px;
-    width: 6px;
-    height: 6px;
-    background-color: #ef4444;
-    border-radius: 50%;
-}
-
 .profile-details {
     display: flex;
     flex-direction: column;
@@ -95,14 +79,6 @@ body {
     letter-spacing: 0.3px;
 }
 
-.profile-avatar {
-    width: 32px;
-    height: 32px;
-    background-color: #e2e8f0;
-    border-radius: 50%;
-    border: 1px solid #cbd5e1;
-}
-
 /* Base Utility Panels Components */
 .card {
     background: #ffffff;
@@ -119,54 +95,9 @@ body {
     align-items: start;
 }
 
-.settings-nav-stack, .settings-form-stack {
-    display: flex;
-    flex-direction: column;
-    gap: 20px;
-}
-
 /* Left Sidebar Tab Toggles Link Panels */
 .nav-tabs-card {
     padding: 12px 0;
-}
-
-.tab-link {
-    width: 100%;
-    background: none;
-    border: none;
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    padding: 14px 20px;
-    color: #475569;
-    font-size: 13px;
-    font-weight: 600;
-    text-align: left;
-    cursor: pointer;
-    border-left: 3px solid transparent;
-    transition: all 0.2s;
-    text-decoration: none;
-}
-
-.tab-link i {
-    width: 16px;
-    height: 16px;
-    color: #64748b;
-}
-
-.tab-link:hover {
-    background-color: #f8fafc;
-    color: #1e293b;
-}
-
-.tab-link.active {
-    background-color: #e6f6f4;
-    color: #00a494;
-    border-left-color: #00a494;
-}
-
-.tab-link.active i {
-    color: #00a494;
 }
 
 /* Right Stack Settings Parameters Forms Elements Layout */
@@ -174,35 +105,11 @@ body {
     padding: 24px;
 }
 
-.panel-header {
-    border-bottom: 1px solid #f1f5f9;
-    padding-bottom: 16px;
-    margin-bottom: 20px;
-}
-
-.panel-header h3 {
-    font-size: 14px;
-    font-weight: 700;
-    color: #1e293b;
-    margin-bottom: 4px;
-}
-
-.panel-header p {
-    font-size: 12px;
-    color: #64748b;
-    font-weight: 500;
-}
-
 /* Form Structural Ingestion Fields Grids */
 .form-row-grid {
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 20px 16px;
-}
-
-.form-row-grid.fields-single-col {
-    grid-template-columns: 1fr;
-    max-width: 450px;
 }
 
 .form-group {
@@ -265,20 +172,6 @@ body {
     width: 6px;
 }
 
-.toggle-options-stack::-webkit-scrollbar-track {
-    background: #f1f5f9;
-    border-radius: 4px;
-}
-
-.toggle-options-stack::-webkit-scrollbar-thumb {
-    background: #cbd5e1;
-    border-radius: 4px;
-}
-
-.toggle-options-stack::-webkit-scrollbar-thumb:hover {
-    background: #94a3b8;
-}
-
 /* Individual toggle row container hover effects */
 .toggle-row {
     display: flex;
@@ -291,25 +184,6 @@ body {
     transition: border-color 0.2s, background-color 0.2s;
 }
 
-.toggle-row:hover {
-    background-color: #ffffff;
-    border-color: #cbd5e1;
-}
-
-.toggle-desc h4 {
-    font-size: 13px;
-    font-weight: 700;
-    color: #1e293b;
-    margin-bottom: 3px;
-}
-
-.toggle-desc p {
-    font-size: 11px;
-    color: #64748b;
-    font-weight: 500;
-    line-height: 1.4;
-}
-
 /* Specialized Custom Rounded Slider CSS Component Switch */
 .switch {
     position: relative;
@@ -317,50 +191,6 @@ body {
     width: 42px;
     height: 24px;
     flex-shrink: 0;
-}
-
-.switch input { 
-    opacity: 0;
-    width: 0;
-    height: 0;
-}
-
-.slider {
-    position: absolute;
-    cursor: pointer;
-    top: 0;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    background-color: #cbd5e1;
-    transition: .3s;
-}
-
-.slider:before {
-    position: absolute;
-    content: "";
-    height: 18px;
-    width: 18px;
-    left: 3px;
-    bottom: 3px;
-    background-color: white;
-    transition: .3s;
-}
-
-input:checked + .slider {
-    background-color: #00a494;
-}
-
-input:checked + .slider:before {
-    transform: translateX(18px);
-}
-
-.slider.round {
-    border-radius: 24px;
-}
-
-.slider.round:before {
-    border-radius: 50%;
 }
 
 /* Master Submission Action row bar buttons group */
@@ -384,19 +214,11 @@ input:checked + .slider:before {
 }
 
 .btn i { width: 16px; height: 16px; }
-
-.btn-cancel {
-    background-color: #ffffff;
-    border: 1px solid #cbd5e1;
-    color: #475569;
-}
-
-.btn-cancel:hover { background-color: #f8fafc; }
-
-.btn-save {
-    background-color: #00e5ff;
-    color: #0f172a;
-    border: none;
-}
-
-.btn-save:hover { background-color: #00cde4; }
+/* Step 5B: real profile (st- = settings) */
+.st-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; align-items: start; }
+.st-card { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 22px; }
+.st-card h3 { font-size: 15px; font-weight: 700; color: #0f172a; margin-bottom: 14px; }
+.st-card label { display: block; font-size: 12px; font-weight: 700; color: #64748b; margin: 12px 0 4px; }
+.st-card input { width: 100%; padding: 9px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 13px; }
+.st-readonly { padding: 9px 10px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; font-size: 13px; color: #334155; }
+.st-btn { margin-top: 16px; background: #008B8B; color: #ffffff; border: 0; padding: 10px 16px; border-radius: 6px; font-size: 13px; font-weight: 700; cursor: pointer; }

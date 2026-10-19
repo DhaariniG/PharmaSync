@@ -6,22 +6,19 @@
  * account; "Upload a prescription" goes through the login page and comes
  * back to the upload form afterwards.
  *
- * Variables: $user (null for guests), $categories, $featured, $cartCount, $flash
+ * Variables: $user (null for guests), $categories, $topSelling, $popular,
+ *            $available, $suggestions, $cartCount, $flash
  */
 $user      = $user ?? null;
 $flash     = $flash ?? [];
 $cartCount = (int) ($cartCount ?? 0);
 $auth      = '/' . AUTH_SLUG;
 
-// One icon per catalog category (ids from CustomerMedicine::categories()).
-$categoryIcons = [
-    1 => 'pill',
-    2 => 'thermometer',
-    3 => 'leaf',
-    4 => 'flask-conical',
-    5 => 'droplet',
-    6 => 'activity',
-    7 => 'baby',
+// The three medicine lists, each with its title. All come from the database.
+$homeSections = [
+    ['title' => 'Top selling',    'items' => $topSelling],
+    ['title' => 'Popular',        'items' => $popular],
+    ['title' => 'Available now',  'items' => $available],
 ];
 ?>
 <!DOCTYPE html>
@@ -31,8 +28,8 @@ $categoryIcons = [
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>PharmaSync Pharmacy - medicines, prescriptions and delivery in Colombo</title>
     <meta name="description" content="Browse medicines, upload a prescription for a pharmacist to check, and get it delivered or ready for pickup at <?= e(STORE_ADDRESS) ?>.">
-    <link rel="stylesheet" href="<?= role_css('Customer', 'style.css') ?>">
-    <link rel="stylesheet" href="<?= role_css('Customer', 'landing.css') ?>">
+    <link rel="stylesheet" href="<?= role_css(Status::ROLE_CUSTOMER, 'style.css') ?>">
+    <link rel="stylesheet" href="<?= role_css(Status::ROLE_CUSTOMER, 'landing.css') ?>">
 </head>
 <body class="lp">
 
@@ -85,7 +82,10 @@ $categoryIcons = [
                 <form class="lp-search" action="<?= url('/customer/search') ?>" method="get" role="search">
                     <label for="lp-q" class="lp-sr">Search medicines</label>
                     <?= icon('search', 'lp-search-icon') ?>
-                    <input id="lp-q" type="search" name="q" placeholder="Search medicines, e.g. Paracetamol" autocomplete="off">
+                    <div class="lp-search-field">
+                        <input id="lp-q" type="search" name="q" placeholder="Search medicines, e.g. Paracetamol" autocomplete="off" data-suggest data-product-url="<?= e(url('/customer/product/')) ?>">
+                        <ul class="ps-suggest" hidden></ul>
+                    </div>
                     <button type="submit" class="btn btn-ps-primary">Search</button>
                 </form>
 
@@ -95,27 +95,27 @@ $categoryIcons = [
                 </div>
             </div>
 
-            <!-- The prescription slip: shows the real journey of an order -->
-            <figure class="lp-slip" aria-label="Example prescription moving through review">
+            <!-- Decorative: how a prescription moves through review (no real data) -->
+            <figure class="lp-slip" aria-label="How a prescription moves through review">
                 <div class="lp-slip-paper">
                     <div class="lp-slip-head">
                         <span class="lp-rx">R<span>x</span></span>
                         <div>
-                            <div class="lp-slip-title">Prescription #504</div>
-                            <div class="lp-slip-sub">Uploaded today, 9:12 am</div>
+                            <div class="lp-slip-title">Your prescription</div>
+                            <div class="lp-slip-sub">A photo or PDF, uploaded online</div>
                         </div>
                     </div>
 
                     <ul class="lp-slip-lines">
-                        <li><span>Amoxicillin 500mg</span><span>21 caps</span></li>
-                        <li><span>Paracetamol 500mg</span><span>20 tabs</span></li>
-                        <li><span>Cetirizine 10mg</span><span>10 tabs</span></li>
+                        <li><span>Each medicine</span><span>checked</span></li>
+                        <li><span>Dose and quantity</span><span>confirmed</span></li>
+                        <li><span>Valid for</span><span>24 hours</span></li>
                     </ul>
 
                     <ol class="lp-slip-steps">
                         <li class="done"><?= icon('check') ?><span>Uploaded</span></li>
                         <li class="done"><?= icon('check') ?><span>Pharmacist checked</span></li>
-                        <li class="now"><?= icon('package') ?><span>Being packed</span></li>
+                        <li class="now"><?= icon('package') ?><span>Being prepared</span></li>
                     </ol>
 
                     <div class="lp-stamp" aria-hidden="true">
@@ -124,8 +124,8 @@ $categoryIcons = [
                     </div>
                 </div>
                 <figcaption class="lp-slip-note">
-                    <?= icon('shuffle') ?>
-                    Out of stock? The pharmacist suggests an approved alternative and you decide.
+                    <?= icon('shield-check') ?>
+                    A pharmacist checks every prescription before anything is prepared.
                 </figcaption>
             </figure>
         </div>
@@ -144,7 +144,7 @@ $categoryIcons = [
                 <div class="lp-service-card">
                     <span class="lp-service-icon"><?= icon('search') ?></span>
                     <h3>Live Inventory Check</h3>
-                    <p>Never worry about availability. Check live stock levels and alternative medicine options before placing an order.</p>
+                    <p>Never worry about availability. Check live stock and same-medicine alternates before you order, or ask to be told when it is back.</p>
                 </div>
                 <div class="lp-service-card">
                     <span class="lp-service-icon"><?= icon('truck') ?></span>
@@ -163,7 +163,7 @@ $categoryIcons = [
                 <?php foreach ($categories as $id => $name): ?>
                     <li>
                         <a href="<?= url('/customer/catalog?category=' . (int) $id) ?>">
-                            <span class="lp-cat-icon"><?= icon($categoryIcons[$id] ?? 'pill') ?></span>
+                            <span class="lp-cat-icon"><?= icon('pill') ?></span>
                             <?= e($name) ?>
                         </a>
                     </li>
@@ -172,24 +172,34 @@ $categoryIcons = [
         </div>
     </section>
 
-    <!-- ============ Popular medicines ============ -->
-    <section class="lp-popular" aria-labelledby="lp-pop-title">
+    <!-- ============ Top selling / Popular / Available ============ -->
+    <?php foreach ($homeSections as $index => $section): ?>
+    <section class="lp-popular" aria-labelledby="lp-list-<?= $index ?>">
         <div class="lp-wrap">
             <div class="lp-section-head">
-                <h2 id="lp-pop-title" class="lp-h2">In stock now</h2>
-                <a href="<?= url('/customer/catalog') ?>" class="lp-link-strong">See all medicines</a>
+                <h2 id="lp-list-<?= $index ?>" class="lp-h2"><?= e($section['title']) ?></h2>
+                <a href="<?= e(url('/customer/catalog')) ?>" class="lp-link-strong">See all medicines</a>
             </div>
 
-            <div class="lp-cards">
-                <?php foreach ($featured as $m): ?>
-                    <div class="lp-card-cell"><?php require __DIR__ . '/../partials/medicine-card.php'; ?></div>
-                <?php endforeach; ?>
-            </div>
+            <?php if (empty($section['items'])): ?>
+                <p class="lp-note"><?= icon('info') ?><span>No medicines to show here yet.</span></p>
+            <?php else: ?>
+                <div class="lp-cards">
+                    <?php foreach ($section['items'] as $m): ?>
+                        <div class="lp-card-cell"><?php require __DIR__ . '/../partials/medicine-card.php'; ?></div>
+                    <?php endforeach; ?>
+                </div>
+            <?php endif; ?>
+        </div>
+    </section>
+    <?php endforeach; ?>
 
+    <section class="lp-popular" aria-label="About prescription medicines">
+        <div class="lp-wrap">
             <p class="lp-note">
                 <?= icon('info') ?>
-                <span>Medicines marked <strong>Rx Required</strong> need a prescription. You can add
-                over-the-counter items to your cart right away.</span>
+                <span>Medicines marked <strong>Rx</strong> need an approved prescription at checkout.
+                Over-the-counter (OTC) medicines need no prescription.</span>
             </p>
         </div>
     </section>
@@ -207,12 +217,12 @@ $categoryIcons = [
                 <li>
                     <span class="lp-step-no">2</span>
                     <h3>A pharmacist checks it</h3>
-                    <p>We confirm the medicines and doses. If something is out of stock, you get an approved alternative to accept or decline.</p>
+                    <p>We confirm the medicines and doses. If something is out of stock, the pharmacist contacts you.</p>
                 </li>
                 <li>
                     <span class="lp-step-no">3</span>
                     <h3>Delivery or pickup</h3>
-                    <p>Home delivery for <?= e(money(DELIVERY_FEE)) ?>, or free pickup about <?= (int) STORE_PICKUP_PREP_HOURS ?> hours after you order.</p>
+                    <p>Free home delivery, or pickup at the counter about <?= (int) STORE_PICKUP_PREP_HOURS ?> hours after the pharmacist approves it. Pay in cash when you receive it.</p>
                 </li>
             </ol>
             <a href="<?= url('/customer/prescription/upload') ?>" class="btn btn-ps-primary lp-how-cta"><?= icon('file-up', 'me-2') ?>Upload a prescription</a>
@@ -246,6 +256,10 @@ $categoryIcons = [
         <a href="<?= url($auth . '/login') ?>" class="lp-staff">Sign In</a>
     </div>
 </footer>
+
+<?php // Medicine names for the search box. JSON_HEX_* keeps names from breaking out of the tag. ?>
+<script type="application/json" id="medicineSuggestions"><?= json_encode($suggestions, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?></script>
+<script src="<?= e(asset('assets/js/search-suggest.js')) ?>"></script>
 
 </body>
 </html>

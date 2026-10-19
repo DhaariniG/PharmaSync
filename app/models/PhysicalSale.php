@@ -6,6 +6,11 @@ class PhysicalSale extends Model
 {
     public string $error = '';
 
+    /** The labels a counter sale can have (worked out by STATUS_SQL, not a database ENUM). */
+    public const LABEL_COMPLETED = 'Completed';
+    public const LABEL_CANCELLED = 'Cancelled';
+    public const LABEL_REFUNDED  = 'Refunded';
+
     /*
      * The sale's label for the screens. A refunded payment means the sale
      * was undone; cancelSale() writes "[Refunded: ..." or "[Cancelled: ..."
@@ -14,8 +19,8 @@ class PhysicalSale extends Model
      */
     private const STATUS_SQL = "CASE
             WHEN p.payment_status = :refunded_status THEN
-                CASE WHEN po.notes LIKE '%[Refunded:%' THEN 'Refunded' ELSE 'Cancelled' END
-            ELSE 'Completed'
+                CASE WHEN po.notes LIKE '%[Refunded:%' THEN '" . self::LABEL_REFUNDED . "' ELSE '" . self::LABEL_CANCELLED . "' END
+            ELSE '" . self::LABEL_COMPLETED . "'
         END";
 
     public function getAvailableStock(): array

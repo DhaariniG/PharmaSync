@@ -1,35 +1,43 @@
 <?php
 /*
- * Catalog / search filter links. Include this at the top of the page, before
- * catalog-filters.php and catalog-toolbar.php.
+ * Catalog / search links. Include this at the top of the page, before
+ * catalog-filters.php, catalog-toolbar.php and pagination.php.
  *
  * Expects:  $formAction  full URL of the page, e.g. url('/customer/catalog')
  *           $filters     from CustomerCatalogController::filters()
- * Optional: $baseQuery   fields that always stay, e.g. ['q' => 'para']
  *
- * Gives:    $filterUrl(['brand' => [...]])  the current page with those
+ * Gives:    $filterUrl(['type' => 'rx'])  the current page with those
  *           filters changed and every other filter kept. Pass null to
  *           remove one: $filterUrl(['category' => null]).
- *           $hasFilters  true when anything besides sort is switched on.
+ *           Changing any filter goes back to page 1; only a change of
+ *           'page' itself keeps you on another page.
+ *           $hasFilters  true when a category, type or in-stock filter is on.
  */
-$baseQuery = $baseQuery ?? [];
+$filterUrl = function (array $changes = []) use ($formAction, $filters): string {
+    $params = $filters;
 
-$filterUrl = function (array $changes = []) use ($formAction, $filters, $baseQuery): string {
-    $params = array_merge($baseQuery, $filters, $changes);
+    // A new filter means a new list, so start again at page 1.
+    if (!array_key_exists('page', $changes)) {
+        $params['page'] = 1;
+    }
+    $params = array_merge($params, $changes);
 
-    // Leave out empty fields and the default sort, so links stay short.
-    $params = array_filter($params, function ($value, $key) {
-        if ($value === null || $value === '' || $value === []) {
-            return false;
-        }
-        return !($key === 'sort' && $value === 'relevance');
-    }, ARRAY_FILTER_USE_BOTH);
+    // The in-stock toggle travels as in_stock=1.
+    $params['in_stock'] = !empty($params['in_stock']) ? '1' : null;
+
+    // Leave out empty fields and the defaults, so links stay short.
+    if (($params['sort'] ?? 'name') === 'name') {
+        $params['sort'] = null;
+    }
+    if ((int) ($params['page'] ?? 1) <= 1) {
+        $params['page'] = null;
+    }
+    $params = array_filter($params, fn($value) => $value !== null && $value !== '');
 
     $query = http_build_query($params);
     return $formAction . ($query !== '' ? '?' . $query : '');
 };
 
 $hasFilters = $filters['category'] !== null
-    || !empty($filters['brand'])
-    || $filters['min_price'] !== null
-    || $filters['max_price'] !== null;
+    || $filters['type'] !== ''
+    || $filters['in_stock'];

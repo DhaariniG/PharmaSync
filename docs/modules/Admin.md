@@ -3,8 +3,9 @@
 > **Status:** complete (Part 3A + Part 3B). Accounts, PO Approvals,
 > read-only Suppliers and Inventory, Audit Logs, Dashboard, Orders,
 > Deliveries (assign + monitor), Reports, Settings, Profile, Feedback.
-> The three extras (`orders/create`, `orders/urgent`, `deliveries/optimize`)
+> The two extras (`orders/create`, `orders/urgent`)
 > are still static on purpose (SPEC section 5) and are decided at Step 7.
+> `deliveries/optimize` was removed in Step 3C (SPEC section 2, decision 14).
 
 Read this before the viva. Log in as `admin@pharmasync.com` / `Demo@1234`.
 Database tables and columns: `docs/SCHEMA.md`. What to build: `SPEC.md` 4.3.
@@ -67,8 +68,8 @@ browser -> public/index.php -> app/core/Router.php (config/routes/admin.php)
 | My Profile | GET/POST `/profile`, POST `/profile/password` | Profile::index / update / changePassword | User (shared) | users, audit_log |
 | Feedback & Complaints | GET `/feedback`, POST `/feedback/resolve` | Feedback::index / resolve | AdminFeedback | feedback, users, online_orders, audit_log |
 
-Extras (static, SPEC 5): GET `/orders/create`, `/orders/urgent`,
-`/deliveries/optimize`. Their old sample links (e.g.
+Extras (static, SPEC 5): GET `/orders/create`, `/orders/urgent`.
+Their old sample links (e.g.
 `/orders/detail?id=ORD-9021`) do not break: an unknown order id goes back to
 the Orders list with "That order was not found."
 

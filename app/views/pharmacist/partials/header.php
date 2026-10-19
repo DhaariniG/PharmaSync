@@ -23,10 +23,7 @@ $show_topbar     = $show_topbar ?? true;
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>PharmaSync - <?= e($page_title) ?></title>
 <?php if ($page_css !== ''): ?>
-    <link rel="stylesheet" href="<?= role_css('Pharmacist', $page_css) ?>">
-<?php endif; ?>
-<?php if (!empty($page_css)): ?>
-    <link rel="stylesheet" href="<?= url('/css/' . e($page_css)) ?>">
+    <link rel="stylesheet" href="<?= role_css(Status::ROLE_PHARMACIST, $page_css) ?>">
 <?php endif; ?>
     <!-- Lucide icons, served locally: public/assets/js/lucide.min.js -->
     <script src="<?= asset('assets/js/lucide.min.js') ?>"></script>

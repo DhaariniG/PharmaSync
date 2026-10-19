@@ -362,3 +362,35 @@ label {
     color: #94a3b8;
     margin-top: 4px;
 }
+/* Step 5A: real review screen */
+.rx-image { max-width: 100%; max-height: 640px; border-radius: 8px; border: 1px solid #e2e8f0; }
+.rx-link { font-size: 13px; color: #008B8B; font-weight: 600; text-decoration: none; }
+.rx-muted { font-size: 12px; color: #64748b; }
+.rx-tag-grey { background: #f1f5f9; color: #334155; }
+.allergy-tags { display: flex; gap: 6px; flex-wrap: wrap; }
+.rx-alert { border-radius: 10px; padding: 14px 16px; font-size: 13px; }
+.rx-alert-danger { background: #fef2f2; border: 1px solid #fecaca; color: #7f1d1d; }
+.rx-alert-line { margin-top: 8px; }
+.rx-alert-hint { margin-top: 10px; font-weight: 600; }
+.rx-items { width: 100%; border-collapse: collapse; font-size: 13px; }
+.rx-items th { text-align: left; font-size: 11px; color: #64748b; text-transform: uppercase; padding: 6px 4px; border-bottom: 1px solid #e2e8f0; }
+.rx-items td { padding: 10px 4px; border-bottom: 1px solid #f1f5f9; vertical-align: top; }
+.rx-sub { font-size: 12px; color: #0f766e; margin-top: 2px; }
+.rx-stock-ok { color: #15803d; font-weight: 700; }
+.rx-stock-low { color: #b91c1c; font-weight: 700; }
+.rx-item-status { font-size: 11px; font-weight: 700; color: #334155; }
+.rx-item-actions { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+.rx-link-btn { background: none; border: 0; padding: 0; color: #008B8B; font-size: 12px; font-weight: 600; cursor: pointer; text-decoration: none; }
+.rx-danger { color: #b91c1c; }
+.rx-search { display: flex; gap: 8px; margin-bottom: 12px; }
+.rx-search input { flex: 1; padding: 9px 12px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 13px; }
+.rx-btn-small { width: auto; padding: 8px 14px; }
+.rx-result { display: grid; grid-template-columns: 1fr 70px; gap: 6px; padding: 10px 0; border-top: 1px solid #f1f5f9; }
+.rx-result-name { grid-column: 1 / -1; display: flex; flex-direction: column; font-size: 13px; }
+.rx-result input { padding: 7px 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 12px; }
+.rx-override { margin-top: 10px; }
+.rx-override label { display: block; font-size: 12px; font-weight: 700; color: #b91c1c; margin-bottom: 6px; }
+.rx-status-approved { background: #dcfce7; color: #15803d; }
+.rx-status-rejected { background: #fee2e2; color: #b91c1c; }
+.rx-status-prepared { background: #e0f2fe; color: #0369a1; }
+.rx-divider { height: 1px; background: #e2e8f0; margin: 18px 0; }

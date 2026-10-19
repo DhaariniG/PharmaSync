@@ -1,66 +1,64 @@
-<!-- Notifications List Container Card -->
-<div class="card" style="padding: 24px; background: #ffffff; border-radius: 12px; border: 1px solid #e2e8f0;">
-    <div style="display: flex; flex-direction: column; gap: 12px;">
-        
-        <!-- Notification 1 -->
-        <div style="display: flex; justify-content: space-between; align-items: center; padding: 16px; background-color: #f8fafc; border-radius: 8px; border: 1px solid #f1f5f9;">
-            <div style="display: flex; align-items: center; gap: 14px;">
-                <span style="width: 8px; height: 8px; background-color: #0d9488; border-radius: 50%;"></span>
-                <div style="width: 36px; height: 36px; border-radius: 8px; background-color: #ccfbf1; display: flex; align-items: center; justify-content: center; color: #0d9488;">
-                    <i data-lucide="file-text" style="width: 18px; height: 18px;"></i>
-                </div>
-                <div>
-                    <h4 style="font-size: 14px; font-weight: 700; color: #0f172a; margin-bottom: 2px;">New prescription uploaded for review</h4>
-                    <p style="font-size: 12px; color: #64748b; margin: 0;">Patient ID: #PT-8821 has submitted a new digital order.</p>
-                </div>
-            </div>
-            <span style="font-size: 11px; color: #94a3b8; font-weight: 500;">2 mins ago</span>
-        </div>
+<?php
+/*
+ * The pharmacist's notifications. Expects: $notifications (one page),
+ * $page, $pages, $total, $unread_notifications (from the base
+ * controller), and the live "needs attention" counts:
+ * $pendingPrescriptions, $orders ([status => count]).
+ */
+$pageUrl = fn(int $p) => url('/pharmacist/notifications' . ($p > 1 ? '?page=' . $p : ''));
+$attention = [
+    ['Prescriptions to review', $pendingPrescriptions, '/pharmacist/prescriptions?status=' . Status::RX_PENDING],
+    ['Orders to review', $orders[Status::ORDER_PENDING_REVIEW], '/pharmacist/orders?status=' . Status::ORDER_PENDING_REVIEW],
+    ['Approved, ready to prepare', $orders[Status::ORDER_APPROVED], '/pharmacist/orders?status=' . Status::ORDER_APPROVED],
+    ['Waiting for pickup', $orders[Status::ORDER_READY_FOR_PICKUP], '/pharmacist/pickup'],
+];
+?>
+<div class="nt-attention">
+    <?php foreach ($attention as [$label, $count, $link]): ?>
+        <a href="<?= e(url($link)) ?>" class="nt-count">
+            <span class="nt-count-num"><?= (int) $count ?></span>
+            <span><?= e($label) ?></span>
+        </a>
+    <?php endforeach; ?>
+</div>
 
-        <!-- Notification 2 -->
-        <div style="display: flex; justify-content: space-between; align-items: center; padding: 16px; background-color: #fffbeb; border-radius: 8px; border: 1px solid #fef3c7;">
-            <div style="display: flex; align-items: center; gap: 14px;">
-                <span style="width: 8px; height: 8px; background-color: #d97706; border-radius: 50%;"></span>
-                <div style="width: 36px; height: 36px; border-radius: 8px; background-color: #fef3c7; display: flex; align-items: center; justify-content: center; color: #d97706;">
-                    <i data-lucide="triangle-alert" style="width: 18px; height: 18px;"></i>
-                </div>
-                <div>
-                    <h4 style="font-size: 14px; font-weight: 700; color: #0f172a; margin-bottom: 2px;">Prescription flagged: drug interaction risk</h4>
-                    <p style="font-size: 12px; color: #64748b; margin: 0;">Potential interaction between Warfarin and recent Ibuprofen request.</p>
-                </div>
-            </div>
-            <span style="font-size: 11px; color: #94a3b8; font-weight: 500;">15 mins ago</span>
-        </div>
-
-        <!-- Notification 3 -->
-        <div style="display: flex; justify-content: space-between; align-items: center; padding: 16px; background-color: #fef2f2; border-radius: 8px; border: 1px solid #fee2e2;">
-            <div style="display: flex; align-items: center; gap: 14px;">
-                <span style="width: 8px; height: 8px; background-color: #ef4444; border-radius: 50%;"></span>
-                <div style="width: 36px; height: 36px; border-radius: 8px; background-color: #fee2e2; display: flex; align-items: center; justify-content: center; color: #ef4444;">
-                    <i data-lucide="shield-alert" style="width: 18px; height: 18px;"></i>
-                </div>
-                <div>
-                    <h4 style="font-size: 14px; font-weight: 700; color: #0f172a; margin-bottom: 2px;">Urgent: Patient allergy mismatch detected</h4>
-                    <p style="font-size: 12px; color: #64748b; margin: 0;">System detected Penicillin allergy for Prescription #RX-1120.</p>
-                </div>
-            </div>
-            <span style="font-size: 11px; color: #94a3b8; font-weight: 500;">45 mins ago</span>
-        </div>
-
-        <!-- Notification 4 -->
-        <div style="display: flex; justify-content: space-between; align-items: center; padding: 16px; background-color: #f8fafc; border-radius: 8px; border: 1px solid #f1f5f9;">
-            <div style="display: flex; align-items: center; gap: 14px;">
-                <span style="width: 8px; height: 8px; opacity: 0; border-radius: 50%;"></span>
-                <div style="width: 36px; height: 36px; border-radius: 8px; background-color: #e2e8f0; display: flex; align-items: center; justify-content: center; color: #475569;">
-                    <i data-lucide="package-open" style="width: 18px; height: 18px;"></i>
-                </div>
-                <div>
-                    <h4 style="font-size: 14px; font-weight: 700; color: #0f172a; margin-bottom: 2px;">Low stock alert: Lisinopril 10mg</h4>
-                    <p style="font-size: 12px; color: #64748b; margin: 0;">Inventory fell below threshold. Current count: 12 units.</p>
-                </div>
-            </div>
-            <span style="font-size: 11px; color: #94a3b8; font-weight: 500;">2 hours ago</span>
-        </div>
-
+<div class="nt-card">
+    <div class="nt-head">
+        <h3>Notifications <span class="nt-muted"><?= (int) $unread_notifications ?> unread of <?= (int) $total ?></span></h3>
+        <?php if ($unread_notifications > 0): ?>
+            <form method="POST" action="<?= e(url('/pharmacist/notifications/read-all')) ?>">
+                <?= csrf_field() ?>
+                <button type="submit" class="nt-btn">Mark all read</button>
+            </form>
+        <?php endif; ?>
     </div>
+
+    <?php if (empty($notifications)): ?>
+        <p class="nt-empty">No notifications yet. New prescriptions and orders appear here.</p>
+    <?php endif; ?>
+
+    <?php foreach ($notifications as $n): ?>
+        <?php $isUnread = (int) $n['is_read'] === 0; ?>
+        <div class="nt-row <?= $isUnread ? 'nt-unread' : '' ?>">
+            <div>
+                <div class="nt-title"><?= e($n['title']) ?></div>
+                <div class="nt-message"><?= e($n['message']) ?></div>
+                <div class="nt-muted"><?= e(dt($n['created_at'])) ?></div>
+            </div>
+            <?php if ($isUnread): ?>
+                <form method="POST" action="<?= e(url('/pharmacist/notifications/' . (int) $n['notification_id'] . '/read')) ?>">
+                    <?= csrf_field() ?>
+                    <button type="submit" class="nt-link">Mark read</button>
+                </form>
+            <?php endif; ?>
+        </div>
+    <?php endforeach; ?>
+
+    <?php if ($pages > 1): ?>
+        <nav class="nt-pager" aria-label="Pages">
+            <?php for ($p = 1; $p <= $pages; $p++): ?>
+                <a href="<?= e($pageUrl($p)) ?>" class="<?= $p === $page ? 'active' : '' ?>"><?= $p ?></a>
+            <?php endfor; ?>
+        </nav>
+    <?php endif; ?>
 </div>

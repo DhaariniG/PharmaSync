@@ -42,16 +42,6 @@
   color: var(--color-teal);
   font-weight:600;
 }
-.go-online-btn{
-  margin:0 1rem;
-  display:flex; align-items:center; justify-content:center; gap:.5rem;
-  padding:.6rem 0;
-  background: var(--color-accent);
-  color: var(--color-accent-text);
-  font-weight:700; font-size:1rem;
-  border-radius:8px;
-}
-.go-online-btn .icon{ width:14px; height:14px; fill:currentColor; }
 .profile-card{
   margin:0 1rem;
   display:flex; align-items:center; gap:1rem;
@@ -143,6 +133,4 @@
 }
 .app-footer .footer-left{ display:flex; align-items:center; gap:.5rem; }
 .app-footer .footer-dot{ width:6px; height:6px; border-radius:50%; background:var(--color-teal); }
-.app-footer a{ color:var(--color-teal); font-weight:600; }
-.app-footer .footer-links{ display:flex; gap:1.25rem; }
 

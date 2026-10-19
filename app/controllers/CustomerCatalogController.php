@@ -1,61 +1,44 @@
 <?php
-
+/**
+ * CustomerCatalogController - browsing the shop (CustomerMedicine model).
+ *
+ *   index()      GET /customer/catalog          all Active medicines, with filters
+ *   search()     GET /customer/search?q=        the same list for a search word
+ *   alternate()  GET /customer/alternate/{id}   in-stock medicines with the same generic name
+ *
+ * Filters (all in the URL, so links and paging keep them):
+ *   q, category, type (otc / rx), in_stock (1), sort (name / price_asc /
+ *   price_desc), page. 12 medicines per page.
+ * Guests may browse; staff are sent to their own dashboard.
+ */
 class CustomerCatalogController extends Controller
 {
-    use CustomerGuestAccess;   // browsing works without logging in
+    use CustomerGuestAccess;
 
     protected string $viewBase = 'customer';
-
-    private const SORTS = ['relevance', 'price_asc', 'price_desc', 'name'];
 
     public function index(): void
     {
         $this->allowGuest();
 
-        $medicineModel = new CustomerMedicine();
-        $filters = $this->filters();
-
-        $items = $filters['category'] ? $medicineModel->byCategory($filters['category']) : $medicineModel->all();
-        $items = $this->applyFilters($medicineModel, $items, $filters);
-
-        $this->render('catalog.index', [
-            'items'          => $items,
-            'filters'        => $filters,
-            'categories'     => CustomerMedicine::categories(),
-            'categoryCounts' => CustomerMedicine::categoryCounts(),
-            'brands'         => CustomerMedicine::brands(),
-            'priceRange'     => CustomerMedicine::priceRange(),
-            'pageTitle'      => 'Pharmacy Catalog',
-        ]);
+        $this->render('catalog.index', $this->listData($this->filters()));
     }
 
     public function search(): void
     {
         $this->allowGuest();
 
-        $q = $this->scalar('q');
-        $medicineModel = new CustomerMedicine();
         $filters = $this->filters();
+        if ($filters['q'] === '') {
+            $this->redirect('/customer/catalog');
+        }
 
-        $matches = $medicineModel->search($q);
+        $data = $this->listData($filters);
 
-        // Category counts show how many of THESE results sit in each
-        // category, so the numbers in the sidebar match what you get.
-        $categoryCounts = CustomerMedicine::categoryCounts($matches);
+        // Nothing matched: offer the popular medicines instead.
+        $data['suggested'] = $data['total'] === 0 ? (new CustomerMedicine())->popular(4) : [];
 
-        $items = $filters['category'] ? $medicineModel->inCategory($matches, $filters['category']) : $matches;
-        $items = $this->applyFilters($medicineModel, $items, $filters);
-
-        $this->render('catalog.search', [
-            'items'          => $items,
-            'filters'        => $filters,
-            'categories'     => CustomerMedicine::categories(),
-            'categoryCounts' => $categoryCounts,
-            'brands'         => CustomerMedicine::brands(),
-            'priceRange'     => CustomerMedicine::priceRange(),
-            'query'          => $q,
-            'suggested'      => array_slice($medicineModel->all(), 0, 4),
-        ]);
+        $this->render('catalog.search', $data);
     }
 
     public function alternate($id): void
@@ -65,8 +48,9 @@ class CustomerCatalogController extends Controller
         $medicineModel = new CustomerMedicine();
         $original = $medicineModel->find((int) $id);
 
-        if (!$original) {
-            $this->redirect('/customer/catalog');
+        if ($original === null) {
+            http_response_code(404);
+            $this->render('errors.404-inline', ['message' => 'Medicine not found.']);
             return;
         }
 
@@ -76,69 +60,64 @@ class CustomerCatalogController extends Controller
         ]);
     }
 
-    /**
-     * Every filter on the page, read once and cleaned. The views build all
-     * their links and hidden fields from this, so choosing a category, a
-     * brand, a price or a sort order never throws the others away.
-     */
-    private function filters(): array
+    /* ------------------------------------------------------------------ */
+
+    /** Everything the catalog and search pages show for these filters. */
+    private function listData(array $filters): array
     {
-        $categoryId = (int) $this->scalar('category');
-        if (!isset(CustomerMedicine::categories()[$categoryId])) {
-            $categoryId = null;
-        }
+        $medicineModel = new CustomerMedicine();
 
-        // Only brands the shop actually has. Anything else is ignored.
-        $posted = $this->input('brand', []);
-        $posted = is_array($posted) ? $posted : [$posted];
-        $posted = array_filter($posted, 'is_string');
-        $brands = array_values(array_intersect(CustomerMedicine::brands(), $posted));
+        $total = $medicineModel->count($filters);
+        $pages = max(1, (int) ceil($total / CustomerMedicine::PER_PAGE));
 
-        $min = $this->price('min_price');
-        $max = $this->price('max_price');
-        if ($min !== null && $max !== null && $min > $max) {
-            [$min, $max] = [$max, $min];   // typed the wrong way round
-        }
-
-        $sort = $this->scalar('sort', 'relevance');
-        if (!in_array($sort, self::SORTS, true)) {
-            $sort = 'relevance';
-        }
+        // A page number past the end shows the last page.
+        $filters['page'] = min($filters['page'], $pages);
+        $offset = ($filters['page'] - 1) * CustomerMedicine::PER_PAGE;
 
         return [
-            'category'  => $categoryId,
-            'brand'     => $brands,
-            'min_price' => $min,
-            'max_price' => $max,
-            'sort'      => $sort,
+            'items'          => $medicineModel->list($filters, CustomerMedicine::PER_PAGE, $offset),
+            'total'          => $total,
+            'pages'          => $pages,
+            'filters'        => $filters,
+            'categories'     => $medicineModel->categories(),
+            'categoryCounts' => $medicineModel->categoryCounts($filters),
         ];
     }
 
-    /** One GET field as trimmed text. Arrays (?q[]=x) are ignored, not warned about. */
+    /** Every filter from the URL, cleaned. Unknown values fall back to the default. */
+    private function filters(): array
+    {
+        $q = mb_substr($this->scalar('q'), 0, 100);
+
+        $category = (int) $this->scalar('category');
+        if ($category < 1) {
+            $category = null;
+        }
+
+        $type = $this->scalar('type');
+        if (!in_array($type, CustomerMedicine::TYPES, true)) {
+            $type = '';
+        }
+
+        $sort = $this->scalar('sort', 'name');
+        if (!in_array($sort, CustomerMedicine::SORTS, true)) {
+            $sort = 'name';
+        }
+
+        return [
+            'q'        => $q,
+            'category' => $category,
+            'type'     => $type,
+            'in_stock' => $this->scalar('in_stock') === '1',
+            'sort'     => $sort,
+            'page'     => max(1, (int) $this->scalar('page', '1')),
+        ];
+    }
+
+    /** One GET field as trimmed text. Arrays (?q[]=x) are ignored. */
     private function scalar(string $key, string $default = ''): string
     {
         $value = $this->input($key, $default);
         return is_scalar($value) ? trim((string) $value) : $default;
-    }
-
-    /** A price box: a number of zero or more, or null when left empty. */
-    private function price(string $key): ?float
-    {
-        $value = $this->input($key);
-        if (!is_scalar($value) || !is_numeric(trim((string) $value))) {
-            return null;
-        }
-        return max(0.0, (float) $value);
-    }
-
-    private function applyFilters(CustomerMedicine $medicineModel, array $items, array $filters): array
-    {
-        return $medicineModel->filterAndSort(
-            $items,
-            $filters['brand'],
-            $filters['min_price'],
-            $filters['max_price'],
-            $filters['sort']
-        );
     }
 }

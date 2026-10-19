@@ -16,9 +16,9 @@
         <svg class="icon" viewBox="0 0 24 24"><path d="M3 12h18M3 6h18M3 18h18"/></svg>
         Deliveries
       </a>
-      <a href="<?= url('/deliveryPartner/earnings') ?>" class="nav-link" data-nav="earnings">
-        <svg class="icon" viewBox="0 0 24 24"><path d="M4 4h16v16H4z"/></svg>
-        Earnings
+      <a href="<?= url('/deliveryPartner/delivery-history') ?>" class="nav-link" data-nav="history">
+        <svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>
+        History
       </a>
       <a href="<?= url('/deliveryPartner/profile') ?>" class="nav-link" data-nav="profile">
         <svg class="icon" viewBox="0 0 24 24"><path d="M4 4h16v16H4z"/></svg>
@@ -26,20 +26,7 @@
       </a>
     </nav>
 
-    <a href="<?= url('/deliveryPartner/new-delivery') ?>" class="go-online-btn">
-      <svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/></svg>
-      New Delivery
-    </a>
-
     <nav class="nav-group with-border sidebar-nav">
-      <a href="<?= url('/deliveryPartner/settings') ?>" class="nav-link" data-nav="settings">
-        <svg class="icon" viewBox="0 0 24 24"><path d="M12 2a5 5 0 015 5v3a5 5 0 01-10 0V7a5 5 0 015-5z"/></svg>
-        Settings
-      </a>
-      <a href="<?= url('/deliveryPartner/support') ?>" class="nav-link" data-nav="support">
-        <svg class="icon" viewBox="0 0 24 24"><path d="M12 16v-4M12 8h.01"/><circle cx="12" cy="12" r="9"/></svg>
-        Support
-      </a>
       <?php /* Logout is POST-only + CSRF (a GET link could be triggered by another site). */ ?>
       <form method="post" action="<?= url('/' . AUTH_SLUG . '/logout') ?>" class="sidebar-logout-form">
         <?= csrf_field() ?>

@@ -1,49 +1,38 @@
-<?php // expects $m (a medicine array) in scope ?>
+<?php
+/*
+ * One medicine card. Expects $m: a row from CustomerMedicine (schema names
+ * plus category_name and stock).
+ *   In stock      -> Details + Add to cart (Rx medicines too; the
+ *                    prescription is checked at checkout).
+ *   Out of stock  -> label, Details + Alternates.
+ */
+$inStock = (int) $m['stock'] > 0;
+$isRx    = (int) $m['requires_prescription'] === 1;
+?>
 <div class="ps-card ps-medicine-card h-100 flex flex-col">
-  <img src="<?= medicine_image($m) ?>" class="w-100" style="height:160px;object-fit:cover;" alt="<?= htmlspecialchars($m['name']) ?>" onerror="this.onerror=null;this.src='<?= BASE_URL ?>/assets/images/medicines/_placeholder.svg';">
+  <img src="<?= e(medicine_image($m)) ?>" class="w-100" style="height:160px;object-fit:cover;" alt="<?= e($m['name']) ?>" onerror="this.onerror=null;this.src='<?= e(asset('assets/images/medicines/_placeholder.svg')) ?>';">
   <div class="p-3 flex flex-col grow">
     <div class="flex between top mb-1">
-      <span class="tag <?= $m['requires_rx'] ? 'ps-badge-rx' : 'ps-badge-otc' ?>">
-        <?= $m['requires_rx'] ? 'Rx Required' : 'OTC' ?>
-      </span>
-      <?php if ($m['stock'] <= 0): ?>
+      <span class="tag <?= $isRx ? 'ps-badge-rx' : 'ps-badge-otc' ?>"><?= $isRx ? 'Rx' : 'OTC' ?></span>
+      <?php if (!$inStock): ?>
         <span class="tag bg-secondary">Out of stock</span>
       <?php endif; ?>
     </div>
-    <div class="semibold small mb-1"><?= htmlspecialchars($m['name']) ?></div>
-    <div class="muted small mb-2"><?= htmlspecialchars(CustomerMedicine::categoryName($m['category_id'])) ?></div>
-    <div class="ps-price"><?= "Rs. " . number_format($m['price'], 2) ?></div>
-    <div class="ps-pack mb-3">per <?= e(lcfirst(CustomerMedicine::packLabel($m))) ?></div>
+    <div class="semibold small mb-1"><?= e($m['name']) ?></div>
+    <div class="muted small mb-2"><?= e($m['category_name']) ?></div>
+    <div class="ps-price mb-3"><?= e(money($m['unit_price'])) ?></div>
     <div class="mt-auto flex gap-2">
-      <a href="<?= BASE_URL ?>/customer/product/<?= $m['id'] ?>" class="btn btn-ps-outline btn-sm grow">Details</a>
-      <?php if ($m['stock'] > 0): ?>
-        <?php if (!empty($m['requires_rx'])): ?>
-          <a href="<?= BASE_URL ?>/customer/prescription/upload?medicine_id=<?= $m['id'] ?>&quantity=1" class="btn btn-ps-primary btn-sm grow" title="Upload Prescription">
-            <?= icon('scroll-text') ?>
-          </a>
-        <?php else: ?>
-          <form method="POST" action="<?= BASE_URL ?>/customer/cart/add" class="grow">
-            <?= csrf_field() ?>
-            <input type="hidden" name="medicine_id" value="<?= $m['id'] ?>">
-            <input type="hidden" name="quantity" value="1">
-            <button type="submit" class="btn btn-ps-primary btn-sm w-100"><?= icon('shopping-cart') ?></button>
-          </form>
-        <?php endif; ?>
+      <a href="<?= e(url('/customer/product/' . (int) $m['medicine_id'])) ?>" class="btn btn-ps-outline btn-sm grow">Details</a>
+      <?php if ($inStock): ?>
+        <form method="POST" action="<?= e(url('/customer/cart/add')) ?>" class="grow">
+          <?= csrf_field() ?>
+          <input type="hidden" name="medicine_id" value="<?= (int) $m['medicine_id'] ?>">
+          <input type="hidden" name="quantity" value="1">
+          <button type="submit" class="btn btn-ps-primary btn-sm w-100" title="Add to cart"><?= icon('shopping-cart') ?></button>
+        </form>
       <?php else: ?>
-        <button type="button" class="btn btn-ps-primary btn-sm grow" data-open="#altModal<?= $m['id'] ?>">
-          <?= !empty($m['requires_rx']) ? icon('eye', 'me-1') . 'View Alternatives' : 'Alternates' ?>
-        </button>
+        <a href="<?= e(url('/customer/alternate/' . (int) $m['medicine_id'])) ?>" class="btn btn-ps-primary btn-sm grow">Alternates</a>
       <?php endif; ?>
     </div>
   </div>
 </div>
-
-<?php
-// Out-of-stock medicines open the alternatives pop-up (interactive for OTC,
-// view-only for Rx).
-if ($m['stock'] <= 0):
-  $modalId = 'altModal' . $m['id'];
-  $original = $m;
-  $alternates = (new CustomerMedicine())->alternatesFor($m['id']);
-  require __DIR__ . '/alternative-modal.php';
-endif; ?>

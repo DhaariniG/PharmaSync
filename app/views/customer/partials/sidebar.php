@@ -13,11 +13,12 @@ function ps_initials(string $name): string {
 $__navItems = [
     ['path' => '/',                      'match' => '#^/(dashboard)?$#', 'icon' => 'layout-grid', 'label' => 'Dashboard', 'guest' => false],
     ['path' => '/catalog',               'match' => '#^/(catalog|search|alternate|product)#', 'icon' => 'pill', 'label' => 'Medicines', 'guest' => true],
-    ['path' => '/prescription/upload',   'match' => '#^/prescription#', 'icon' => 'file-up', 'label' => 'Upload Prescription', 'guest' => false],
+    ['path' => '/prescriptions',         'match' => '#^/prescription#', 'icon' => 'file-up', 'label' => 'Prescriptions', 'guest' => false],
     ['path' => '/cart',                  'match' => '#^/cart#', 'icon' => 'shopping-cart', 'label' => 'Cart', 'guest' => true, 'guestOnly' => true],
     ['path' => '/orders',                'match' => '#^/(orders|order|cart|checkout)#', 'icon' => 'package', 'label' => 'Orders', 'guest' => false],
     ['path' => '/notifications',         'match' => '#^/notifications#', 'icon' => 'bell', 'label' => 'Notifications', 'guest' => false],
     ['path' => '/profile',               'match' => '#^/profile#', 'icon' => 'user', 'label' => 'Profile', 'guest' => false],
+    ['path' => '/feedback',              'match' => '#^/feedback#', 'icon' => 'messages-square', 'label' => 'Feedback', 'guest' => false],
     ['path' => '/settings',              'match' => '#^/settings#', 'icon' => 'settings', 'label' => 'Settings', 'guest' => false],
 ];
 
@@ -56,8 +57,8 @@ if (!$__user) {
     <a href="<?= BASE_URL ?>/customer/profile" class="user-card nounderline text-dark">
       <div class="ps-avatar"><?= ps_initials($__user['name']) ?></div>
       <div class="grow">
-        <div class="semibold small"><?= htmlspecialchars($__user['name']) ?></div>
-        <div class="muted" style="font-size:.72rem;">Premium Member</div>
+        <div class="semibold small"><?= e($__user['name']) ?></div>
+        <div class="muted" style="font-size:.72rem;">Customer account</div>
       </div>
     </a>
   <?php else: ?>

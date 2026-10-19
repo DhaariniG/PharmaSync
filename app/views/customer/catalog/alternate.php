@@ -1,24 +1,29 @@
 <nav aria-label="breadcrumb">
   <ol class="crumbs small">
-    <li class="crumb"><a href="<?= BASE_URL ?>/customer/catalog">Catalog</a></li>
-    <li class="crumb"><a href="<?= BASE_URL ?>/customer/product/<?= $original['id'] ?>"><?= htmlspecialchars($original['name']) ?></a></li>
-    <li class="crumb active">Alternatives</li>
+    <li class="crumb"><a href="<?= e(url('/customer/catalog')) ?>">Medicines</a></li>
+    <li class="crumb"><a href="<?= e(url('/customer/product/' . (int) $original['medicine_id'])) ?>"><?= e($original['name']) ?></a></li>
+    <li class="crumb active">Alternates</li>
   </ol>
 </nav>
 
-<div class="note note-warn flex middle gap-2">
-  <?= icon('triangle-alert') ?>
-  <div><strong><?= htmlspecialchars($original['name']) ?></strong> is currently out of stock. Below is the same medicine (<?= e(($original['generic'] ?? '') . ' ' . ($original['strength'] ?? '')) ?>) from other makers.</div>
-</div>
+<?php if ((int) $original['stock'] === 0): ?>
+  <div class="note note-warn flex middle gap-2">
+    <?= icon('triangle-alert') ?>
+    <div><strong><?= e($original['name']) ?></strong> is out of stock right now.</div>
+  </div>
+<?php endif; ?>
 
-<h5 class="ps-section-title mb-3">Suggested alternatives</h5>
+<h5 class="ps-section-title mb-1">Alternates for <?= e($original['name']) ?></h5>
+<?php if (!empty($original['generic_name'])): ?>
+  <p class="muted mb-3">In-stock medicines with the same generic name: <strong><?= e($original['generic_name']) ?></strong>.</p>
+<?php endif; ?>
 
 <?php if (empty($alternates)): ?>
   <div class="ps-empty-state ps-card">
     <?= icon('package-open') ?>
-    <h5 class="mt-3">No alternatives available right now</h5>
-    <p class="muted">Check back later, or upload a prescription for pharmacist assistance.</p>
-    <a href="<?= BASE_URL ?>/customer/prescription/upload" class="btn btn-ps-primary mt-2">Upload Prescription</a>
+    <h5 class="mt-3">No alternates in stock right now</h5>
+    <p class="muted">No other medicine with the same generic name is in stock. You can ask to be notified on the product page.</p>
+    <a href="<?= e(url('/customer/product/' . (int) $original['medicine_id'])) ?>" class="btn btn-ps-primary mt-2">Back to <?= e($original['name']) ?></a>
   </div>
 <?php else: ?>
   <div class="row g-3">

@@ -47,14 +47,14 @@
             <i data-lucide="check" style="width: 32px; height: 32px; color: #00a884; stroke-width: 3;"></i>
         </div>
         <h2 style="font-size: 20px; font-weight: 700; color: #00a884; margin: 0 0 4px 0; letter-spacing: -0.3px;">Sale Successfully Recorded</h2>
-        <p class="order-meta" style="font-size: 12px; color: #64748b; margin: 0;">Order #<?= e($order['order_id'] ?? '4') ?> | <?= e($order['created_at'] ?? date('Y-m-d H:i:s')) ?></p>
+        <p class="order-meta" style="font-size: 12px; color: #64748b; margin: 0;">Order #POS-<?= (int) $order['order_id'] ?> | <?= e(dt($order['sale_date'])) ?></p>
     </div>
 
     <!-- Customer Details -->
     <div class="receipt-details" style="font-size: 13px; color: #1e293b; line-height: 1.8; margin-bottom: 20px;">
-        <p style="margin: 0;"><strong>Customer:</strong> <?= e($order['customer_name'] ?? 'Ms.D') ?></p>
-        <p style="margin: 0;"><strong>Pharmacist:</strong> <?= e($order['pharmacist'] ?? 'Sarah Jenkins') ?></p>
-        <p style="margin: 0;"><strong>Payment Method:</strong> <?= e($order['payment_method'] ?? 'Cash') ?></p>
+        <p style="margin: 0;"><strong>Customer:</strong> <?= e($order['customer_name'] ?? 'Walk-in customer') ?></p>
+        <p style="margin: 0;"><strong>Pharmacist:</strong> <?= e($order['pharmacist_name']) ?></p>
+        <p style="margin: 0;"><strong>Payment Method:</strong> <?= e($order['payment_method'] ?? 'No payment recorded') ?></p>
     </div>
 
     <!-- Receipt Table -->
@@ -66,10 +66,10 @@
             </tr>
         </thead>
         <tbody>
-            <?php foreach ($order['items'] ?? [] as $item): ?>
+            <?php foreach ($order['items'] as $item): ?>
             <tr style="border-bottom: 1px solid #f1f5f9; color: #334155;">
-                <td style="padding: 12px 0; font-weight: 600; text-align: left;"><?= e($item['name'] ?? $item['medicine_name'] ?? 'Paracetamol 500mg') ?></td>
-                <td style="padding: 12px 0; text-align: right; font-weight: 600;">Rs. <?= number_format($item['subtotal'] ?? 25.00, 2) ?></td>
+                <td style="padding: 12px 0; font-weight: 600; text-align: left;"><?= e($item['medicine_name']) ?></td>
+                <td style="padding: 12px 0; text-align: right; font-weight: 600;">Rs. <?= number_format((float) $item['subtotal'], 2) ?></td>
             </tr>
             <?php endforeach; ?>
         </tbody>
@@ -77,7 +77,7 @@
 
     <!-- Total Summary -->
     <div class="receipt-total" style="text-align: right; margin-bottom: 28px;">
-        <h3 style="font-size: 18px; font-weight: 800; color: #0f172a; margin: 0;">Total: Rs. <?= number_format($order['total_amount'] ?? 25.00, 2) ?></h3>
+        <h3 style="font-size: 18px; font-weight: 800; color: #0f172a; margin: 0;">Total: Rs. <?= number_format((float) $order['total_amount'], 2) ?></h3>
     </div>
 
     <!-- Screen Buttons (Hidden in Print) -->

@@ -1,76 +1,79 @@
+<?php
+/*
+ * Prescription queue. Expects: $queue (one page), $filters (status, q),
+ * $page, $pages, $total. Pending first, oldest first.
+ */
+$pageUrl = function (int $p) use ($filters): string {
+    $query = array_filter(['status' => $filters['status'], 'q' => $filters['q'], 'page' => $p > 1 ? $p : null],
+        fn($v) => $v !== null && $v !== '');
+    return url('/pharmacist/prescriptions') . ($query ? '?' . http_build_query($query) : '');
+};
+?>
 <section class="queue-card">
     <div class="card-title-group">
-        <h3>Online Orders Staging Queue</h3>
+        <h3>Prescription Queue</h3>
+        <span class="queue-count"><?= (int) $total ?> prescription<?= (int) $total === 1 ? '' : 's' ?></span>
     </div>
 
-   <!-- Search Input Wrapper Box -->
-<div style="position: relative; max-width: 380px; margin-top: 12px; margin-bottom: 20px;">
-    <input 
-        type="text" 
-        id="queueSearchInput" 
-        placeholder="Search queue by patient or RX ID..." 
-        onkeyup="filterQueueTable()" 
-        style="width: 100%; height: 38px; padding: 0 12px 0 36px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 13px; color: #1e293b; outline: none; background-color: #ffffff;"
-    >
-    <i data-lucide="search" style="position: absolute; left: 11px; top: 50%; transform: translateY(-50%); width: 16px; height: 16px; color: #64748b; pointer-events: none;"></i>
-</div>
+    <form method="GET" action="<?= e(url('/pharmacist/prescriptions')) ?>" class="queue-filter-form">
+        <div class="search-field-wrapper">
+            <i data-lucide="search"></i>
+            <input type="text" name="q" value="<?= e($filters['q']) ?>" placeholder="Customer or family member name">
+        </div>
+        <select name="status" aria-label="Status">
+            <option value="">All statuses</option>
+            <?php foreach (Status::RX_STATUSES as $status): ?>
+                <option value="<?= e($status) ?>" <?= $filters['status'] === $status ? 'selected' : '' ?>><?= e($status) ?></option>
+            <?php endforeach; ?>
+        </select>
+        <button type="submit" class="btn-action-review">Filter</button>
+        <?php if ($filters['q'] !== '' || $filters['status'] !== ''): ?>
+            <a href="<?= e(url('/pharmacist/prescriptions')) ?>" class="queue-clear">Clear</a>
+        <?php endif; ?>
+    </form>
 
     <div class="table-responsive">
-        <table class="custom-table" id="queueTable">
+        <table class="custom-table">
             <thead>
                 <tr>
-                    <th>Patient Name</th>
-                    <th>Prescription ID</th>
-                    <th>Uploaded Date</th>
+                    <th>Prescription</th>
+                    <th>Patient</th>
+                    <th>Customer</th>
+                    <th>Uploaded</th>
                     <th>Status</th>
-                    <th>Actions</th>
+                    <th>Action</th>
                 </tr>
             </thead>
             <tbody>
-                <?php if (!empty($queue)): ?>
-                    <?php foreach ($queue as $item): ?>
-                        <tr>
-                            <td style="font-weight: 600; color: #1e293b;"><?= e($item['patient_name']) ?></td>
-                            <td class="rx-code">#RX-<?= (int) $item['prescription_id'] ?></td>
-                            <td><?= date('M d, Y h:i A', strtotime($item['uploaded_date'])) ?></td>
-                            <td>
-                                <span class="status-tag review">
-                                    <?= e($item['status']) ?>
-                                </span>
-                            </td>
-                            <td>
-                                <a href="<?= url('/pharmacist/review-prescription?id=' . (int)$item['prescription_id']) ?>" class="btn-action-review">
-                                    <i data-lucide="eye"></i> Review
-                                </a>
-                            </td>
-                        </tr>
-                    <?php endforeach; ?>
-                <?php else: ?>
+                <?php if (empty($queue)): ?>
                     <tr>
-                        <td colspan="5" style="text-align: center; color: #94a3b8; padding: 35px 20px;">
-                            No pending online prescriptions in queue.
-                        </td>
+                        <td colspan="6" class="queue-empty">No prescriptions match this filter.</td>
                     </tr>
                 <?php endif; ?>
+                <?php foreach ($queue as $row): ?>
+                    <?php $forMember = $row['member_name'] !== null && $row['member_relationship'] !== Status::RELATIONSHIP_SELF; ?>
+                    <tr>
+                        <td class="rx-code">#RX-<?= (int) $row['prescription_id'] ?></td>
+                        <td><?= e($forMember ? $row['member_name'] . ' (' . $row['member_relationship'] . ')' : $row['customer_name']) ?></td>
+                        <td><?= e($row['customer_name']) ?></td>
+                        <td><?= e(dt($row['uploaded_at'], 'M d, Y h:i A')) ?></td>
+                        <td><span class="status-tag <?= e(strtolower($row['status'])) ?>"><?= e($row['status']) ?></span></td>
+                        <td>
+                            <a href="<?= e(url('/pharmacist/prescriptions/' . (int) $row['prescription_id'])) ?>" class="btn-action-review">
+                                <i data-lucide="eye"></i> <?= $row['status'] === Status::RX_PENDING ? 'Review' : 'View' ?>
+                            </a>
+                        </td>
+                    </tr>
+                <?php endforeach; ?>
             </tbody>
         </table>
     </div>
+
+    <?php if ($pages > 1): ?>
+        <nav class="queue-pager" aria-label="Pages">
+            <?php for ($p = 1; $p <= $pages; $p++): ?>
+                <a href="<?= e($pageUrl($p)) ?>" class="<?= $p === $page ? 'active' : '' ?>"><?= $p ?></a>
+            <?php endfor; ?>
+        </nav>
+    <?php endif; ?>
 </section>
-
-<script>
-function filterQueueTable() {
-    const input = document.getElementById('queueSearch');
-    const filter = input.value.toLowerCase();
-    const tr = document.getElementById('queueTable').getElementsByTagName('tr');
-
-    for (let i = 1; i < tr.length; i++) {
-        const tdPatient = tr[i].getElementsByTagName('td')[0];
-        const tdRx = tr[i].getElementsByTagName('td')[1];
-        if (tdPatient || tdRx) {
-            const txtPatient = tdPatient.textContent || tdPatient.innerText;
-            const txtRx = tdRx.textContent || tdRx.innerText;
-            tr[i].style.display = (txtPatient.toLowerCase().includes(filter) || txtRx.toLowerCase().includes(filter)) ? "" : "none";
-        }
-    }
-}
-</script>

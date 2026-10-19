@@ -25,21 +25,27 @@ class CustomerProfileController extends Controller
 {
     protected string $viewBase = 'customer';
 
+    /** Same rule as sign-up (AuthenticationController: min:8). */
+    private const PASSWORD_MIN = 8;
+
     /* ==================================================================
      * READ
      * ================================================================== */
 
     public function show(): void
     {
-        $this->requireRole('Customer');
+        $this->requireRole(Status::ROLE_CUSTOMER);
 
         $user    = $this->currentUser();
         $userId  = (int) ($user['id'] ?? 0);
-        $members = new FamilyMember();
+        $members = new CustomerFamilyMember();
 
         $this->render('profile.index', [
             'user'        => $user,
-            'addresses'   => (new Address())->forUser($userId),
+            // Name, email and phone come from the database, not the session.
+            'account'     => (new User())->findById($userId) ?? [],
+            'settings'    => (new CustomerSettings())->get($userId),
+            'addresses'   => (new CustomerAddress())->forUser($userId),
             'members'     => $members->forUser($userId),
             'selfMember'  => $members->accountHolder($userId),
         ]);
@@ -48,10 +54,10 @@ class CustomerProfileController extends Controller
     /** One family member, with their own allergies and conditions. */
     public function editMember($id): void
     {
-        $this->requireRole('Customer');
+        $this->requireRole(Status::ROLE_CUSTOMER);
 
         $userId = (int) ($this->currentUser()['id'] ?? 0);
-        $member = (new FamilyMember())->find($userId, (int) $id);
+        $member = (new CustomerFamilyMember())->find($userId, (int) $id);
 
         if (!$member) {
             $this->flash('error', 'That family profile could not be found.');
@@ -61,8 +67,8 @@ class CustomerProfileController extends Controller
 
         $this->render('profile.member', [
             'member'     => $member,
-            'allergies'  => FamilyMember::allergiesOf($member),
-            'conditions' => FamilyMember::conditionsOf($member),
+            'allergies'  => CustomerFamilyMember::allergiesOf($member),
+            'conditions' => CustomerFamilyMember::conditionsOf($member),
         ]);
     }
 
@@ -70,20 +76,95 @@ class CustomerProfileController extends Controller
      * Account details
      * ================================================================== */
 
+    /** Save name, email and phone to the users row (shared User model). */
     public function update(): void
     {
         $this->verifyCsrf();
-        $this->requireRole('Customer');
+        $this->requireRole(Status::ROLE_CUSTOMER);
 
-        // Mock: update the session copy only (nothing persists past logout
-        // since there's no DB yet).
-        $user = $this->currentUser();
-        $user['name']  = trim((string) $this->input('name', $user['name']));
-        $user['phone'] = trim((string) $this->input('phone', $user['phone']));
-        $_SESSION['user'] = $user;
+        $userId = (int) Session::id();
+        $users  = new User();
+        $data   = [
+            'full_name' => $this->text('full_name'),
+            'email'     => $this->text('email'),
+            'phone'     => $this->text('phone'),
+        ];
 
-        $this->flash('success', 'Profile updated.');
+        // Same rules as the Admin and Inventory Manager profile pages.
+        $error = null;
+        if ($data['full_name'] === '') {
+            $error = 'Please enter your full name.';
+        } elseif (!filter_var($data['email'], FILTER_VALIDATE_EMAIL)) {
+            $error = 'Please enter a valid email address.';
+        } elseif ($users->emailTakenByOther($data['email'], $userId)) {
+            $error = 'Another account already uses this email address.';
+        } elseif (!preg_match('/^\+?[0-9 ()-]{7,20}$/', $data['phone'])) {
+            $error = 'Enter a phone number using digits, spaces, + or -.';
+        }
+        // Lengths must fit the users columns.
+        foreach (User::MAX_LENGTHS as $field => $max) {
+            if ($error === null && mb_strlen($data[$field]) > $max) {
+                $error = ucfirst(str_replace('_', ' ', $field)) . ' must be ' . $max . ' characters or fewer.';
+            }
+        }
+
+        if ($error !== null) {
+            $this->flash('error', $error);
+            $this->redirect('/customer/profile');
+        }
+
+        $users->updateProfile($userId, $data['full_name'], $data['email'], $data['phone']);
+
+        // Keep the session copy in step, so the header shows the new name at once.
+        Session::set('name', $data['full_name']);
+        Session::set('email', strtolower($data['email']));
+        Session::set('phone', $data['phone']);
+
+        (new AuditLog())->record(Status::ACTION_UPDATE, Status::MODULE_USER_MANAGEMENT,
+            'Customer updated own profile (name, email, phone)');
+
+        $this->flash('success', 'Your profile was saved.');
         $this->redirect('/customer/profile');
+    }
+
+    /** Change the password: current one required, new one at least 8 characters. */
+    public function changePassword(): void
+    {
+        $this->verifyCsrf();
+        $this->requireRole(Status::ROLE_CUSTOMER);
+
+        // Never trim passwords: spaces can be part of them.
+        $current = (string) ($_POST['current_password'] ?? '');
+        $new     = (string) ($_POST['new_password'] ?? '');
+        $confirm = (string) ($_POST['confirm_password'] ?? '');
+
+        $error = null;
+        if ($current === '') {
+            $error = 'Please enter your current password.';
+        } elseif (strlen($new) < self::PASSWORD_MIN) {
+            $error = 'The new password must be at least ' . self::PASSWORD_MIN . ' characters.';
+        } elseif ($new === $current) {
+            $error = 'The new password must be different from the current one.';
+        } elseif ($confirm !== $new) {
+            $error = 'The two new passwords do not match.';
+        } elseif (!(new User())->changePassword((int) Session::id(), $current, $new)) {
+            $error = 'Your current password is not correct.';
+        }
+
+        if ($error !== null) {
+            $this->flash('error', $error);
+            $this->redirect('/customer/profile#password');
+        }
+
+        // customer_settings remembers when, for the Settings page.
+        (new CustomerSettings())->save((int) Session::id(), ['password_changed_at' => date('Y-m-d H:i:s')]);
+        session_regenerate_id(true);   // a new session id after a credential change
+
+        // The password itself is never written to the log.
+        (new AuditLog())->record(Status::ACTION_UPDATE, Status::MODULE_USER_MANAGEMENT, 'Customer changed own password');
+
+        $this->flash('success', 'Your password was changed.');
+        $this->redirect('/customer/profile#password');
     }
 
     /* ==================================================================
@@ -94,7 +175,7 @@ class CustomerProfileController extends Controller
     public function addFamilyMember(): void
     {
         $this->verifyCsrf();
-        $this->requireRole('Customer');
+        $this->requireRole(Status::ROLE_CUSTOMER);
 
         $userId = (int) ($this->currentUser()['id'] ?? 0);
         $name   = $this->text('member_name');
@@ -105,13 +186,14 @@ class CustomerProfileController extends Controller
             return;
         }
 
-        $member = (new FamilyMember())->create($userId, [
+        $member = (new CustomerFamilyMember())->create($userId, [
             'name'          => $name,
             'relationship'  => $this->text('relationship', 'Other'),
             'date_of_birth' => $this->text('date_of_birth'),
             'notes'         => $this->text('notes'),
         ]);
 
+        $this->audit('Added family member ' . $member['name']);
         $this->flash('success', $member['name'] . ' added to your family profiles.');
         $this->redirect('/customer/profile/member/' . (int) $member['id']);
     }
@@ -120,7 +202,7 @@ class CustomerProfileController extends Controller
     public function updateFamilyMember($id): void
     {
         $this->verifyCsrf();
-        $this->requireRole('Customer');
+        $this->requireRole(Status::ROLE_CUSTOMER);
 
         $userId = (int) ($this->currentUser()['id'] ?? 0);
         $name   = $this->text('member_name');
@@ -131,7 +213,7 @@ class CustomerProfileController extends Controller
             return;
         }
 
-        $updated = (new FamilyMember())->update($userId, (int) $id, [
+        $updated = (new CustomerFamilyMember())->update($userId, (int) $id, [
             'name'          => $name,
             'relationship'  => $this->text('relationship'),
             'date_of_birth' => $this->text('date_of_birth'),
@@ -144,6 +226,7 @@ class CustomerProfileController extends Controller
             return;
         }
 
+        $this->audit('Updated family member ' . $updated['name']);
         $this->flash('success', $updated['name'] . '\'s profile was updated.');
         $this->redirect('/customer/profile/member/' . (int) $id);
     }
@@ -159,10 +242,10 @@ class CustomerProfileController extends Controller
     public function deleteFamilyMember($id): void
     {
         $this->verifyCsrf();
-        $this->requireRole('Customer');
+        $this->requireRole(Status::ROLE_CUSTOMER);
 
         $userId  = (int) ($this->currentUser()['id'] ?? 0);
-        $model   = new FamilyMember();
+        $model   = new CustomerFamilyMember();
         $memberId = (int) $id;
         $member  = $model->find($userId, $memberId);
 
@@ -172,14 +255,19 @@ class CustomerProfileController extends Controller
             return;
         }
 
-        if (!FamilyMember::isDeletable($member)) {
+        if (!CustomerFamilyMember::isDeletable($member)) {
             $this->flash('error', 'Your own profile cannot be removed.');
             $this->redirect('/customer/profile/member/' . $memberId);
             return;
         }
 
-        if ($this->hasPrescriptions($userId, $memberId)) {
-            $this->flash('error', $member['name'] . ' has prescriptions on file, so this profile cannot be removed.');
+        // A member with orders or prescriptions keeps their record, so the
+        // history still says who each one was for.
+        $history = $model->historyCount($userId, $memberId);
+        if ($history['orders'] > 0 || $history['prescriptions'] > 0) {
+            $this->flash('error', $member['name'] . ' cannot be removed: they are named on '
+                . $history['orders'] . ' order(s) and ' . $history['prescriptions']
+                . ' prescription(s), and those records must keep showing who they were for.');
             $this->redirect('/customer/profile/member/' . $memberId);
             return;
         }
@@ -190,19 +278,9 @@ class CustomerProfileController extends Controller
             return;
         }
 
+        $this->audit('Removed family member ' . $member['name']);
         $this->flash('success', $member['name'] . ' was removed from your family profiles.');
         $this->redirect('/customer/profile');
-    }
-
-    /** True when any prescription on this account was uploaded for this patient. */
-    private function hasPrescriptions(int $userId, int $memberId): bool
-    {
-        foreach ((new Prescription())->forUser($userId) as $rx) {
-            if ((int) ($rx['patient_id'] ?? 0) === $memberId) {
-                return true;
-            }
-        }
-        return false;
     }
 
     /* ==================================================================
@@ -213,10 +291,10 @@ class CustomerProfileController extends Controller
     public function addMemberFlag($id): void
     {
         $this->verifyCsrf();
-        $this->requireRole('Customer');
+        $this->requireRole(Status::ROLE_CUSTOMER);
 
         $userId = (int) ($this->currentUser()['id'] ?? 0);
-        $type   = $this->text('type', 'allergy');
+        $type   = $this->text('type', Status::FLAG_ALLERGY);
         $value  = $this->text('value');
 
         $this->saveFlag($userId, (int) $id, $type, $value);
@@ -228,12 +306,12 @@ class CustomerProfileController extends Controller
     public function deleteMemberFlag(): void
     {
         $this->verifyCsrf();
-        $this->requireRole('Customer');
+        $this->requireRole(Status::ROLE_CUSTOMER);
 
         $userId   = (int) ($this->currentUser()['id'] ?? 0);
         $memberId = (int) $this->input('member_id', 0);
 
-        $removed = (new FamilyMember())->deleteFlag($userId, $memberId, (int) $this->input('flag_id', 0));
+        $removed = (new CustomerFamilyMember())->deleteFlag($userId, $memberId, (int) $this->input('flag_id', 0));
 
         $this->flash(
             $removed ? 'success' : 'error',
@@ -253,21 +331,21 @@ class CustomerProfileController extends Controller
     public function addAllergy(): void
     {
         $this->verifyCsrf();
-        $this->requireRole('Customer');
-        $this->addOwnFlag('allergy');
+        $this->requireRole(Status::ROLE_CUSTOMER);
+        $this->addOwnFlag(Status::FLAG_ALLERGY);
     }
 
     public function addCondition(): void
     {
         $this->verifyCsrf();
-        $this->requireRole('Customer');
-        $this->addOwnFlag('condition');
+        $this->requireRole(Status::ROLE_CUSTOMER);
+        $this->addOwnFlag(Status::FLAG_CONDITION);
     }
 
     private function addOwnFlag(string $type): void
     {
         $userId = (int) ($this->currentUser()['id'] ?? 0);
-        $self   = (new FamilyMember())->accountHolder($userId);
+        $self   = (new CustomerFamilyMember())->accountHolder($userId);
 
         if (!$self) {
             $this->flash('error', 'Add your own profile under Family Profiles first.');
@@ -282,14 +360,14 @@ class CustomerProfileController extends Controller
     /** One place for the add-a-flag result message, used by both entry points. */
     private function saveFlag(int $userId, int $memberId, string $type, string $value): void
     {
-        $label = $type === 'condition' ? 'condition' : 'allergy';
+        $label = $type === Status::FLAG_CONDITION ? 'condition' : 'allergy';
 
         if ($value === '') {
             $this->flash('error', 'Enter a ' . $label . ' before adding it.');
             return;
         }
 
-        $flag = (new FamilyMember())->addFlag($userId, $memberId, $type, $value);
+        $flag = (new CustomerFamilyMember())->addFlag($userId, $memberId, $type, $value);
 
         $this->flash(
             $flag ? 'success' : 'error',
@@ -306,11 +384,11 @@ class CustomerProfileController extends Controller
     public function addAddress(): void
     {
         $this->verifyCsrf();
-        $this->requireRole('Customer');
+        $this->requireRole(Status::ROLE_CUSTOMER);
 
         $userId  = (int) ($this->currentUser()['id'] ?? 0);
 
-        $address = (new Address())->create($userId, [
+        $address = (new CustomerAddress())->create($userId, [
             'label'      => $this->text('label', 'Other'),
             'line1'      => $this->text('line1'),
             'city'       => $this->text('city'),
@@ -318,6 +396,10 @@ class CustomerProfileController extends Controller
             'phone'      => $this->text('phone'),
             'is_default' => (bool) $this->input('is_default', false),
         ]);
+
+        if ($address) {
+            $this->audit('Added a delivery address');
+        }
 
         $this->flash(
             $address ? 'success' : 'error',
@@ -332,11 +414,11 @@ class CustomerProfileController extends Controller
     public function updateAddress($id): void
     {
         $this->verifyCsrf();
-        $this->requireRole('Customer');
+        $this->requireRole(Status::ROLE_CUSTOMER);
 
         $userId  = (int) ($this->currentUser()['id'] ?? 0);
 
-        $address = (new Address())->update($userId, (int) $id, [
+        $address = (new CustomerAddress())->update($userId, (int) $id, [
             'label'      => $this->text('label'),
             'line1'      => $this->text('line1'),
             'city'       => $this->text('city'),
@@ -344,6 +426,10 @@ class CustomerProfileController extends Controller
             'phone'      => $this->text('phone'),
             'is_default' => (bool) $this->input('is_default', false),
         ]);
+
+        if ($address) {
+            $this->audit('Updated a delivery address');
+        }
 
         $this->flash(
             $address ? 'success' : 'error',
@@ -358,10 +444,14 @@ class CustomerProfileController extends Controller
     public function deleteAddress($id): void
     {
         $this->verifyCsrf();
-        $this->requireRole('Customer');
+        $this->requireRole(Status::ROLE_CUSTOMER);
 
         $userId  = (int) ($this->currentUser()['id'] ?? 0);
-        $removed = (new Address())->delete($userId, (int) $id);
+        $removed = (new CustomerAddress())->delete($userId, (int) $id);
+
+        if ($removed) {
+            $this->audit('Removed a delivery address');
+        }
 
         $this->flash(
             $removed ? 'success' : 'error',
@@ -374,12 +464,19 @@ class CustomerProfileController extends Controller
     public function setDefaultAddress($id): void
     {
         $this->verifyCsrf();
-        $this->requireRole('Customer');
+        $this->requireRole(Status::ROLE_CUSTOMER);
 
         $userId = (int) ($this->currentUser()['id'] ?? 0);
-        (new Address())->setDefault($userId, (int) $id);
+        (new CustomerAddress())->setDefault($userId, (int) $id);
 
+        $this->audit('Changed the default delivery address');
         $this->flash('success', 'Default delivery address changed.');
         $this->redirect('/customer/profile');
+    }
+
+    /** One audit_log row for a profile change (module User_management). */
+    private function audit(string $description): void
+    {
+        (new AuditLog())->record(Status::ACTION_UPDATE, Status::MODULE_USER_MANAGEMENT, 'Customer: ' . $description);
     }
 }

@@ -1,203 +1,168 @@
 <?php
-
+/**
+ * CustomerOrderController - the customer's orders (CustomerOrder model).
+ *
+ *   index()           GET  /customer/orders?status=&page=     My Orders, 10 per page
+ *   show()            GET  /customer/orders/{id}              order detail + progress line
+ *   confirmation()    GET  /customer/order/confirmation/{id}  "thank you" page after checkout
+ *   receipt()         GET  /customer/orders/receipt/{id}      printable receipt
+ *   cancel()          POST /customer/orders/cancel/{id}       only Pending_review / Approved
+ *   confirmReceipt()  POST /customer/orders/confirm-receipt/{id}  Delivered -> Completed
+ *   reorder()         POST /customer/orders/reorder/{id}      put the medicines back in the cart
+ *
+ * Every id from the URL is looked up WITH the logged-in customer's id, so
+ * another customer's order is simply "not found".
+ */
 class CustomerOrderController extends Controller
 {
     protected string $viewBase = 'customer';
 
-    public function confirmation($id): void
+    public function index(): void
     {
-        $this->requireRole('Customer');
+        $this->requireRole(Status::ROLE_CUSTOMER);
 
-        $order = (new Order())->find((int) $id);
-        if (!$order || $order['user_id'] !== ($this->currentUser()['id'] ?? null)) {
-            $this->redirect('/customer/orders');
-            return;
+        $model      = new CustomerOrder();
+        $customerId = (int) Session::id();
+
+        // Only real status values are accepted as a filter.
+        $status = (string) $this->input('status', '');
+        if (!in_array($status, Status::ORDER_STATUSES, true)) {
+            $status = '';
         }
 
-        $this->render('order.confirmation', [
-            'order'    => $order,
-            'popular'  => (new CustomerMedicine())->featured(3),
-        ]);
-    }
+        $total = $model->countForCustomer($customerId, $status);
+        $pages = max(1, (int) ceil($total / CustomerOrder::PER_PAGE));
+        $page  = min(max(1, (int) $this->input('page', 1)), $pages);
 
-    public function myOrders(): void
-    {
-        $this->requireRole('Customer');
-
-        $user = $this->currentUser();
-        $orders = (new Order())->forUser($user['id'] ?? 0);
-
-        $active = array_values(array_filter($orders, fn($o) => !in_array($o['status'], ['delivered', 'cancelled'], true)));
-        $past   = array_values(array_filter($orders, fn($o) => in_array($o['status'], ['delivered', 'cancelled'], true)));
-
-        // Prescriptions are not orders, but the customer should see here
-        // that some still need them (or the pharmacist) before they can buy.
         $this->render('order.my-orders', [
-            'active'       => $active,
-            'past'         => $past,
-            'rxInProgress' => (new Prescription())->inProgressFor((int) ($user['id'] ?? 0)),
-            'patients'     => new FamilyMember(),
-            'userId'       => (int) ($user['id'] ?? 0),
+            'orders' => $model->listForCustomer($customerId, $status, CustomerOrder::PER_PAGE, ($page - 1) * CustomerOrder::PER_PAGE),
+            'status' => $status,
+            'page'   => $page,
+            'pages'  => $pages,
+            'total'  => $total,
         ]);
     }
 
     public function show($id): void
     {
-        $this->requireRole('Customer');
+        $this->requireRole(Status::ROLE_CUSTOMER);
 
-        $order = (new Order())->find((int) $id);
-        if (!$order || $order['user_id'] !== ($this->currentUser()['id'] ?? null)) {
-            $this->redirect('/customer/orders');
-            return;
-        }
-
-        // "Change delivery time" needs the open windows. The order's own
-        // window stays selectable, as "your current time".
-        $schedule = [];
-        $currentSlot = null;
-        if (Order::canChange($order) && ($order['delivery_method'] ?? '') === 'delivery') {
-            $schedule = (new DeliverySlot())->schedule(null, $this->leadHoursFor($order));
-            if (!empty($order['delivery_slot']['date'])) {
-                $currentSlot = $order['delivery_slot']['date'] . '|' . $order['delivery_slot']['start'];
-            }
-        }
-
-        $this->render('order.show', [
-            'order'            => $order,
-            'deliverySchedule' => $schedule,
-            'currentSlot'      => $currentSlot,
-        ]);
+        $this->render('order.show', $this->orderData((int) $id));
     }
 
-    /** Cancel an order nobody has started on yet. */
+    public function confirmation($id): void
+    {
+        $this->requireRole(Status::ROLE_CUSTOMER);
+
+        $this->render('order.confirmation', $this->orderData((int) $id));
+    }
+
+    public function receipt($id): void
+    {
+        $this->requireRole(Status::ROLE_CUSTOMER);
+
+        $data = $this->orderData((int) $id);
+        if (!CustomerOrder::hasReceipt($data['order'])) {
+            $this->flash('error', 'There is no receipt for a cancelled or rejected order.');
+            $this->redirect('/customer/orders/' . (int) $id);
+        }
+
+        // A page of its own (no sidebar), made to be printed.
+        $this->renderBare('order.receipt', $data);
+    }
+
     public function cancel($id): void
     {
+        $this->requireRole(Status::ROLE_CUSTOMER);
         $this->verifyCsrf();
-        $this->requireRole('Customer');
 
-        $orders = new Order();
-        $order = $orders->find((int) $id);
-        if (!$order || $order['user_id'] !== ($this->currentUser()['id'] ?? null)) {
-            $this->redirect('/customer/orders');
-            return;
+        $order = (new CustomerOrder())->find((int) Session::id(), (int) $id);
+        if ($order === null) {
+            $this->notFound();
         }
 
-        $cancelled = $orders->cancel((int) $id);
-        if (!$cancelled && $order['status'] === 'cancelled') {
-            $this->flash('error', 'This order is already cancelled.');
-        } elseif (!$cancelled) {
-            $this->flash('error', 'This order is already being prepared, so it can no longer be cancelled here. Please call the pharmacy.');
-        } elseif (Order::paymentStatus($cancelled) === 'refund_due') {
-            $this->flash('success', 'Order #' . $cancelled['id'] . ' cancelled. Your card payment of ' . money($cancelled['total']) . ' will be refunded.');
+        if ((new CustomerOrder())->cancel((int) Session::id(), (int) $id)) {
+            (new AuditLog())->record(Status::ACTION_UPDATE, Status::MODULE_ORDER,
+                'Customer cancelled order ' . $order['order_reference']);
+            $this->flash('success', 'Order ' . $order['order_reference'] . ' was cancelled.');
         } else {
-            $this->flash('success', 'Order #' . $cancelled['id'] . ' cancelled.');
+            $this->flash('error', 'This order can no longer be cancelled: the pharmacy has already started preparing it.');
         }
         $this->redirect('/customer/orders/' . (int) $id);
     }
 
-    /** Move a pending home delivery to another free window. */
-    public function reschedule($id): void
+    public function confirmReceipt($id): void
     {
+        $this->requireRole(Status::ROLE_CUSTOMER);
         $this->verifyCsrf();
-        $this->requireRole('Customer');
 
-        $orders = new Order();
-        $order = $orders->find((int) $id);
-        if (!$order || $order['user_id'] !== ($this->currentUser()['id'] ?? null)) {
-            $this->redirect('/customer/orders');
-            return;
+        $order = (new CustomerOrder())->find((int) Session::id(), (int) $id);
+        if ($order === null) {
+            $this->notFound();
         }
 
-        $posted = (string) $this->input('delivery_slot', '');
-        $current = !empty($order['delivery_slot']['date'])
-            ? $order['delivery_slot']['date'] . '|' . $order['delivery_slot']['start']
-            : null;
-
-        if ($posted === $current) {
-            $this->redirect('/customer/orders/' . (int) $id);   // nothing changed
-            return;
-        }
-
-        $slot = (new DeliverySlot())->findBookable($posted, null, $this->leadHoursFor($order));
-        if (!$slot) {
-            $this->flash('error', 'That delivery time is no longer available. Please choose another.');
-        } elseif (!$orders->reschedule((int) $id, $slot)) {
-            $this->flash('error', $order['status'] === 'cancelled'
-                ? 'This order is cancelled.'
-                : 'This order is already being prepared, so its delivery time can no longer be changed here.');
+        if ((new CustomerOrder())->confirmReceipt((int) Session::id(), (int) $id)) {
+            (new AuditLog())->record(Status::ACTION_UPDATE, Status::MODULE_ORDER,
+                'Customer confirmed receipt of order ' . $order['order_reference']);
+            $this->flash('success', 'Thank you for confirming. The order is now completed.');
         } else {
-            $this->flash('success', 'Delivery time changed to ' . DeliverySlot::describe($slot) . '.');
+            $this->flash('error', 'Only a delivered home-delivery order can be confirmed.');
         }
         $this->redirect('/customer/orders/' . (int) $id);
     }
 
-    /** Prescription orders need the longer lead time. */
-    private function leadHoursFor(array $order): int
-    {
-        return !empty($order['prescription_id']) ? DeliverySlot::LEAD_HOURS_RX : DeliverySlot::LEAD_HOURS;
-    }
-
-    // Put a past order's items back in the cart to buy again.
+    /** Put the order's medicines back in the cart, skipping what cannot be bought. */
     public function reorder($id): void
     {
+        $this->requireRole(Status::ROLE_CUSTOMER);
         $this->verifyCsrf();
-        $this->requireRole('Customer');
 
-        $order = (new Order())->find((int) $id);
-        if (!$order || $order['user_id'] !== ($this->currentUser()['id'] ?? null)) {
-            $this->redirect('/customer/orders');
-            return;
+        $customerId = (int) Session::id();
+        $orders     = new CustomerOrder();
+        if ($orders->find($customerId, (int) $id) === null) {
+            $this->notFound();
         }
 
-        $medicineModel = new CustomerMedicine();
-        $cart = new Cart();
-        $userId = $this->currentUser()['id'] ?? null;
-        $added = 0;
-        $notes = [];
-
-        // Same limits as adding by hand: stock, the per-order limit, and for
-        // prescription medicine what an approved prescription still allows.
-        // Reordering never re-uses a prescription beyond what it covers.
-        foreach ($order['items'] as $item) {
-            $medicine = $medicineModel->find((int) $item['medicine_id']);
-            if (!$medicine) {
-                $notes[] = $item['name'] . ' is no longer sold.';
-                continue;
-            }
-            $result = $cart->addWithinLimit($medicine, (int) $item['quantity'], $userId);
-            if ($result['added'] > 0) {
+        // CustomerCart::add() refuses Inactive and out-of-stock medicines,
+        // and quantities above stock, with a message we pass on.
+        $cart    = new CustomerCart();
+        $added   = 0;
+        $skipped = [];
+        foreach ($orders->items($customerId, (int) $id) as $item) {
+            $error = $cart->add($customerId, (int) $item['medicine_id'], (int) $item['quantity']);
+            if ($error === null) {
                 $added++;
-            }
-            if ($result['note'] !== null) {
-                $notes[] = $result['note'];
-            }
-        }
-
-        // Carry the order's prescription forward to checkout if it still
-        // covers something, so the customer doesn't have to pick it again.
-        $carriedRx = false;
-        if (!empty($order['prescription_id'])) {
-            $prescriptions = new Prescription();
-            $prescription = $prescriptions->find((int) $order['prescription_id']);
-            if ($prescription && !$prescriptions->isUsedUp($prescription) && $prescriptions->coverage($prescription)) {
-                $_SESSION['reorder_prescription_id'] = $prescription['id'];
-                $carriedRx = true;
+            } else {
+                $skipped[] = $item['name'] . ' (' . $error . ')';
             }
         }
 
         if ($added > 0) {
-            $message = 'Added ' . $added . ' item(s) from this order to your cart.';
-            if ($carriedRx) {
-                $message .= ' The prescription used for this order will be pre-selected at checkout.';
-            }
-            if ($notes) {
-                $message .= ' Note: ' . implode(' ', $notes);
-            }
-            $this->flash('success', $message);
-        } else {
-            $this->flash('error', 'Nothing from this order could be added. ' . implode(' ', $notes));
+            $this->flash('success', $added . ' medicine(s) added to your cart.');
+        }
+        if ($skipped) {
+            $this->flash('error', 'Skipped: ' . implode('; ', $skipped));
+        }
+        $this->redirect('/customer/cart');
+    }
+
+    /* ------------------------------------------------------------------ */
+
+    /** The order, its items and its progress line, or a 404. */
+    private function orderData(int $orderId): array
+    {
+        $model      = new CustomerOrder();
+        $customerId = (int) Session::id();
+        $order      = $model->find($customerId, $orderId);
+
+        if ($order === null) {
+            $this->notFound();
         }
 
-        $this->redirect('/customer/cart');
+        return [
+            'order'    => $order,
+            'items'    => $model->items($customerId, $orderId),
+            'progress' => CustomerOrder::progress($order),
+        ];
     }
 }

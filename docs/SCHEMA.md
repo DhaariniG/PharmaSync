@@ -1,7 +1,7 @@
 # PharmaSync – Database Schema (`pharmasync`)
 
 Generated from the **live database** (MariaDB 10.4, XAMPP) on 2026-10-06,
-after migrations up to `014`. The live database is the truth:
+after migrations up to `015`. The live database is the truth:
 if this file and the database disagree, the database wins. Regenerate
 this file after every new migration.
 
@@ -14,7 +14,8 @@ Built from these files, in this order:
 `007_add_customer_settings_table.sql`, `008_online_prescriptions_insertions.sql`,
 `009_step1a_schema_additions.sql`, `010_seed_step1a_demo_data.sql`,
 `011_step1b_followup.sql`, `012_fix_demo_data.sql`,
-`013_system_settings.sql`, `014_deliveries_nullable_partner.sql`.
+`013_system_settings.sql`, `014_deliveries_nullable_partner.sql`,
+`015_prescription_customer_notes.sql`.
 
 Placeholder prescription images: run
 `C:
@@ -59,8 +60,9 @@ has a `pharmacist_profiles` row.
   earliest `expiry_date` first.
 - **Every stock change** writes one `stock_changes` row (positive = in,
   negative = out). Never update or delete `stock_changes` rows.
-- **Selling price:** `stock_batches.selling_price` (per batch, added in 009).
-  `medicines.unit_price` is the default/list price.
+- **Price (SPEC decision 16):** the price a customer sees and pays, online
+  and at the POS, is `medicines.unit_price`. `stock_batches.selling_price`
+  (per batch, added in 009) is informational only.
 - **Two order tables:** `online_orders` (website) and `physical_orders`
   (POS). `payments` links to exactly ONE of them (CHECK constraint).
 - **Cash on Delivery** = `payments.payment_method = 'Cash'`, status
@@ -594,6 +596,7 @@ Uploaded prescription images and the pharmacist's decision (valid 24 h after app
 | `family_member_id` | int(10) unsigned | yes |  | index |
 | `pharmacist_id` | int(10) unsigned | yes |  | index |
 | `image_path` | varchar(255) | no |  |  |
+| `customer_notes` | varchar(500) | yes |  |  |
 | `pharmacist_notes` | text | yes |  |  |
 | `status` | enum('Pending','Approved','Prepared','Rejected') | no | 'Pending' | index |
 | `uploaded_at` | datetime | no | current_timestamp() |  |

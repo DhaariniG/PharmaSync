@@ -7,7 +7,6 @@
  *   create()         the Assign screen (was the static "New Shipment" page)
  *   assign()         POST: Pending or Failed -> Assigned to a Delivery Partner
  *   createPending()  POST: add the missing Pending row for a Ready_for_dispatch order
- *   optimize()       extra (SPEC 5): static screen, left as it is
  *
  * Accept, In_transit, Delivered and Failed are done by the Delivery
  * Partner in their own module, never here.
@@ -137,12 +136,5 @@ class AdminDeliveryController extends AdminBaseController
         }
 
         $this->redirect('/admin/deliveries/create');
-    }
-
-    /** Extra (SPEC 5): static screen, not wired until Step 7. */
-    public function optimize(): void
-    {
-        $this->requireRole(Status::ROLE_ADMIN);
-        $this->render('deliveries/optimize', ['user' => $this->currentUser()]);
     }
 }

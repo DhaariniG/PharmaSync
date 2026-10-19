@@ -1,56 +1,59 @@
 <?php
-
+/**
+ * CustomerNotificationController - the customer's notifications.
+ *
+ *   index()        GET  /customer/notifications?page=       newest first, 10 per page
+ *   markRead()     POST /customer/notifications/read/{id}   one, only if it is mine
+ *   markAllRead()  POST /customer/notifications/read-all    all of mine
+ *
+ * The id comes from the URL, but CustomerNotification checks it against
+ * the logged-in user, so nobody can mark someone else's.
+ */
 class CustomerNotificationController extends Controller
 {
     protected string $viewBase = 'customer';
 
     public function index(): void
     {
-        $this->requireRole('Customer');
+        $this->requireRole(Status::ROLE_CUSTOMER);
 
-        $type = $this->input('type', 'all');
-        $model = new Notification();
+        $model  = new CustomerNotification();
+        $userId = (int) Session::id();
+
+        $total = $model->countForUser($userId);
+        $pages = max(1, (int) ceil($total / CustomerNotification::PER_PAGE));
+        $page  = min(max(1, (int) $this->input('page', 1)), $pages);
 
         $this->render('notification.index', [
-            'notifications' => $model->byType($type),
-            'activeType'    => $type,
-            'hiddenCount'   => $model->hiddenCount(),
+            'notifications' => $model->listForUser($userId, CustomerNotification::PER_PAGE, ($page - 1) * CustomerNotification::PER_PAGE),
+            'page'          => $page,
+            'pages'         => $pages,
+            'total'         => $total,
+            'unread'        => $model->unreadCount($userId),
         ]);
     }
 
-    public function markAllRead(): void
+    public function markRead($id): void
     {
+        $this->requireRole(Status::ROLE_CUSTOMER);
         $this->verifyCsrf();
-        $this->requireRole('Customer');
-        (new Notification())->markAllRead();
-        $this->redirect('/customer/notifications');
-    }
 
-    public function markAllUnread(): void
-    {
-        $this->verifyCsrf();
-        $this->requireRole('Customer');
-        (new Notification())->markAllUnread();
-        $this->redirect('/customer/notifications');
-    }
+        if (!(new CustomerNotification())->markRead((int) Session::id(), (int) $id)) {
+            $this->notFound();
+        }
 
-    // Flip one notification between read and unread.
-    public function toggleRead(): void
-    {
-        $this->verifyCsrf();
-        $this->requireRole('Customer');
-        (new Notification())->toggleRead((int) $this->input('id', 0));
-
-        // safeReferer() already includes BASE_URL, so redirect with it directly.
         header('Location: ' . $this->safeReferer('/customer/notifications'));
         exit;
     }
 
-    public function clearAll(): void
+    public function markAllRead(): void
     {
+        $this->requireRole(Status::ROLE_CUSTOMER);
         $this->verifyCsrf();
-        $this->requireRole('Customer');
-        (new Notification())->clearAll();
+
+        $changed = (new CustomerNotification())->markAllRead((int) Session::id());
+
+        $this->flash('success', $changed > 0 ? 'All notifications marked as read.' : 'Nothing new to mark.');
         $this->redirect('/customer/notifications');
     }
 }

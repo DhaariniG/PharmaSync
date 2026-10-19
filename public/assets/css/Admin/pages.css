@@ -24,22 +24,6 @@
 .tab { padding: 12px 0; font-size: 13px; font-weight: 600; color: var(--ink-400); display: flex; align-items: center; border-bottom: 2px solid transparent; }
 .tab.active { color: var(--ink-900); border-bottom-color: var(--teal-600); }
 
-/* Log rows (deliveries/optimize.php - an extra) */
-.log-item { display: flex; gap: 12px; padding: 16px 22px; border-bottom: 1px solid var(--ink-100); }
-.log-item:last-child { border-bottom: none; }
-.log-icon { width: 32px; height: 32px; border-radius: 8px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
-.log-icon.teal { background: var(--teal-100); color: var(--teal-700); }
-.log-icon.amber { background: #fef3c7; color: #92400e; }
-.log-icon svg { width: 16px; height: 16px; }
-.log-body { flex: 1; }
-.log-top { display: flex; justify-content: space-between; gap: 10px; }
-.log-title { font-weight: 700; font-size: 13.5px; }
-.log-time { font-size: 12px; color: var(--ink-400); white-space: nowrap; }
-.log-desc { font-size: 13px; color: var(--ink-500); margin: 3px 0 8px; }
-.log-desc b { color: var(--ink-900); font-weight: 700; }
-.log-desc a { color: var(--teal-600); text-decoration: underline; }
-.log-desc .ip { color: var(--red-600); font-weight: 600; }
-
 /* Filter bar on list screens */
 .filter-bar { display: flex; align-items: center; gap: 12px; padding: 16px 22px; border-bottom: 1px solid var(--ink-200); }
 .filter-bar .label { font-size: 13px; color: var(--ink-500); font-weight: 600; }
