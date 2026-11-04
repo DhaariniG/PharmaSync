@@ -465,11 +465,15 @@ class CustomerOrder extends Model
             && !in_array($order['status'], [Status::ORDER_REJECTED, Status::ORDER_CANCELLED], true);
     }
 
-    /** "Cash on delivery", "Cash at pickup", "Card" or "Online payment (PayHere)". */
+    /** "Cash on delivery", "Cash at pickup", "Cash", "Card" or "Online payment (PayHere)". */
     public static function paymentMethodLabel(array $order): string
     {
         if ($order['payment_method'] === Status::PAY_CASH) {
-            return $order['delivery_method'] === Status::METHOD_DELIVERY ? 'Cash on delivery' : 'Cash at pickup';
+            if ($order['delivery_method'] === Status::METHOD_DELIVERY) {
+                return 'Cash on delivery';
+            }
+            // Once it is paid there is nothing left to pay at pickup.
+            return $order['payment_status'] === Status::PAYMENT_SUCCESSFUL ? 'Cash' : 'Cash at pickup';
         }
         if ($order['payment_method'] === Status::PAY_CARD) {
             return 'Card';

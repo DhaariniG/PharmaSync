@@ -14,6 +14,10 @@ $fields = [
         'label' => 'Prescription valid for (hours)',
         'help'  => 'How long an approved prescription can be ordered against. Used by the Pharmacist when approving.',
     ],
+    SystemSetting::MIN_SHELF_LIFE_DAYS => [
+        'label' => 'Minimum shelf life (days)',
+        'help'  => 'A batch can be sold only with at least this many days left before expiry. Applies to the shop, online orders and the POS.',
+    ],
 ];
 require __DIR__ . '/../partials/layout_top.php';
 ?>

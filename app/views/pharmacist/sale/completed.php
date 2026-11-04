@@ -55,6 +55,9 @@
         <p style="margin: 0;"><strong>Customer:</strong> <?= e($order['customer_name'] ?? 'Walk-in customer') ?></p>
         <p style="margin: 0;"><strong>Pharmacist:</strong> <?= e($order['pharmacist_name']) ?></p>
         <p style="margin: 0;"><strong>Payment Method:</strong> <?= e($order['payment_method'] ?? 'No payment recorded') ?></p>
+        <?php if (!empty($order['notes'])): ?>
+            <p style="margin: 0;"><strong>Notes:</strong> <?= e($order['notes']) ?></p>
+        <?php endif; ?>
     </div>
 
     <!-- Receipt Table -->

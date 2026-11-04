@@ -56,27 +56,33 @@ class PharmacistSaleController extends PharmacistBaseController
             $this->fail('/pharmacist/sales', 'Please choose Cash or Card.');
         }
 
-        // Capture dispensed quantity, prescribed quantity, and frequency per item
+        // Capture dispensed quantity, prescribed quantity, frequency and the
+        // prescription tick per medicine. The batches are chosen by FEFO in the model.
         $items = [];
         foreach ((array) ($_POST['items'] ?? []) as $row) {
-            $batchId       = filter_var($row['batch_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            $medicineId    = filter_var($row['medicine_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
             $quantity      = filter_var($row['quantity'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 10000]]);
             $prescribedQty = filter_var($row['prescribed_quantity'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 10000]]);
             $frequency     = trim($row['frequency'] ?? '');
 
-            if ($batchId === false || $quantity === false) {
+            if ($medicineId === false || $quantity === false) {
                 $this->fail('/pharmacist/sales', 'Every quantity must be a whole number of 1 or more.');
             }
             // physical_order_items.frequency is VARCHAR(50): reject, never cut.
             if (mb_strlen($frequency) > 50) {
                 $this->fail('/pharmacist/sales', 'Frequency must be 50 characters or fewer.');
             }
+            // One medicine once per sale: two rows would each plan on the same batch units.
+            if (isset($items[$medicineId])) {
+                $this->fail('/pharmacist/sales', 'The same medicine is on the sale twice. Change its quantity instead.');
+            }
 
-            $items[] = [
-                'batch_id'            => $batchId,
+            $items[$medicineId] = [
+                'medicine_id'         => $medicineId,
                 'quantity'            => $quantity,
                 'prescribed_quantity' => $prescribedQty !== false ? $prescribedQty : null,
                 'frequency'           => $frequency !== '' ? $frequency : null,
+                'prescription_seen'   => ($row['prescription_seen'] ?? '') === '1',
             ];
         }
 

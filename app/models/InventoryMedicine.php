@@ -5,7 +5,7 @@
  * All SQL for medicines lives here. Values always go in as ? or :name
  * parameters, never glued into the SQL string.
  *
- * Every stock number comes from InventoryBatch::SELLABLE, the one rule for
+ * Every stock number comes from InventoryBatch::sellableSql(), the one rule for
  * which batches count as stock.
  *
  * Medicines are never deleted (other tables point at them): they are set
@@ -58,7 +58,7 @@ class InventoryMedicine extends Model
 
         // LIMIT/OFFSET are cast to int, so gluing them into the SQL is safe.
         return $this->fetchAll(
-            'SELECT m.*, c.category_name, ' . InventoryBatch::MEDICINE_STOCK_SQL . ' AS stock
+            'SELECT m.*, c.category_name, ' . InventoryBatch::medicineStockSql() . ' AS stock
                FROM medicines m
                JOIN medicine_categories c ON c.category_id = m.category_id'
             . $where .
@@ -94,7 +94,7 @@ class InventoryMedicine extends Model
     {
         $sql = 'SELECT * FROM (
                     SELECT m.medicine_id, m.name, m.reorder_level, m.category_id,
-                           c.category_name, ' . InventoryBatch::MEDICINE_STOCK_SQL . ' AS stock
+                           c.category_name, ' . InventoryBatch::medicineStockSql() . ' AS stock
                       FROM medicines m
                       JOIN medicine_categories c ON c.category_id = m.category_id
                      WHERE m.status = :status
@@ -137,7 +137,7 @@ class InventoryMedicine extends Model
         return (float) $this->fetchValue(
             'SELECT COALESCE(SUM(b.quantity * b.purchase_price), 0)
                FROM stock_batches b
-              WHERE ' . InventoryBatch::SELLABLE
+              WHERE ' . InventoryBatch::sellableSql()
         );
     }
 

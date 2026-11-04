@@ -23,7 +23,7 @@ class InventoryManagerBatchController extends InventoryManagerBaseController
     /** The kinds of correction the form offers (stock_changes.change_type). */
     private const ADJUST_TYPES = [
         Status::CHANGE_ADJUSTMENT => 'Count correction',
-        Status::CHANGE_EXPIRED    => 'Expired stock disposed',
+        Status::CHANGE_EXPIRED    => 'Expired or unsellable stock written off',
     ];
 
     /** GET /InventoryManager/batches?medicine_id=&status=&expiring_days=&page= */
@@ -119,14 +119,18 @@ class InventoryManagerBatchController extends InventoryManagerBaseController
             $this->notFound();
         }
 
-        // "Dispose" on Expiry Alerts opens this form ready to remove all units.
+        // "Dispose" and "Write off" on Expiry Alerts open this form ready to
+        // remove all units. The reason must be true: a batch inside the minimum
+        // shelf life has not expired yet.
         $old = [];
         if ($this->text('type') === Status::CHANGE_EXPIRED) {
             $old = [
                 'change_type' => Status::CHANGE_EXPIRED,
                 'direction'   => 'remove',
                 'amount'      => (int) $batch['quantity'],
-                'reason'      => 'Expired on ' . $batch['expiry_date'] . ', disposed',
+                'reason'      => $batch['expiry_date'] < date('Y-m-d')
+                    ? 'Expired on ' . $batch['expiry_date'] . ', disposed'
+                    : 'Too close to expiry to sell (expires ' . $batch['expiry_date'] . '), written off',
             ];
         }
 
@@ -167,7 +171,7 @@ class InventoryManagerBatchController extends InventoryManagerBaseController
         }
         // Throwing expired stock away can only remove units.
         if ($type === Status::CHANGE_EXPIRED && $direction === 'add') {
-            $errors['direction'] = 'Disposing of expired stock can only remove units.';
+            $errors['direction'] = 'Writing off stock can only remove units.';
         }
 
         if ($errors) {

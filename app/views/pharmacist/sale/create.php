@@ -36,7 +36,7 @@
                     <!-- Updated Table Header with Prescribed Qty & Frequency Info -->
                     <div class="table-header" style="display: grid; grid-template-columns: 2fr 1.5fr 1fr 1fr 1fr 1.5fr auto; gap: 8px; font-size: 11px; font-weight: 700; color: #64748b; padding: 8px 12px; border-bottom: 1px solid #e2e8f0;">
                         <div>MEDICINE NAME</div>
-                        <div>BATCH / EXPIRY</div>
+                        <div>SELLABLE STOCK</div>
                         <div>UNIT PRICE</div>
                         <div class="text-center">DISPENSED QTY</div>
                         <div class="text-center">PRESCRIBED QTY</div>
@@ -45,6 +45,7 @@
                     </div>
 
                     <div id="orderItemsContainer" style="display: flex; flex-direction: column; gap: 8px; margin-top: 8px;"></div>
+                    <p style="font-size: 11px; color: #64748b; margin-top: 8px;">Batches are chosen automatically when the sale is saved: earliest expiry first. The bill and sale details show which were used.</p>
                 </div>
             </section>
         </div>
@@ -128,9 +129,8 @@
                 return;
             }
 
-            const matches = availableStock.filter(item => 
-                (item.name && item.name.toLowerCase().includes(query)) || 
-                (item.batch_number && item.batch_number.toLowerCase().includes(query))
+            const matches = availableStock.filter(item =>
+                item.name && item.name.toLowerCase().includes(query)
             );
 
             if (matches.length === 0) {
@@ -143,7 +143,7 @@
                     div.innerHTML = `
                         <div class="search-item-info">
                             <span class="search-item-name" style="font-weight: 600; color: #0f172a; display: block;">${esc(item.name)}</span>
-                            <span class="search-item-meta" style="font-size: 11px; color: #64748b;">Batch: ${esc(item.batch_number)} | Exp: ${esc(item.expiry_date)} | Stock: ${item.quantity}</span>
+                            <span class="search-item-meta" style="font-size: 11px; color: #64748b;">${parseInt(item.requires_prescription) === 1 ? 'Rx' : 'OTC'} | Stock: ${item.stock}</span>
                         </div>
                         <span class="search-item-price" style="font-weight: 700; color: #0d9488;">Rs. ${parseFloat(item.unit_price).toFixed(2)}</span>
                     `;
@@ -170,41 +170,44 @@
     }
 
     function addMedicineToOrder(item) {
-        const existingRow = document.querySelector(`.table-row[data-batch-id="${item.batch_id}"]`);
+        const existingRow = document.querySelector(`.table-row[data-medicine-id="${item.medicine_id}"]`);
         if (existingRow) {
             const qtyInput = existingRow.querySelector('.item-qty-input');
             const currentQty = parseInt(qtyInput.value) || 1;
-            if (currentQty < item.quantity) {
+            if (currentQty < item.stock) {
                 qtyInput.value = currentQty + 1;
                 recalculateTotals();
             } else {
-                alert('Maximum available stock limit reached for this batch.');
+                alert('Maximum sellable stock reached for this medicine.');
             }
             return;
         }
 
+        // A prescription medicine needs the tick; the server checks it again.
+        const prescriptionTick = parseInt(item.requires_prescription) === 1
+            ? `<label class="prescription-tick" style="font-size: 11px; font-weight: 600; color: #b91c1c; display: block; margin-top: 4px;">
+                   <input type="checkbox" name="items[${itemIndex}][prescription_seen]" value="1" required> I have seen the prescription
+               </label>`
+            : '';
+
         const row = document.createElement('div');
         row.className = 'table-row';
         row.dataset.unitPrice = item.unit_price;
-        row.dataset.batchId = item.batch_id;
+        row.dataset.medicineId = item.medicine_id;
         row.style = 'display: grid; grid-template-columns: 2fr 1.5fr 1fr 1fr 1fr 1.5fr auto; gap: 8px; align-items: center; background: #f8fafc; padding: 10px 12px; border-radius: 6px; border: 1px solid #e2e8f0; margin-bottom: 6px;';
 
         row.innerHTML = `
             <input type="hidden" name="items[${itemIndex}][medicine_id]" value="${item.medicine_id}">
-            <input type="hidden" name="items[${itemIndex}][batch_id]" value="${item.batch_id}">
-            <input type="hidden" name="items[${itemIndex}][unit_price]" value="${item.unit_price}">
 
             <div class="med-identity">
                 <span class="med-name" style="font-weight: 700; color: #1e293b;">${esc(item.name)}</span>
                 <span class="med-meta" style="font-size: 11px; color: #64748b; display: block;">${esc(item.description || '')}</span>
+                ${prescriptionTick}
             </div>
-            <div>
-                <div class="batch-badge" style="background: #fef08a; padding: 2px 6px; border-radius: 4px; font-size: 10px; font-weight: 700; color: #854d0e; display: inline-block;">${esc(item.batch_number)}</div>
-                <div class="exp-date text-orange" style="font-size: 11px; color: #c2410c; margin-top: 2px;">${esc(item.expiry_date)}</div>
-            </div>
+            <div style="font-size: 12px; font-weight: 600; color: #334155;">${item.stock}</div>
             <div class="price-cell" style="font-size: 12px; font-weight: 600; color: #0d9488;">Rs. ${parseFloat(item.unit_price).toFixed(2)}</div>
             <div class="qty-control-cell text-center">
-                <input type="number" name="items[${itemIndex}][quantity]" value="1" min="1" max="${item.quantity}" class="qty-number item-qty-input form-control" style="width: 60px; text-align: center; padding: 6px; margin: 0 auto;" oninput="recalculateTotals()">
+                <input type="number" name="items[${itemIndex}][quantity]" value="1" min="1" max="${item.stock}" class="qty-number item-qty-input form-control" style="width: 60px; text-align: center; padding: 6px; margin: 0 auto;" oninput="recalculateTotals()">
             </div>
             <div class="text-center">
                 <input type="number" name="items[${itemIndex}][prescribed_quantity]" placeholder="Qty" min="1" class="form-control" style="width: 60px; text-align: center; padding: 6px; margin: 0 auto;">

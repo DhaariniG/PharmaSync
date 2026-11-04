@@ -89,7 +89,7 @@ class AdminReport extends Model
      *                the period, minus units put back when such an order
      *                was cancelled. Read from stock_changes rows that point
      *                at an order (reference_type Online_Order / Physical_Order).
-     *   stock      = sellable stock now (InventoryBatch::SELLABLE).
+     *   stock      = sellable stock now (InventoryBatch::sellableSql()).
      *   turnover   = units_sold / stock  (NULL when stock is 0).
      * Only medicines with a sale or with stock are listed.
      */
@@ -114,7 +114,7 @@ class AdminReport extends Model
                       GROUP BY b.medicine_id) AS sold ON sold.medicine_id = m.medicine_id
           LEFT JOIN (SELECT b.medicine_id, SUM(b.quantity) AS stock
                        FROM stock_batches b
-                      WHERE ' . InventoryBatch::SELLABLE . '
+                      WHERE ' . InventoryBatch::sellableSql() . '
                       GROUP BY b.medicine_id) AS stock ON stock.medicine_id = m.medicine_id
               WHERE COALESCE(sold.units_sold, 0) <> 0 OR COALESCE(stock.stock, 0) > 0
               ORDER BY m.name',

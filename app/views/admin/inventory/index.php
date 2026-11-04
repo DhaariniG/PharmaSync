@@ -1,7 +1,7 @@
 <?php
 /**
  * Inventory (read only). Variables: $medicines, $summary, $filters, $statuses, paging.
- * Stock = sellable stock (InventoryBatch::SELLABLE).
+ * Stock = sellable stock (InventoryBatch::sellableSql()).
  */
 $statusBadge = [
     Status::MEDICINE_ACTIVE       => 'badge-green',

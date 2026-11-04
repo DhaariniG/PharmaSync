@@ -32,18 +32,16 @@ $canEdit = $prescription['status'] === Status::RX_PENDING;
     <?php else: ?>
         <form method="POST" action="<?= e(url('/pharmacist/prescriptions/' . $id . '/items/' . $itemId . '/substitute')) ?>">
             <?= csrf_field() ?>
-            <div class="alternatives-stack">
-                <?php foreach ($options as $i => $option): ?>
-                    <label class="alt-option-card">
-                        <span class="option-left">
-                            <input type="radio" name="substitute_id" value="<?= (int) $option['medicine_id'] ?>" <?= $i === 0 ? 'checked' : '' ?>>
-                            <span class="alt-name"><?= e($option['name']) ?></span>
-                        </span>
-                        <span class="badge-stock"><?= (int) $option['stock'] ?> in stock &middot; <?= e(money($option['unit_price'])) ?></span>
-                    </label>
-                <?php endforeach; ?>
+            <div class="rx-picker">
+                <input type="text" data-medicine-picker placeholder="Click to see all, or type a name or strength" aria-label="Substitute medicine">
+                <input type="hidden" name="substitute_id" value="">
+                <ul class="rx-picker-list" hidden></ul>
+                <p class="rx-picker-error" hidden></p>
             </div>
             <button type="submit" class="btn btn-approve alt-submit"><i data-lucide="check"></i> Use this substitute</button>
         </form>
+        <?php // Only the allowed substitutes: same generic name, Active, in stock. ?>
+        <script type="application/json" id="medicinePickerData"><?= json_encode($options, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?></script>
+        <script src="<?= e(asset('assets/js/medicine-picker.js')) ?>"></script>
     <?php endif; ?>
 </div>

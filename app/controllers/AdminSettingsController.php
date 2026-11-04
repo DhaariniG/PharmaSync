@@ -2,12 +2,13 @@
 /**
  * AdminSettingsController - system settings the Admin can change.
  *
- *   index()    show the two settings (system_settings table)
+ *   index()    show the settings (system_settings table)
  *   update()   POST: validate and save them, one audit row per change
  *
  * Only settings that really exist in the database are on this screen:
  *   near_expiry_days          1-365   (Inventory Manager expiry alerts)
  *   prescription_valid_hours  1-168   (used by the Pharmacist step)
+ *   min_shelf_life_days       1-60    (the sellable rule, InventoryBatch)
  * The Admin's own name, email and password are on the Profile screen.
  */
 class AdminSettingsController extends AdminBaseController
@@ -22,6 +23,7 @@ class AdminSettingsController extends AdminBaseController
         $this->showPage([
             SystemSetting::NEAR_EXPIRY_DAYS         => (string) $settings->nearExpiryDays(),
             SystemSetting::PRESCRIPTION_VALID_HOURS => (string) $settings->prescriptionValidHours(),
+            SystemSetting::MIN_SHELF_LIFE_DAYS      => (string) InventoryBatch::minShelfLifeDays(),
         ], []);
     }
 
@@ -35,6 +37,7 @@ class AdminSettingsController extends AdminBaseController
         $current  = [
             SystemSetting::NEAR_EXPIRY_DAYS         => $settings->nearExpiryDays(),
             SystemSetting::PRESCRIPTION_VALID_HOURS => $settings->prescriptionValidHours(),
+            SystemSetting::MIN_SHELF_LIFE_DAYS      => InventoryBatch::minShelfLifeDays(),
         ];
 
         $values  = [];

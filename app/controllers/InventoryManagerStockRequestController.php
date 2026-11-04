@@ -4,7 +4,8 @@
  * available" requests for out-of-stock medicines.
  *
  *   index()          list (status filter, 10 per page) with current stock
- *   resolve($id)     POST: mark Resolved and notify the customer
+ *   resolve($id)     POST: mark Resolved and notify the customer (only when
+ *                    the medicine has sellable stock)
  */
 class InventoryManagerStockRequestController extends InventoryManagerBaseController
 {
@@ -51,12 +52,18 @@ class InventoryManagerStockRequestController extends InventoryManagerBaseControl
             $this->notFound();
         }
 
-        if ($model->resolve((int) $id, (int) Session::id())) {
-            (new AuditLog())->record(Status::ACTION_UPDATE, Status::MODULE_INVENTORY,
-                'Resolved stock request #' . (int) $id . ' for "' . $request['medicine_name'] . '" and notified the customer');
-            $this->flash('success', 'Request resolved. The customer was told that ' . $request['medicine_name'] . ' is back in stock.');
-        } else {
-            $this->flash('error', 'That request was already resolved.');
+        try {
+            if ($model->resolve((int) $id, (int) Session::id())) {
+                (new AuditLog())->record(Status::ACTION_UPDATE, Status::MODULE_INVENTORY,
+                    'Resolved stock request #' . (int) $id . ' for "' . $request['medicine_name'] . '"');
+                $this->flash('success', 'Request resolved. The customer is told that ' . $request['medicine_name']
+                    . ' is back in stock, unless they switched order messages off.');
+            } else {
+                $this->flash('error', 'That request was already resolved.');
+            }
+        } catch (RuntimeException $e) {
+            // No sellable stock: a message for the user. Nothing was changed.
+            $this->flash('error', $e->getMessage());
         }
 
         header('Location: ' . $this->safeReferer('/InventoryManager/stock-requests'));

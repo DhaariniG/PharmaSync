@@ -23,16 +23,20 @@ class PhysicalSale extends Model
             ELSE '" . self::LABEL_COMPLETED . "'
         END";
 
+    /**
+     * Active medicines that can be sold now, with their sellable stock. The
+     * pharmacist picks the medicine; the batches are chosen by FEFO when the
+     * sale is saved, so nobody can sell a later batch before an earlier one.
+     */
     public function getAvailableStock(): array
     {
         return $this->fetchAll(
-            "SELECT m.medicine_id, m.name, m.description, m.unit_price,
-                    b.batch_id, b.batch_number, b.quantity, b.expiry_date
-               FROM stock_batches b
-               JOIN medicines m ON b.medicine_id = m.medicine_id
-              WHERE " . InventoryBatch::SELLABLE . "
-                AND m.status = :medicine_status
-              ORDER BY b.expiry_date ASC, m.name ASC",
+            "SELECT m.medicine_id, m.name, m.description, m.unit_price, m.requires_prescription,
+                    " . InventoryBatch::medicineStockSql() . " AS stock
+               FROM medicines m
+              WHERE m.status = :medicine_status
+                AND " . InventoryBatch::medicineStockSql() . " > 0
+              ORDER BY m.name ASC",
             ['medicine_status' => Status::MEDICINE_ACTIVE]
         );
     }
@@ -90,50 +94,43 @@ class PhysicalSale extends Model
         try {
             $db->beginTransaction();
 
-            $lines = [];
+            $stock = new InventoryBatch();   // the shared FEFO code, also used by online preparing
+            $plan  = [];
             $total = 0.00;
+            $seen  = [];                     // prescription medicines the pharmacist ticked
 
+            // 1. Check every medicine and lock its batches before changing anything.
             foreach ($items as $item) {
-                $batch = $this->fetchOne(
-                    // "sellable" is 1 or 0: the same InventoryBatch::SELLABLE rule as every stock list.
-                    "SELECT b.batch_id, b.medicine_id, b.quantity, b.status, b.expiry_date, m.unit_price,
-                            (" . InventoryBatch::SELLABLE . ") AS sellable
-                       FROM stock_batches b
-                       JOIN medicines m ON b.medicine_id = m.medicine_id
-                      WHERE b.batch_id = :batch_id
-                        AND m.status = :medicine_status",
-                    ['batch_id' => $item['batch_id'], 'medicine_status' => Status::MEDICINE_ACTIVE]
+                $medicine = $this->fetchOne(
+                    'SELECT medicine_id, name, unit_price, requires_prescription
+                       FROM medicines WHERE medicine_id = :id AND status = :active',
+                    ['id' => $item['medicine_id'], 'active' => Status::MEDICINE_ACTIVE]
                 );
-
-                if ($batch === null) {
+                if ($medicine === null) {
                     throw new RuntimeException('One of the selected medicines does not exist or is no longer active.');
                 }
-                if ((int) $batch['sellable'] !== 1) {
-                    throw new RuntimeException('One of the selected batches is expired or unavailable.');
+
+                // Checked here on the server: a browser's "required" can be skipped.
+                if ((int) $medicine['requires_prescription'] === 1) {
+                    if (empty($item['prescription_seen'])) {
+                        throw new RuntimeException('Tick "I have seen the prescription" for ' . $medicine['name'] . '.');
+                    }
+                    $seen[] = $medicine['name'];
                 }
 
-                $subtotal = $item['quantity'] * (float) $batch['unit_price'];
-                $total   += $subtotal;
-
-                $prescribedQty = null;
-                if (!empty($item['prescribed_quantity'])) {
-                    $prescribedQty = (int) $item['prescribed_quantity'];
+                $batches   = $stock->lockSellableBatches((int) $medicine['medicine_id']);
+                $available = array_sum(array_map('intval', array_column($batches, 'quantity')));
+                if ($available < $item['quantity']) {
+                    throw new RuntimeException('Only ' . $available . ' of ' . $medicine['name'] . ' can be sold right now.');
                 }
 
-                $frequency = null;
-                if (!empty($item['frequency'])) {
-                    $frequency = trim($item['frequency']);
-                }
+                $total += $item['quantity'] * (float) $medicine['unit_price'];
+                $plan[] = ['item' => $item, 'medicine' => $medicine, 'batches' => $batches];
+            }
 
-                $lines[] = [
-                    'medicine_id'         => (int) $batch['medicine_id'],
-                    'batch_id'            => (int) $batch['batch_id'],
-                    'quantity'            => $item['quantity'],
-                    'prescribed_quantity' => $prescribedQty,
-                    'frequency'           => $frequency,
-                    'unit_price'          => (float) $batch['unit_price'],
-                    'subtotal'            => $subtotal,
-                ];
+            // The tick is saved in the sale's notes: the table has no column for it.
+            if ($seen) {
+                $notes = trim($notes . ' Prescription seen: ' . implode(', ', $seen) . '.');
             }
 
             $orderId = $this->insertRow([
@@ -143,14 +140,23 @@ class PhysicalSale extends Model
                 'notes'         => $notes !== '' ? $notes : null,
             ], 'physical_orders');
 
-            foreach ($lines as $line) {
-                $this->insertRow($line + ['order_id' => $orderId], 'physical_order_items');
+            // 2. Take the stock, earliest expiry first: one item row per batch.
+            foreach ($plan as $step) {
+                $taken = $stock->takeFefo($step['batches'], $step['item']['quantity'], $pharmacistId,
+                    Status::REF_PHYSICAL_ORDER, $orderId, 'POS Counter Sale');
 
-                if (!$this->takeStock($line['batch_id'], $line['quantity'])) {
-                    throw new RuntimeException('Not enough stock left in one of the batches.');
+                foreach ($taken as $part) {
+                    $this->insertRow([
+                        'order_id'            => $orderId,
+                        'medicine_id'         => (int) $step['medicine']['medicine_id'],
+                        'batch_id'            => $part['batch_id'],
+                        'quantity'            => $part['quantity'],
+                        'prescribed_quantity' => $step['item']['prescribed_quantity'],
+                        'frequency'           => $step['item']['frequency'],
+                        'unit_price'          => (float) $step['medicine']['unit_price'],
+                        'subtotal'            => $part['quantity'] * (float) $step['medicine']['unit_price'],
+                    ], 'physical_order_items');
                 }
-
-                $this->logStockChange($line['batch_id'], $pharmacistId, Status::CHANGE_SALE, -$line['quantity'], $orderId, 'POS Counter Sale');
             }
 
             $this->insertRow([
@@ -262,6 +268,9 @@ class PhysicalSale extends Model
                 }
 
                 if ($delta > 0) {
+                    if (!$this->batchIsSellable((int) $item['batch_id'])) {
+                        throw new RuntimeException('This batch can no longer be sold, so its quantity cannot go up. Make a new sale instead.');
+                    }
                     if (!$this->takeStock((int) $item['batch_id'], $delta)) {
                         throw new RuntimeException('Not enough stock left in that batch for the new quantity.');
                     }
@@ -298,6 +307,19 @@ class PhysicalSale extends Model
             error_log('PhysicalSale::updateQuantities - ' . $e->getMessage());
             return false;
         }
+    }
+
+    /**
+     * True if this batch passes the shared sellable rule. The row is locked,
+     * so it cannot change between this check and taking the stock.
+     */
+    private function batchIsSellable(int $batchId): bool
+    {
+        return $this->fetchValue(
+            'SELECT b.batch_id FROM stock_batches b
+              WHERE b.batch_id = :id AND ' . InventoryBatch::sellableSql() . ' FOR UPDATE',
+            ['id' => $batchId]
+        ) !== null;
     }
 
     private function takeStock(int $batchId, int $qty): bool

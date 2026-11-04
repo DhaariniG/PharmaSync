@@ -79,14 +79,14 @@ class InventoryManagerReportController extends InventoryManagerBaseController
 
         $rows = [];
         foreach ($report['rows'] as $row) {
-            $rows[] = [$row['name'], $row['category_name'], (int) $row['stock'], (int) $row['reorder_level'],
+            $rows[] = [$row['name'], $row['category_name'], (int) $row['stock'], (int) $row['unsellable'], (int) $row['reorder_level'],
                        $row['status'], number_format((float) $row['stock_value'], 2, '.', '')];
         }
-        $rows[] = ['TOTAL (' . $report['totals']['medicines'] . ' medicines)', '', (int) $report['totals']['stock'], '', '',
+        $rows[] = ['TOTAL (' . $report['totals']['medicines'] . ' medicines)', '', (int) $report['totals']['stock'], (int) $report['totals']['unsellable'], '', '',
                    number_format((float) $report['totals']['stock_value'], 2, '.', '')];
 
         $this->sendCsv('inventory_report_' . date('Y-m-d') . '.csv',
-            ['Medicine', 'Category', 'Sellable stock', 'Reorder level', 'Status', 'Stock value (Rs.)'], $rows);
+            ['Medicine', 'Category', 'Sellable stock', 'Unsellable stock', 'Reorder level', 'Status', 'Stock value (Rs.)'], $rows);
     }
 
     /* ==================================================================

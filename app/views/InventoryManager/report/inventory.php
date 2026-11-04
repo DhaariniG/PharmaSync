@@ -53,6 +53,7 @@ foreach ($categories as $category) {
                     <th>Medicine</th>
                     <th>Category</th>
                     <th class="num">Sellable Stock</th>
+                    <th class="num">Unsellable Stock</th>
                     <th class="num">Reorder Level</th>
                     <th>Status</th>
                     <th class="num">Stock Value</th>
@@ -60,13 +61,14 @@ foreach ($categories as $category) {
             </thead>
             <tbody>
                 <?php if (empty($report['rows'])): ?>
-                <tr><td colspan="6" class="empty-row">No medicines match these filters.</td></tr>
+                <tr><td colspan="7" class="empty-row">No medicines match these filters.</td></tr>
                 <?php endif; ?>
                 <?php foreach ($report['rows'] as $row): ?>
                 <tr>
                     <td><?= e($row['name']) ?></td>
                     <td><?= e($row['category_name']) ?></td>
                     <td class="num<?= $row['stock'] < $row['reorder_level'] ? ' below' : '' ?>"><?= (int) $row['stock'] ?></td>
+                    <td class="num"><?= (int) $row['unsellable'] ?></td>
                     <td class="num"><?= (int) $row['reorder_level'] ?></td>
                     <td><?= e($row['status']) ?></td>
                     <td class="num"><?= money($row['stock_value']) ?></td>
@@ -77,12 +79,13 @@ foreach ($categories as $category) {
                 <tr>
                     <td colspan="2">Total: <?= (int) $report['totals']['medicines'] ?> medicines (<?= (int) $report['totals']['below'] ?> below reorder level)</td>
                     <td class="num"><?= (int) $report['totals']['stock'] ?></td>
+                    <td class="num"><?= (int) $report['totals']['unsellable'] ?></td>
                     <td></td>
                     <td></td>
                     <td class="num"><?= money($report['totals']['stock_value']) ?></td>
                 </tr>
             </tfoot>
         </table>
-        <p class="report-note">Sellable stock counts only Available, unexpired batches with units left. Value is at purchase price.</p>
+        <p class="report-note">Sellable stock counts only Available batches with units left and at least <?= (int) InventoryBatch::minShelfLifeDays() ?> days before expiry. Unsellable stock is units past expiry or with fewer days left. Value is sellable stock at purchase price.</p>
     </div>
 </main>

@@ -139,11 +139,6 @@ body {
     align-items: start;
 }
 
-.alternatives-stack {
-    display: flex;
-    flex-direction: column;
-}
-
 .master-alternatives-card {
     padding: 24px;
 }
@@ -202,13 +197,6 @@ body {
     font-weight: 500;
 }
 
-.badge-stock {
-    font-size: 10px;
-    font-weight: 700;
-    padding: 4px 10px;
-    border-radius: 4px;
-}
-
 .stock-out {
     background-color: #fee2e2;
     color: #ef4444;
@@ -227,46 +215,6 @@ body {
     color: #94a3b8;
     letter-spacing: 0.5px;
     margin-bottom: 10px;
-}
-
-.alt-option-card {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding: 14px 16px;
-    border: 1px solid #e2e8f0;
-    border-radius: 6px;
-    margin-bottom: 10px;
-    cursor: pointer;
-    transition: all 0.2s;
-}
-
-.alt-option-card:last-child {
-    margin-bottom: 0;
-}
-
-.option-left {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-}
-
-.alt-option-card input[type="radio"] {
-    accent-color: #00766c;
-    width: 16px;
-    height: 16px;
-}
-
-.alt-name {
-    font-size: 13px;
-    font-weight: 600;
-    color: #334155;
-}
-
-/* Selected Alternate Card States layout */
-.alt-option-card.selected {
-    border: 1.5px solid #00766c;
-    background-color: #f0fdfa;
 }
 
 .badge-recommended {
@@ -438,4 +386,15 @@ body {
 /* Step 5A: real Alternative Review */
 .alt-empty { font-size: 13px; color: #64748b; }
 .alt-submit { margin-top: 16px; width: auto; }
-label.alt-option-card { cursor: pointer; }
+
+/* Medicine picker (medicine-picker.js): the list floats over what is below it. */
+.rx-picker { position: relative; margin-top: 16px; }
+.rx-picker input[type="text"] { width: 100%; box-sizing: border-box; padding: 9px 12px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 13px; }
+.rx-picker-list { position: absolute; z-index: 20; left: 0; right: 0; max-height: 240px; overflow-y: auto; margin: 2px 0 0; padding: 0; list-style: none; background: #fff; border: 1px solid #cbd5e1; border-radius: 6px; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1); }
+.rx-picker-list[hidden] { display: none; }
+.rx-picker-list li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 10px; font-size: 13px; cursor: pointer; }
+.rx-picker-list li:hover, .rx-picker-list li.active { background: #f0fdfa; }
+.rx-picker-list li.rx-picker-empty { color: #64748b; cursor: default; }
+.rx-picker-name { font-weight: 600; color: #1e293b; }
+.rx-picker-details { font-size: 12px; color: #64748b; white-space: nowrap; }
+.rx-picker-error { margin-top: 4px; font-size: 12px; color: #b91c1c; }

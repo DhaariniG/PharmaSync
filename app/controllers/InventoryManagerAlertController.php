@@ -7,7 +7,8 @@
  *                reorder level, or zero
  *   expiry()     batches with stock that expire within the near-expiry
  *                window (Admin setting near_expiry_days),
- *                and expired batches that still hold stock
+ *                and expired batches that still hold stock, plus the
+ *                "Unsellable, action needed" list (InventoryBatch)
  */
 class InventoryManagerAlertController extends InventoryManagerBaseController
 {
@@ -85,6 +86,8 @@ class InventoryManagerAlertController extends InventoryManagerBaseController
         }
 
         $this->render('alert/expiry', [
+            'unsellable'  => $batches->unsellableBatches(),
+            'min_shelf_life_days' => InventoryBatch::minShelfLifeDays(),
             'batches'     => $rows,
             'expired'     => $expired,
             'soon'        => $soon,

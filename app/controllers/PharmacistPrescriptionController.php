@@ -54,15 +54,13 @@ class PharmacistPrescriptionController extends PharmacistBaseController
 
         $model        = new PharmacistPrescription();
         $prescription = $this->findOr404($model, $id);
-        $search       = mb_substr($this->text('q'), 0, 100);
 
         $this->render('prescription.review', [
             'prescription'    => $prescription,
             'flags'           => $model->healthFlags($prescription),
             'items'           => $model->items((int) $prescription['prescription_id']),
             'interactions'    => $model->interactions((int) $prescription['prescription_id']),
-            'search'          => $search,
-            'results'         => $search !== '' ? (new PharmacistMedicine())->search($search) : [],
+            'pickerMedicines' => (new PharmacistMedicine())->pickerList(),
             'validHours'      => (new SystemSetting())->prescriptionValidHours(),
             'page_title'      => 'Review Prescription #' . (int) $prescription['prescription_id'],
             'active_page'     => 'prescriptions',
@@ -95,7 +93,13 @@ class PharmacistPrescriptionController extends PharmacistBaseController
                             ['options' => ['min_range' => 1, 'max_range' => PharmacistPrescription::MAX_QUANTITY]]);
         $dosage       = $this->text('dosage');
         $instructions = $this->text('instructions');
+        $medicineId   = filter_var($this->input('medicine_id'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
 
+        // Typed text with no chosen row sends no id. The model then checks
+        // that a sent id is an existing Active medicine.
+        if ($medicineId === false) {
+            $this->fail($back, 'Choose a medicine from the list. Typing a name without choosing it is not enough.');
+        }
         if ($quantity === false) {
             $this->fail($back, 'Quantity must be a whole number from 1 to ' . PharmacistPrescription::MAX_QUANTITY . '.');
         }
@@ -107,7 +111,7 @@ class PharmacistPrescriptionController extends PharmacistBaseController
         }
 
         try {
-            $model->addItem((int) $prescription['prescription_id'], (int) $this->input('medicine_id'), $quantity, $dosage, $instructions);
+            $model->addItem((int) $prescription['prescription_id'], $medicineId, $quantity, $dosage, $instructions);
         } catch (RuntimeException $e) {
             $this->fail($back, $e->getMessage());
         }

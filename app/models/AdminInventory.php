@@ -3,7 +3,7 @@
  * AdminInventory - the Admin's READ-ONLY view of medicines and stock.
  * Owner: Admin.
  *
- * Stock uses InventoryBatch::SELLABLE, the same rule as the Inventory
+ * Stock uses InventoryBatch::sellableSql(), the same rule as the Inventory
  * Manager's screens (it is not copied here). Batch and movement details
  * reuse InventoryBatch and InventoryStockMovement.
  * Nothing in this model writes to the database.
@@ -53,7 +53,7 @@ class AdminInventory extends Model
                       FROM medicines m
                       JOIN medicine_categories c ON c.category_id = m.category_id
                  LEFT JOIN stock_batches b ON b.medicine_id = m.medicine_id
-                                          AND ' . InventoryBatch::SELLABLE . '
+                                          AND ' . InventoryBatch::sellableSql() . '
                   GROUP BY m.medicine_id
                 ) AS s';
     }

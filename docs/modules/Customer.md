@@ -203,10 +203,11 @@ order's delivery method and marks every step up to the current status.
 Inactive medicine's product page is a 404.
 
 **Stock.** The customer sees *sellable* stock: the same rule as the
-Inventory Manager, `InventoryBatch::SELLABLE` (batch `Available`, not
-expired, quantity > 0). `InventoryBatch::MEDICINE_STOCK_SQL` wraps that rule
-in a `SUM` subquery; the catalog, the cart and the Pharmacist and Inventory
-screens all use the same constant. So the expired
+Inventory Manager, `InventoryBatch::sellableSql()` (batch `Available`,
+quantity > 0, and at least `min_shelf_life_days` days before expiry).
+`InventoryBatch::medicineStockSql()` wraps that rule in a `SUM` subquery; the
+catalog, the cart and the Pharmacist and Inventory screens all use the same
+method. So the expired
 Metformin batch is never counted, on any screen.
 
 **Price.** Always `medicines.unit_price` (SPEC decision 16). The cart
@@ -298,7 +299,8 @@ inside the same transaction as the change:
 
 1. **Why is stock not a column on `medicines`?** Stock lives in batches
    (each with its own expiry). We add up only sellable batches with
-   `InventoryBatch::SELLABLE`, so expired or depleted batches never count.
+   `InventoryBatch::sellableSql()`, so expired, near-expiry or depleted batches
+   never count.
 2. **How do you stop a customer adding more than is in stock?**
    `CustomerCart::add()` reads the sellable stock and what is already in
    the cart, and refuses if the total would be higher. The page's `max`

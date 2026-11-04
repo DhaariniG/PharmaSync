@@ -6,6 +6,9 @@
 $cardList = [
     ['Active Medicines',            (string) (int) $cards['active_medicines'], 'briefcase-medical', 'primary', '/InventoryManager/medicines?status=Active'],
     ['Sellable Stock Value',        money($cards['stock_value']),              'credit-card',       'primary', '/InventoryManager/reports/inventory'],
+    ['Sellable Units',              (string) (int) $cards['sellable_units'],   'package',           'primary', '/InventoryManager/reports/inventory'],
+    ['Unsellable Units',            (string) (int) $cards['unsellable_units'], 'circle-alert',      'error',   '/InventoryManager/expiry-alerts'],
+    ['Unsellable Batches',          (string) (int) $cards['unsellable_batches'], 'triangle-alert',  'error',   '/InventoryManager/expiry-alerts'],
     ['Low Stock',                   (string) (int) $cards['low_stock'],        'triangle-alert',    'error',   '/InventoryManager/low-stock'],
     ['Expiring in ' . $near_expiry_days . ' Days', (string) (int) $cards['near_expiry'], 'calendar', 'warning', '/InventoryManager/expiry-alerts?state=soon'],
     ['Expired With Stock',          (string) (int) $cards['expired'],          'circle-alert',      'error',   '/InventoryManager/expiry-alerts?state=expired'],

@@ -67,11 +67,11 @@
                             <?php endif; ?>
                         </td>
                         <td class="align-right">
-                            <?php if ($isPending): ?>
+                            <?php if ($isPending && (int) $request['stock'] === 0): ?>
+                                <span class="td-muted">No sellable stock yet</span>
+                            <?php elseif ($isPending): ?>
                             <form method="post" action="<?= url('/InventoryManager/stock-requests/' . (int) $request['stock_request_id'] . '/resolve') ?>"
-                                  onsubmit="return confirm('<?= (int) $request['stock'] === 0
-                                      ? 'This medicine still has no sellable stock. Resolve anyway?'
-                                      : 'Mark resolved and tell the customer it is back in stock?' ?>');">
+                                  onsubmit="return confirm('Mark resolved and tell the customer it is back in stock?');">
                                 <?= csrf_field() ?>
                                 <button type="submit" class="btn-resolve">Mark resolved</button>
                             </form>

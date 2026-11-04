@@ -9,7 +9,7 @@
  *
  * Rules:
  *   - Customers only ever see ACTIVE medicines.
- *   - Stock = sellable stock, using InventoryBatch::SELLABLE, the same
+ *   - Stock = sellable stock, using InventoryBatch::sellableSql(), the same
  *     rule as every Inventory Manager screen (not a copy of it).
  *   - The price is medicines.unit_price (SPEC decision 16).
  *
@@ -31,12 +31,15 @@ class CustomerMedicine extends Model
     public const TOP_SELLING_DAYS = 90;
 
     /** The columns every list on the shop needs. */
-    private const SELECT_SQL = 'SELECT m.medicine_id, m.category_id, m.name, m.generic_name,
-                                       m.description, m.unit_price, m.requires_prescription,
-                                       m.image, m.status, c.category_name,
-                                       ' . InventoryBatch::MEDICINE_STOCK_SQL . ' AS stock
-                                  FROM medicines m
-                                  JOIN medicine_categories c ON c.category_id = m.category_id';
+    private static function selectSql(): string
+    {
+        return 'SELECT m.medicine_id, m.category_id, m.name, m.generic_name,
+                       m.description, m.unit_price, m.requires_prescription,
+                       m.image, m.status, c.category_name,
+                       ' . InventoryBatch::medicineStockSql() . ' AS stock
+                  FROM medicines m
+                  JOIN medicine_categories c ON c.category_id = m.category_id';
+    }
 
     /* ==================================================================
      * Categories
@@ -109,7 +112,7 @@ class CustomerMedicine extends Model
             $where[] = 'm.requires_prescription = 1';
         }
         if (!empty($filters['in_stock'])) {
-            $where[] = InventoryBatch::MEDICINE_STOCK_SQL . ' > 0';
+            $where[] = InventoryBatch::medicineStockSql() . ' > 0';
         }
 
         return [' WHERE ' . implode(' AND ', $where), $params];
@@ -134,7 +137,7 @@ class CustomerMedicine extends Model
 
         // LIMIT/OFFSET are cast to int, so gluing them into the SQL is safe.
         return $this->fetchAll(
-            self::SELECT_SQL . $where . $this->orderBy($filters['sort'] ?? 'name')
+            self::selectSql() . $where . $this->orderBy($filters['sort'] ?? 'name')
             . ' LIMIT ' . max(0, $limit) . ' OFFSET ' . max(0, $offset),
             $params
         );
@@ -156,7 +159,7 @@ class CustomerMedicine extends Model
     public function find(int $id): ?array
     {
         return $this->fetchOne(
-            self::SELECT_SQL . ' WHERE m.medicine_id = :id AND m.status = :active',
+            self::selectSql() . ' WHERE m.medicine_id = :id AND m.status = :active',
             ['id' => $id, 'active' => Status::MEDICINE_ACTIVE]
         );
     }
@@ -168,11 +171,11 @@ class CustomerMedicine extends Model
     public function alternatesFor(int $id): array
     {
         return $this->fetchAll(
-            self::SELECT_SQL . '
+            self::selectSql() . '
               WHERE m.status = :active
                 AND m.medicine_id <> :id
                 AND m.generic_name = (SELECT generic_name FROM medicines WHERE medicine_id = :same_id)
-                AND ' . InventoryBatch::MEDICINE_STOCK_SQL . ' > 0
+                AND ' . InventoryBatch::medicineStockSql() . ' > 0
               ORDER BY m.unit_price, m.name',
             ['active' => Status::MEDICINE_ACTIVE, 'id' => $id, 'same_id' => $id]
         );
@@ -182,7 +185,7 @@ class CustomerMedicine extends Model
     public function related(int $categoryId, int $excludeId, int $limit = 4): array
     {
         return $this->fetchAll(
-            self::SELECT_SQL . '
+            self::selectSql() . '
               WHERE m.status = :active AND m.category_id = :category AND m.medicine_id <> :id
               ORDER BY m.name
               LIMIT ' . max(0, $limit),
@@ -205,7 +208,7 @@ class CustomerMedicine extends Model
     public function topSelling(int $limit = 4): array
     {
         $rows = $this->fetchAll(
-            self::SELECT_SQL . '
+            self::selectSql() . '
                JOIN (SELECT sold.medicine_id, SUM(sold.quantity) AS units_sold
                        FROM (SELECT oi.medicine_id, oi.quantity
                                FROM online_order_items oi
@@ -246,7 +249,7 @@ class CustomerMedicine extends Model
     public function popular(int $limit = 4): array
     {
         $rows = $this->fetchAll(
-            self::SELECT_SQL . '
+            self::selectSql() . '
                JOIN (SELECT orders.medicine_id, COUNT(*) AS order_count
                        FROM (SELECT DISTINCT oi.order_id, oi.medicine_id
                                FROM online_order_items oi
@@ -278,8 +281,8 @@ class CustomerMedicine extends Model
     public function available(int $limit = 4): array
     {
         return $this->fetchAll(
-            self::SELECT_SQL . '
-              WHERE m.status = :active AND ' . InventoryBatch::MEDICINE_STOCK_SQL . ' > 0
+            self::selectSql() . '
+              WHERE m.status = :active AND ' . InventoryBatch::medicineStockSql() . ' > 0
               ORDER BY m.name
               LIMIT ' . max(0, $limit),
             ['active' => Status::MEDICINE_ACTIVE]
@@ -290,7 +293,7 @@ class CustomerMedicine extends Model
     private function newest(int $limit): array
     {
         return $this->fetchAll(
-            self::SELECT_SQL . '
+            self::selectSql() . '
               WHERE m.status = :active
               ORDER BY m.created_at DESC, m.medicine_id DESC
               LIMIT ' . max(0, $limit),

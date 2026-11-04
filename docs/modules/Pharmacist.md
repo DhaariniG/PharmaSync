@@ -39,7 +39,7 @@ browser -> public/index.php -> app/core/Router.php (config/routes/pharmacist.php
 |---|---|---|---|---|
 | Dashboard | GET `/dashboard` | PharmacistDashboard::index | PharmacistDashboard | prescriptions, online_orders, physical_orders, payments, medicines, stock_batches |
 | Prescription queue | GET `/prescriptions?status=&q=&page=` | PharmacistPrescription::index | PharmacistPrescription | prescriptions, users, family_members |
-| Prescription review | GET `/prescriptions/{id}?q=`, file GET `/prescriptions/{id}/file` | show / file | PharmacistPrescription, PharmacistMedicine, `PrescriptionFile` | prescriptions, prescription_items, medicines, stock_batches, family_member_health_flags, drug_interactions |
+| Prescription review | GET `/prescriptions/{id}`, file GET `/prescriptions/{id}/file` | show / file | PharmacistPrescription, PharmacistMedicine, `PrescriptionFile` | prescriptions, prescription_items, medicines, stock_batches, family_member_health_flags, drug_interactions |
 | Prescription items / substitute | POST `/prescriptions/{id}/items`, `.../items/{item}/remove`, GET/POST `.../items/{item}/substitute`, POST `.../clear-substitute` | addItem / removeItem / substituteForm / setSubstitute / clearSubstitute | PharmacistPrescription | prescription_items, audit_log |
 | Prescription decision | POST `/prescriptions/{id}/approve`, `/reject` | approve / reject | PharmacistPrescription, Notification, SystemSetting | prescriptions, prescription_items, notifications, audit_log |
 | Online orders | GET `/orders?status=&method=&q=&page=` | PharmacistOrder::index | PharmacistOrder | online_orders, users, family_members, online_order_items |
@@ -116,18 +116,23 @@ left, expires 1 Jun 2027). An order for 40:
    IBU-2026-01 (same unit price, each with its subtotal);
 5. two `stock_changes` rows: -30 and -10 (`Sale`, `Online_Order`, the
    order id).
-Expired or depleted batches (like the expired Metformin batch) are never
-read, because the query uses `InventoryBatch::SELLABLE`.
+Expired, near-expiry or depleted batches (like the expired Metformin batch)
+are never read, because the query uses `InventoryBatch::sellableSql()`. The
+locking and taking code is shared with the POS: `InventoryBatch::lockSellableBatches()`
+and `takeFefo()`.
 
 **Shortage.** If any medicine has less sellable stock than ordered, the
 transaction is rolled back (nothing changes) and the page lists what is
-short. The pharmacist then "Reduce quantity to N" or "Remove item"; the
+short. If only the minimum shelf life caused it, the message is instead "Some
+stock is too close to expiry to sell (less than N days left)." The
+pharmacist then "Reduce quantity to N" or "Remove item"; the
 order's subtotal, tax, total and the pending payment amount are
 recomputed and the customer is told. The last line cannot be removed: the
 order is rejected instead. Then "Start preparing" again.
 
-**Packing list.** After preparing, the details page shows each row with
-its batch number and expiry date: exactly what to pick from the shelf.
+**Packing list.** From Preparing onwards, the details page shows each row with
+its batch number and expiry date: exactly what to pick from the shelf. A split
+line shows as separate rows, one per batch.
 
 **Mark ready.** Pickup -> `Ready_for_pickup`. Delivery ->
 `Ready_for_dispatch` and a `deliveries` row (`Pending`, contact number
@@ -136,10 +141,25 @@ Assign; every Active Admin is notified. If the order used a prescription,
 it becomes `Prepared`.
 
 **Handover.** Only a `Ready_for_pickup` pickup order. The order becomes
-`Completed` (`updated_at` = the time), the Cash payment becomes
+`Completed` (`updated_at` = the time). A Cash, Pending payment becomes
 `Successful` with the amount, `collected_by` = the pharmacist and
-`collected_at` = now. If someone else collects it, their name is added to
-`online_orders.notes` ("Collected by: ...").
+`collected_at` = now. A payment already `Successful` (paid online) is not
+touched: the screen says "Paid online, nothing to collect" and the audit row
+says "Order handed over (paid online)". If someone else collects it, their name
+is added to `online_orders.notes` ("Collected by: ...").
+
+**POS counter sale.** The pharmacist chooses medicines; the server chooses the
+batches, earliest expiry first, with the same FEFO code as online preparing, so
+one sale line can become several item rows. A prescription medicine needs "I have
+seen the prescription" ticked; the server checks it and saves "Prescription seen:
+<names>." in `physical_orders.notes`, shown on the bill and in the sale details.
+Editing a sale can raise a quantity only on a batch that is still sellable.
+
+**Medicine picker.** The review page prints every Active medicine as JSON once
+(`PharmacistMedicine::pickerList()`), and `public/assets/js/medicine-picker.js`
+filters it in the browser with no extra requests. The visible field is only for
+people; the form sends the hidden `medicine_id`. Alternative Review uses the same
+script, loaded only with the allowed substitutes.
 
 **Invoice.** A page of its own with `invoice.css`; the button calls
 `window.print()`, and the `@media print` block hides the buttons, so the
@@ -162,7 +182,9 @@ unread count on every page.
 | Reduce / remove line | `reduceLine()` / `removeLine()` | the order row |
 | Mark ready | `markReady()` | the order row |
 | Handover | `handover()` | the order row |
-| POS sale / cancel | `PhysicalSale::createSale()` / `cancelSale()` | (POS, Step 2 work) |
+| POS sale | `PhysicalSale::createSale()` | every sellable batch of each medicine `FOR UPDATE` |
+| POS edit (raising a quantity) | `PhysicalSale::updateQuantities()` | that batch `FOR UPDATE` |
+| POS cancel | `PhysicalSale::cancelSale()` | none |
 
 **Why two "Start preparing" clicks can never take stock twice.** Both
 requests begin a transaction and ask for the order row `FOR UPDATE`. MySQL
@@ -245,7 +267,8 @@ one succeeded, the other was refused, one set of stock rows.)
 20. **What does Mark ready do for a delivery order?** Ready_for_dispatch
     plus a Pending `deliveries` row (partner NULL) for the Admin to assign.
 21. **What happens to the payment at pickup?** Cash Pending -> Successful,
-    with the amount, `collected_by` (the pharmacist) and `collected_at`.
+    with the amount, `collected_by` (the pharmacist) and `collected_at`. A
+    payment already Successful (paid online) is left alone.
 22. **Where is the representative's name stored?** In
     `online_orders.notes` ("Collected by: ..."), because the table has no
     separate column for it.
@@ -284,3 +307,42 @@ one succeeded, the other was refused, one set of stock rows.)
     Pharmacist's list joins `delivery_issues` to `deliveries`,
     `online_orders` and `users`, newest first, and each row links to the
     order details. There is no POST route for it.
+30. **Why does handover read the payment instead of always updating it?**
+    An online payment is already Successful and has PayHere's reference and paid
+    time. Treating it as cash would record money the pharmacist never took. So the
+    payment is read after the order lock, and only a Cash, Pending one changes.
+31. **Where does the "pay in cash" text come from now?** The ready message and the pharmacist's buttons
+    use one check, `PharmacistOrder::collectsCash()`: method Cash and not
+    yet Successful. The customer's order page uses the same condition in
+    `CustomerOrder::paymentMethodLabel()`, and paymentLabel() words an unpaid order by its method.
+32. **Why does the audit row name the payment type?** Cash must be accounted for
+    at the counter, and online money is not. "cash collected" and "Order handed
+    over (paid online)" let an Admin reconcile the drawer from the log.
+33. **Why can the pharmacist no longer choose a batch at the POS?** Choosing lets
+    a later batch be sold while an earlier one expires on the shelf. The medicine
+    is chosen by a person; the batch follows a rule.
+34. **How do online preparing and the POS share FEFO?**
+    `InventoryBatch::lockSellableBatches()` reads and locks the batches, and
+    `takeFefo()` takes the units and writes `stock_changes`. Each caller then
+    writes its own order rows. A fix in one place reaches both.
+35. **Why is the prescription tick checked on the server?** The `required`
+    attribute lives in the browser and a hand-made request can skip it. The model
+    reads `requires_prescription` from the database, so it decides for itself.
+36. **Why show the batch per row and not per medicine?** Each row is what really
+    left the shelf. The pharmacist needs it to pick the right boxes, and in a
+    recall it shows who received which batch.
+37. **Why are the rows separate when one medicine splits?** A row can hold only one
+    `batch_id` and one expiry date, so 30 + 10 from two batches must be two rows.
+38. **Why does the customer see one line but the pharmacist two?** The customer
+    only cares about the medicine and total, so `CustomerOrder::items()` adds the
+    rows up. The pharmacist's packing list needs the batches.
+39. **Why does the picker send a hidden id and not the name?** Names can change
+    or look alike; the id points at exactly one medicine. Changing the text empties
+    the id, so a half-typed word can never be sent as a choice.
+40. **Why is the server still checking when the JavaScript already stops a bad
+    form?** JavaScript can be turned off or skipped. The controller refuses a
+    missing id and `addItem()` refuses anything not Active, whatever the browser did.
+41. **How is the medicine list printed safely into the page?** `json_encode()`
+    with `JSON_HEX_TAG`, `JSON_HEX_AMP`, `JSON_HEX_APOS` and `JSON_HEX_QUOT`, so a
+    name containing `</script>` cannot close the tag. The script then uses
+    `textContent`, never `innerHTML`, to show names.

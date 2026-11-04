@@ -16,11 +16,13 @@ class SystemSetting extends Model
     /* The keys that exist, so nobody types them by hand. */
     public const NEAR_EXPIRY_DAYS         = 'near_expiry_days';
     public const PRESCRIPTION_VALID_HOURS = 'prescription_valid_hours';
+    public const MIN_SHELF_LIFE_DAYS      = 'min_shelf_life_days';
 
     /** Allowed range for each integer setting: key => [min, max]. */
     public const RANGES = [
         self::NEAR_EXPIRY_DAYS         => [1, 365],
         self::PRESCRIPTION_VALID_HOURS => [1, 168],
+        self::MIN_SHELF_LIFE_DAYS      => [1, 60],
     ];
 
     /** The stored value as a string, or $default if the key is not there. */
@@ -95,6 +97,7 @@ class SystemSetting extends Model
     public const AUDIT_MODULES = [
         self::NEAR_EXPIRY_DAYS         => Status::MODULE_INVENTORY,
         self::PRESCRIPTION_VALID_HOURS => Status::MODULE_PRESCRIPTION,
+        self::MIN_SHELF_LIFE_DAYS      => Status::MODULE_INVENTORY,
     ];
 
     /**

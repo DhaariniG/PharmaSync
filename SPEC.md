@@ -118,6 +118,35 @@ NOT an actor: Sales Representative (removed).
     - Pickup handover: payment Cash -> `Successful`, `collected_by` =
       the pharmacist, `collected_at` = now. A representative's name goes
       into `online_orders.notes`.
+25. **Minimum shelf life [DONE]:** a batch is sellable only if its status
+    is `Available`, it has units, and `expiry_date >= today + N days`, where
+    N is the Admin setting `min_shelf_life_days` (default 7, allowed 1-60,
+    migration 017). The rule lives once, in `InventoryBatch::sellableSql()`
+    and `medicineStockSql()`, so the shop, cart, checkout, FEFO preparing,
+    POS, pharmacist screens and low-stock numbers all agree. `Expired` is
+    still set only after the real expiry date. If Start preparing is short
+    only because of this rule, the message says "Some stock is too close to
+    expiry to sell (less than N days left)."
+26. **POS uses FEFO [DONE]:** the pharmacist chooses the medicine, not the
+    batch. `PhysicalSale::createSale()` locks the sellable batches and takes
+    stock earliest expiry first, with the same shared code as online
+    preparing (`InventoryBatch::lockSellableBatches()` and `takeFefo()`):
+    one item row and one `stock_changes` row per batch. A POS edit may raise
+    a quantity only on a batch that is still sellable.
+27. **POS prescription tick [DONE]:** a POS line for a prescription medicine
+    needs "I have seen the prescription" ticked, checked on the server. The
+    fact is saved in `physical_orders.notes` and shown on the bill and in the
+    sale details. No column was added.
+28. **Paid-online handover [DONE]:** if the payment is already Successful,
+    the handover does not touch it, the screen says "Paid online, nothing to
+    collect", and the audit row says "Order handed over (paid online)". A
+    Cash, Pending payment still becomes Successful ("cash collected").
+    Text about paying at pickup appears only for an unpaid Cash order.
+29. **Stock request notification [DONE]:** marking a request Resolved writes
+    "<medicine> is back in stock. You can order it now." through
+    `Notification::sendToCustomer()` in the same transaction, with the
+    request row locked. It cannot run twice, and it is refused while the
+    medicine has no sellable stock.
 
 ---
 
@@ -170,7 +199,12 @@ State checked against the code in Step 7B (Oct 2026).
 - [DONE] Stock movements (read `stock_changes`, filter by date/medicine).
 - [DONE] Supplier returns (damaged/expired): reduces stock, writes
   `stock_changes`.
-- [DONE] Out-of-stock request list: view, mark Resolved.
+- [DONE] Out-of-stock request list: view, mark Resolved (customer notified,
+  refused without sellable stock, decision 29).
+- [DONE] Expiry Alerts: "Unsellable, action needed" lists batches with units
+  that are past expiry or have fewer than N days left. Each row links to the
+  existing supplier return and stock correction forms. Inventory report and
+  dashboard show unsellable units separately (dashboard also counts batches).
 - [DONE] Reports: inventory, expiry, stock movement (HTML, print, CSV).
 - [DONE] Dashboard numbers, notifications, profile.
 - The stock edit log (`stock_changes`) is append-only: no edit or delete
@@ -196,6 +230,7 @@ State checked against the code in Step 7B (Oct 2026).
   movement, expiry, user activity, delivery; HTML, print, CSV),
   settings, profile.
 - [DONE] View customer feedback/complaints, mark Resolved.
+- [DONE] Settings also holds "Minimum shelf life (days)", 1-60 (decision 25).
 - [DONE 7B-3] Read-only prescriptions: list (status filter, search by
   customer name or prescription id, 10 per page) and details (customer,
   family member, status, review note, valid until, items, image through
@@ -266,6 +301,13 @@ State checked against the code in Step 7B (Oct 2026).
 - [DONE 5A] POS: no fallback order on the "completed" screen and no
   default names on the bill; a missing sale is a 404. Only Active
   medicines are sold.
+- [DONE] POS: stock taken by FEFO (decision 26), prescription tick
+  (decision 27).
+- [DONE] Prescription review and Alternative Review choose medicines with a
+  searchable dropdown in plain JavaScript (`medicine-picker.js`): empty field
+  shows all, typing narrows by name and strength (the strength is part of the
+  medicine's name), arrow keys, Enter, Esc. The server refuses a missing or
+  non-Active `medicine_id`.
 - [DONE 5A] Prescription queue: Pending first (oldest first), status
   filter, search by customer or family member name, 10 per page.
 - [DONE 5A] Review screen on the database: the file (shared
@@ -381,10 +423,11 @@ label it, or remove it.
    Online orders: at checkout `online_order_items.batch_id` is NULL and
    no stock moves. Stock is allocated and deducted when the Pharmacist
    PREPARES the order, using FEFO: earliest `expiry_date` first,
-   skipping batches that are expired or not `Available`. If one batch is
+   skipping batches that are not sellable (decision 25). If one batch is
    not enough, the item is split into several `online_order_items`
    rows, one per batch. Every deduction writes a `stock_changes` row
-   (`Sale`, `reference_type = 'Online_Order'`).
+   (`Sale`, `reference_type = 'Online_Order'`). POS checkout uses the same
+   FEFO code (decision 26, `reference_type = 'Physical_Order'`).
 3. A prescription medicine is ordered online only with an Approved,
    unexpired prescription for the same person, that lists it (or its
    approved substitute), in at most the prescribed quantity, and that no
@@ -404,7 +447,8 @@ label it, or remove it.
 6. Pickup: Pharmacist prepares the order -> Ready_for_pickup ->
    Pharmacist marks Completed when it is handed over.
 7. Out-of-stock request: customer requests -> Inventory Manager sees it
-   -> Resolved by hand when stock arrives.
+   -> Resolved by hand when sellable stock arrives; the customer is notified
+   (decision 29).
 8. Important actions write one row to `audit_log`
    (user_id, action, module, created_at) through one shared helper:
    logins, stock changes, order approvals, PO decisions, returns,

@@ -23,13 +23,14 @@ class Notification extends Model
     /** notifications.title is VARCHAR(150). */
     private const TITLE_MAX = 150;
 
-    /** Write one notification for one user. */
-    public function send(int $userId, string $title, string $message): void
+    /** Write one notification for one user, optionally about one medicine. */
+    public function send(int $userId, string $title, string $message, ?int $medicineId = null): void
     {
         $this->insertRow([
-            'user_id' => $userId,
-            'title'   => mb_substr($title, 0, self::TITLE_MAX),
-            'message' => $message,
+            'user_id'     => $userId,
+            'medicine_id' => $medicineId,
+            'title'       => mb_substr($title, 0, self::TITLE_MAX),
+            'message'     => $message,
         ]);
     }
 
@@ -60,12 +61,12 @@ class Notification extends Model
      * (customer_settings). If the customer switched it off, nothing is
      * written. Returns true if a row was written.
      */
-    public function sendToCustomer(int $customerId, string $setting, string $title, string $message): bool
+    public function sendToCustomer(int $customerId, string $setting, string $title, string $message, ?int $medicineId = null): bool
     {
         if (empty((new CustomerSettings())->get($customerId)[$setting])) {
             return false;
         }
-        $this->send($customerId, $title, $message);
+        $this->send($customerId, $title, $message, $medicineId);
         return true;
     }
 }

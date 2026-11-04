@@ -123,6 +123,12 @@ class PharmacistOrderController extends PharmacistBaseController
         }
 
         if (!$result['ok']) {
+            // The stock exists but the shelf-life rule holds it back: say so,
+            // so the pharmacist does not look for a shortage that is not there.
+            if ($result['near_expiry_only']) {
+                $this->back($order, 'error', 'Some stock is too close to expiry to sell (less than '
+                    . InventoryBatch::minShelfLifeDays() . ' days left).');
+            }
             $parts = [];
             foreach ($result['shortages'] as $s) {
                 $parts[] = $s['medicine_name'] . ' short by ' . $s['short'] . ' (ordered ' . $s['quantity'] . ', in stock ' . $s['stock'] . ')';
@@ -220,7 +226,7 @@ class PharmacistOrderController extends PharmacistBaseController
         $representative = mb_substr($this->text('representative'), 0, 100);
 
         try {
-            (new PharmacistOrder())->handover((int) $order['order_id'], (int) Session::id(), $representative);
+            $result = (new PharmacistOrder())->handover((int) $order['order_id'], (int) Session::id(), $representative);
         } catch (RuntimeException $e) {
             $this->flash('error', $e->getMessage());
             $this->redirect('/pharmacist/pickup');
@@ -230,9 +236,14 @@ class PharmacistOrderController extends PharmacistBaseController
             $this->redirect('/pharmacist/pickup');
         }
 
-        $this->audit(Status::ACTION_UPDATE, 'Handed over order ' . $order['order_reference']
-            . ($representative !== '' ? ' to ' . $representative : '') . '; cash collected');
-        $this->flash('success', 'Order ' . $order['order_reference'] . ' handed over and payment recorded.');
+        $collectedBy = $representative !== '' ? ' to ' . $representative : '';
+        if ($result['paid_online']) {
+            $this->audit(Status::ACTION_UPDATE, 'Order handed over (paid online): ' . $order['order_reference'] . $collectedBy);
+            $this->flash('success', 'Order ' . $order['order_reference'] . ' handed over. Paid online, nothing to collect.');
+        } else {
+            $this->audit(Status::ACTION_UPDATE, 'Handed over order ' . $order['order_reference'] . $collectedBy . '; cash collected');
+            $this->flash('success', 'Order ' . $order['order_reference'] . ' handed over and payment recorded.');
+        }
         $this->redirect('/pharmacist/pickup');
     }
 

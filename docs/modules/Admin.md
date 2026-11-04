@@ -181,7 +181,9 @@ audit row.
 
 **Settings.** Only real settings, stored in `system_settings` (migration 013
 added `updated_by` / `updated_at` and seeded the rows):
-`near_expiry_days` (1-365) and `prescription_valid_hours` (1-168). The
+`near_expiry_days` (1-365), `prescription_valid_hours` (1-168) and
+`min_shelf_life_days` (1-60, migration 017; the sellable rule reads it through
+`InventoryBatch::minShelfLifeDays()`). The
 Inventory Manager's Expiry Alerts, dashboard, batches page and expiry report
 read `near_expiry_days` through `SystemSetting::nearExpiryDays()` (falls back
 to the `NEAR_EXPIRY_DAYS` constant). `prescription_valid_hours` is stored now
@@ -211,7 +213,7 @@ must still be Pending, audit logged). Nothing is deleted.
 | "Only Pending, Failed, Assigned or Accepted can be assigned", Active Delivery Partner only, order not closed | `AdminDelivery::assign()`, inside the transaction with `FOR UPDATE` |
 | "Only a Ready_for_dispatch Delivery order without a row" | `AdminDelivery::createPending()`, with `FOR UPDATE` on the order |
 | Filters (status, type, dates, ids) | Each `index()` keeps only values found in the `Status` lists; dates through `AdminBaseController::dateInput()` |
-| Settings ranges (1-365, 1-168, whole numbers) | `AdminSettingsController::update()` with `SystemSetting::RANGES` |
+| Settings ranges (1-365, 1-168, 1-60, whole numbers) | `AdminSettingsController::update()` with `SystemSetting::RANGES` |
 | Profile input (email format and unique, phone, lengths, current password) | `AdminProfileController::update()` / `changePassword()` |
 | "Feedback must still be Pending" | `AdminFeedback::resolve()` with `FOR UPDATE` |
 | SQL injection | PDO prepared statements with placeholders for every value |

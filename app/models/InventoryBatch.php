@@ -4,11 +4,12 @@
  *
  * THE RULE FOR SELLABLE STOCK lives here, once:
  *   a batch counts only if  status = 'Available'
- *                      AND  expiry_date >= today
  *                      AND  quantity > 0
- * Every query that shows a stock number pastes InventoryBatch::SELLABLE
- * into its WHERE / JOIN clause (with the batch table aliased as "b"), so
- * the rule can never differ between two screens.
+ *                      AND  expiry_date >= today + N days
+ * N is the Admin setting min_shelf_life_days. Every query that shows a stock
+ * number pastes InventoryBatch::sellableSql() into its WHERE / JOIN clause
+ * (with the batch table aliased as "b"), so the rule can never differ
+ * between two screens.
  *
  * Every change to a batch quantity also writes one stock_changes row, in
  * the same database transaction, so the stock log always matches.
@@ -17,28 +18,75 @@ class InventoryBatch extends Model
 {
     protected string $table = 'stock_batches';
 
-    /**
-     * SQL condition for a sellable batch. The batch table must be aliased b.
-     * It holds no user input (only a fixed status word), so it is safe to
-     * paste into a query.
-     */
-    public const SELLABLE = "b.status = '" . Status::BATCH_AVAILABLE . "'"
-                          . " AND b.expiry_date >= CURDATE()"
-                          . " AND b.quantity > 0";
+    /** Used if the setting is missing or holds something invalid. */
+    public const DEFAULT_MIN_SHELF_LIFE_DAYS = 7;
 
-    /**
-     * Sellable stock of the medicine aliased "m", as one SQL sub-select:
-     *   SELECT ..., InventoryBatch::MEDICINE_STOCK_SQL . ' AS stock FROM medicines m ...
-     * Used by every screen that shows "how many can we sell", so they all
-     * count stock the same way (the SELLABLE rule above).
-     */
-    public const MEDICINE_STOCK_SQL = '(SELECT COALESCE(SUM(b.quantity), 0)
-                                  FROM stock_batches b
-                                 WHERE b.medicine_id = m.medicine_id
-                                   AND ' . self::SELLABLE . ')';
+    /** The setting, kept for this one request: a page may use the rule many times. */
+    private static ?int $minShelfLifeDays = null;
 
     /** Rows per page on the Stock & Batches list. */
     public const PER_PAGE = 10;
+
+    /* ==================================================================
+     * The sellable rule
+     * ================================================================== */
+
+    /** How many days must be left before expiry for a batch to be sold. */
+    public static function minShelfLifeDays(): int
+    {
+        if (self::$minShelfLifeDays === null) {
+            self::$minShelfLifeDays = (new SystemSetting())->getInt(
+                SystemSetting::MIN_SHELF_LIFE_DAYS,
+                self::DEFAULT_MIN_SHELF_LIFE_DAYS
+            );
+        }
+        return self::$minShelfLifeDays;
+    }
+
+    /**
+     * SQL condition for a sellable batch. The batch table must be aliased b.
+     * The number of days comes from minShelfLifeDays(), which always returns
+     * an int, never raw input, so it is safe to paste into a query.
+     */
+    public static function sellableSql(): string
+    {
+        return "b.status = '" . Status::BATCH_AVAILABLE . "'"
+             . ' AND b.quantity > 0'
+             . ' AND b.expiry_date >= CURDATE() + INTERVAL ' . self::minShelfLifeDays() . ' DAY';
+    }
+
+    /**
+     * Sellable stock of the medicine aliased "m", as one SQL sub-select:
+     *   SELECT ..., InventoryBatch::medicineStockSql() . ' AS stock FROM medicines m ...
+     * Used by every screen that shows "how many can we sell", so they all
+     * count stock the same way (the sellableSql() rule above).
+     */
+    public static function medicineStockSql(): string
+    {
+        return '(SELECT COALESCE(SUM(b.quantity), 0)
+                   FROM stock_batches b
+                  WHERE b.medicine_id = m.medicine_id
+                    AND ' . self::sellableSql() . ')';
+    }
+
+    /**
+     * SQL condition for stock that needs action: units on the shelf that
+     * are past expiry or have fewer than N days left. Batch table aliased b.
+     */
+    public static function unsellableSql(): string
+    {
+        return 'b.quantity > 0'
+             . ' AND b.expiry_date < CURDATE() + INTERVAL ' . self::minShelfLifeDays() . ' DAY';
+    }
+
+    /** Unsellable units of the medicine aliased "m", as one SQL sub-select. */
+    public static function medicineUnsellableSql(): string
+    {
+        return '(SELECT COALESCE(SUM(b.quantity), 0)
+                   FROM stock_batches b
+                  WHERE b.medicine_id = m.medicine_id
+                    AND ' . self::unsellableSql() . ')';
+    }
 
     /* ==================================================================
      * Keeping statuses honest
@@ -50,6 +98,8 @@ class InventoryBatch extends Model
      *   - quantity 0                     -> Depleted
      *   - Available but past its expiry  -> Expired
      * (Depleted first: an empty expired batch has nothing left at risk.)
+     * Expired follows the real date only. A batch inside the minimum shelf
+     * life is not sellable but has not expired, so its status stays Available.
      */
     public function refreshStatuses(): void
     {
@@ -138,15 +188,141 @@ class InventoryBatch extends Model
         ];
     }
 
-    /** Sellable batches that expire within the near-expiry window (Admin setting). */
+    /**
+     * In-date batches that expire within the near-expiry window (Admin
+     * setting). This is a warning about real dates, so it does not use the
+     * sellable rule: a batch with 3 days left must still be counted here.
+     */
     public function countExpiringSoon(): int
     {
         return (int) $this->fetchValue(
             'SELECT COUNT(*) FROM stock_batches b
-              WHERE ' . self::SELLABLE . '
+              WHERE b.status = :available
+                AND b.quantity > 0
+                AND b.expiry_date >= CURDATE()
                 AND b.expiry_date <= CURDATE() + INTERVAL :days DAY',
-            ['days' => (new SystemSetting())->nearExpiryDays()]
+            ['available' => Status::BATCH_AVAILABLE, 'days' => (new SystemSetting())->nearExpiryDays()]
         );
+    }
+
+    /** Total units of all sellable batches (dashboard). */
+    public function sellableQuantity(): int
+    {
+        return (int) $this->fetchValue(
+            'SELECT COALESCE(SUM(b.quantity), 0) FROM stock_batches b WHERE ' . self::sellableSql()
+        );
+    }
+
+    /** Total units that are past expiry or too close to it (dashboard). */
+    public function unsellableQuantity(): int
+    {
+        return (int) $this->fetchValue(
+            'SELECT COALESCE(SUM(b.quantity), 0) FROM stock_batches b WHERE ' . self::unsellableSql()
+        );
+    }
+
+    /** How many batches hold unsellable units (dashboard). */
+    public function countUnsellable(): int
+    {
+        return (int) $this->fetchValue(
+            'SELECT COUNT(*) FROM stock_batches b WHERE ' . self::unsellableSql()
+        );
+    }
+
+    /** The batches behind those numbers, for the "Unsellable, action needed" section. */
+    public function unsellableBatches(): array
+    {
+        return $this->fetchAll(
+            'SELECT b.batch_id, b.batch_number, b.expiry_date, b.quantity, m.name AS medicine_name,
+                    DATEDIFF(b.expiry_date, CURDATE()) AS days_left
+               FROM stock_batches b
+               JOIN medicines m ON m.medicine_id = b.medicine_id
+              WHERE ' . self::unsellableSql() . '
+              ORDER BY b.expiry_date, m.name'
+        );
+    }
+
+    /**
+     * Units of a medicine that are in date but inside the minimum shelf
+     * life. It tells a real shortage apart from "stock too close to expiry".
+     */
+    public function tooCloseToExpiryQuantity(int $medicineId): int
+    {
+        return (int) $this->fetchValue(
+            'SELECT COALESCE(SUM(b.quantity), 0) FROM stock_batches b
+              WHERE b.medicine_id = :medicine
+                AND b.status = :available
+                AND b.expiry_date >= CURDATE()
+                AND ' . self::unsellableSql(),
+            ['medicine' => $medicineId, 'available' => Status::BATCH_AVAILABLE]
+        );
+    }
+
+    /* ==================================================================
+     * FEFO: First Expiry, First Out (online preparing and the POS)
+     * ================================================================== */
+
+    /**
+     * The sellable batches of a medicine, earliest expiry first, LOCKED until
+     * the caller's transaction ends, so nobody else can take the same units
+     * between our check and our update. Must run inside a transaction.
+     */
+    public function lockSellableBatches(int $medicineId): array
+    {
+        return $this->fetchAll(
+            'SELECT b.batch_id, b.quantity, b.status
+               FROM stock_batches b
+              WHERE b.medicine_id = :medicine AND ' . self::sellableSql() . '
+              ORDER BY b.expiry_date ASC, b.batch_id ASC
+              FOR UPDATE',
+            ['medicine' => $medicineId]
+        );
+    }
+
+    /**
+     * Take $quantity units from locked batches, in the order given (from
+     * lockSellableBatches). Each batch goes down, becomes Depleted at 0 and
+     * gets one stock_changes row. The caller has already checked there is
+     * enough. Returns [['batch_id' => ..., 'quantity' => ...], ...], so the
+     * caller can write its own order rows, one per batch.
+     */
+    public function takeFefo(array $batches, int $quantity, int $userId, string $referenceType, int $referenceId, string $note): array
+    {
+        $taken     = [];
+        $remaining = $quantity;
+
+        foreach ($batches as $batch) {
+            if ($remaining === 0) {
+                break;
+            }
+            $take   = min($remaining, (int) $batch['quantity']);
+            $newQty = (int) $batch['quantity'] - $take;
+
+            $this->exec(
+                'UPDATE stock_batches SET quantity = :qty, status = :status WHERE batch_id = :id',
+                [
+                    'qty'    => $newQty,
+                    'status' => $newQty === 0 ? Status::BATCH_DEPLETED : $batch['status'],
+                    'id'     => (int) $batch['batch_id'],
+                ]
+            );
+
+            // The stock log: one row per batch, negative = out.
+            $this->insertRow([
+                'batch_id'       => (int) $batch['batch_id'],
+                'user_id'        => $userId,
+                'change_type'    => Status::CHANGE_SALE,
+                'quantity'       => -$take,
+                'reference_id'   => $referenceId,
+                'reference_type' => $referenceType,
+                'notes'          => $note,
+            ], 'stock_changes');
+
+            $taken[]    = ['batch_id' => (int) $batch['batch_id'], 'quantity' => $take];
+            $remaining -= $take;
+        }
+
+        return $taken;
     }
 
     /** One batch with its medicine and supplier names, or null. */

@@ -222,7 +222,7 @@ $homeSections = [
                 <li>
                     <span class="lp-step-no">3</span>
                     <h3>Delivery or pickup</h3>
-                    <p>Free home delivery, or pickup at the counter about <?= (int) STORE_PICKUP_PREP_HOURS ?> hours after the pharmacist approves it. Pay in cash when you receive it.</p>
+                    <p>Free home delivery, or pickup at the counter about <?= (int) STORE_PICKUP_PREP_HOURS ?> hours after the pharmacist approves it. You choose how to pay at checkout.</p>
                 </li>
             </ol>
             <a href="<?= url('/customer/prescription/upload') ?>" class="btn btn-ps-primary lp-how-cta"><?= icon('file-up', 'me-2') ?>Upload a prescription</a>

@@ -5,7 +5,7 @@
  *   index()    list (search, status, "low stock only", 10 per page)
  *   detail()   one medicine (?id=): its batches and recent stock movements
  *
- * Stock numbers use InventoryBatch::SELLABLE (the same rule as the
+ * Stock numbers use InventoryBatch::sellableSql() (the same rule as the
  * Inventory Manager screens). This controller has no POST action at all.
  */
 class AdminInventoryController extends AdminBaseController

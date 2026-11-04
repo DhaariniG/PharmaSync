@@ -66,7 +66,7 @@ class CustomerCart extends Model
         $rows = $this->fetchAll(
             'SELECT ci.quantity, m.medicine_id, m.category_id, m.name, m.generic_name,
                     m.unit_price, m.requires_prescription, m.image, m.status,
-                    c.category_name, ' . InventoryBatch::MEDICINE_STOCK_SQL . ' AS stock
+                    c.category_name, ' . InventoryBatch::medicineStockSql() . ' AS stock
                FROM carts ct
                JOIN cart_items ci          ON ci.cart_id = ct.cart_id
                JOIN medicines m            ON m.medicine_id = ci.medicine_id

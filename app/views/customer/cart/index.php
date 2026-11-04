@@ -84,7 +84,7 @@
           <span>Total</span>
           <span><?= e(money($cartTotal)) ?></span>
         </div>
-        <p class="muted small mb-3">No delivery fee. Choose home delivery or store pickup at checkout; you pay in cash when you receive the order.</p>
+        <p class="muted small mb-3">No delivery fee. Choose home delivery or store pickup, and how to pay, at checkout.</p>
 
         <a href="<?= e(url('/customer/checkout')) ?>" class="btn btn-ps-primary w-100 py-2">Proceed to Checkout <?= icon('arrow-right', 'ms-1') ?></a>
         <a href="<?= e(url('/customer/catalog')) ?>" class="btn btn-text w-100 mt-1">Continue shopping</a>

@@ -1,7 +1,7 @@
 <?php
 /**
  * Stock Correction form for one batch (the pencil on Stock & Batches, and
- * "Dispose" on Expiry Alerts).
+ * "Dispose" and "Write off" on Expiry Alerts).
  *
  * Append-only: the batch is never deleted and its old quantity is never
  * overwritten without a trace. Saving writes a stock_changes row with the

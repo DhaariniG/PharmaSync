@@ -46,6 +46,17 @@ class PharmacistOrder extends Model
             && $row['payment_status'] !== Status::PAYMENT_SUCCESSFUL;
     }
 
+    /**
+     * True when cash must still be taken: method Cash, payment not Successful.
+     * The pharmacist's buttons and the ready-for-pickup message use this one check.
+     * $row needs payment_method and payment_status.
+     */
+    public static function collectsCash(array $row): bool
+    {
+        return $row['payment_method'] === Status::PAY_CASH
+            && $row['payment_status'] !== Status::PAYMENT_SUCCESSFUL;
+    }
+
 
     /* ==================================================================
      * List
@@ -172,7 +183,7 @@ class PharmacistOrder extends Model
         return $this->fetchAll(
             'SELECT i.*, m.name AS medicine_name, m.generic_name, m.status AS medicine_status,
                     m.requires_prescription, b.batch_number, b.expiry_date,
-                    ' . InventoryBatch::MEDICINE_STOCK_SQL . ' AS stock
+                    ' . InventoryBatch::medicineStockSql() . ' AS stock
                FROM online_order_items i
                JOIN medicines m        ON m.medicine_id = i.medicine_id
           LEFT JOIN stock_batches b    ON b.batch_id = i.batch_id
@@ -274,6 +285,16 @@ class PharmacistOrder extends Model
         $this->exec(
             'UPDATE online_orders SET status = :status, updated_at = NOW() WHERE order_id = :id',
             ['status' => $status, 'id' => $orderId]
+        );
+    }
+
+    /** The order's payment method and status, or null if it has no payment row. */
+    private function paymentOf(int $orderId): ?array
+    {
+        return $this->fetchOne(
+            'SELECT payment_method, payment_status FROM payments
+              WHERE online_order_id = :id ORDER BY payment_id DESC LIMIT 1',
+            ['id' => $orderId]
         );
     }
 
@@ -399,8 +420,8 @@ class PharmacistOrder extends Model
     /**
      * Allocate stock for every line, First Expiry First Out, in ONE
      * transaction. Returns ['ok' => true, 'order' => ...] or, when some
-     * medicine is short, ['ok' => false, 'shortages' => [...]] with
-     * NOTHING changed (rolled back).
+     * medicine is short, ['ok' => false, 'shortages' => [...],
+     * 'near_expiry_only' => bool] with NOTHING changed (rolled back).
      *
      * For each line:
      *   1. read its sellable batches, earliest expiry first, and LOCK them
@@ -423,11 +444,7 @@ class PharmacistOrder extends Model
 
             // An online (PayHere) order must be paid before stock is taken.
             // Read after the order lock, so a payment arriving now is seen.
-            $payment = $this->fetchOne(
-                'SELECT payment_method, payment_status FROM payments
-                  WHERE online_order_id = :id ORDER BY payment_id DESC LIMIT 1',
-                ['id' => $orderId]
-            );
+            $payment = $this->paymentOf($orderId);
             if ($payment !== null && self::awaitingOnlinePayment($payment)) {
                 throw new RuntimeException(self::UNPAID_MESSAGE);
             }
@@ -447,19 +464,14 @@ class PharmacistOrder extends Model
             // 1. Lock every batch we may use and check there is enough.
             $plan      = [];
             $shortages = [];
+            $stock = new InventoryBatch();   // the shared FEFO code, also used by the POS
             foreach ($lines as $line) {
-                $batches = $this->fetchAll(
-                    'SELECT b.batch_id, b.quantity, b.status
-                       FROM stock_batches b
-                      WHERE b.medicine_id = :medicine AND ' . InventoryBatch::SELLABLE . '
-                      ORDER BY b.expiry_date ASC, b.batch_id ASC
-                      FOR UPDATE',
-                    ['medicine' => (int) $line['medicine_id']]
-                );
+                $batches   = $stock->lockSellableBatches((int) $line['medicine_id']);
                 $available = array_sum(array_map('intval', array_column($batches, 'quantity')));
                 if ($available < (int) $line['quantity']) {
                     $shortages[] = [
                         'item_id'       => (int) $line['item_id'],
+                        'medicine_id'   => (int) $line['medicine_id'],
                         'medicine_name' => $line['medicine_name'],
                         'quantity'      => (int) $line['quantity'],
                         'stock'         => $available,
@@ -470,66 +482,47 @@ class PharmacistOrder extends Model
             }
 
             if ($shortages) {
+                // Would the units held back by the minimum shelf life cover
+                // every short line? Then the near-expiry rule is the only cause.
+                $nearExpiryOnly = true;
+                foreach ($shortages as $short) {
+                    $tooClose = $stock->tooCloseToExpiryQuantity($short['medicine_id']);
+                    if ($short['stock'] + $tooClose < $short['quantity']) {
+                        $nearExpiryOnly = false;
+                    }
+                }
                 $db->rollBack();   // change nothing
-                return ['ok' => false, 'shortages' => $shortages];
+                return ['ok' => false, 'shortages' => $shortages, 'near_expiry_only' => $nearExpiryOnly];
             }
 
             // 2. Take the stock, earliest expiry first.
             foreach ($plan as $step) {
-                $line      = $step['line'];
-                $remaining = (int) $line['quantity'];
-                $firstRow  = true;
+                $line  = $step['line'];
+                $taken = $stock->takeFefo($step['batches'], (int) $line['quantity'], $pharmacistId,
+                    Status::REF_ONLINE_ORDER, $orderId, 'FEFO pick for ' . $order['order_reference']);
 
-                foreach ($step['batches'] as $batch) {
-                    if ($remaining === 0) {
-                        break;
-                    }
-                    $take   = min($remaining, (int) $batch['quantity']);
-                    $newQty = (int) $batch['quantity'] - $take;
-
-                    // The batch: down by $take; Depleted when empty.
-                    $this->exec(
-                        'UPDATE stock_batches SET quantity = :qty, status = :status WHERE batch_id = :id',
-                        [
-                            'qty'    => $newQty,
-                            'status' => $newQty === 0 ? Status::BATCH_DEPLETED : $batch['status'],
-                            'id'     => (int) $batch['batch_id'],
-                        ]
-                    );
-
-                    // The order line: the first batch reuses the existing row,
-                    // every further batch gets a new row (same unit price).
-                    $subtotal = round($take * (float) $line['unit_price'], 2);
+                // The order line: the first batch reuses the existing row,
+                // every further batch gets a new row (same unit price).
+                $firstRow = true;
+                foreach ($taken as $part) {
+                    $subtotal = round($part['quantity'] * (float) $line['unit_price'], 2);
                     if ($firstRow) {
                         $this->exec(
                             'UPDATE online_order_items SET batch_id = :batch, quantity = :qty, subtotal = :subtotal
                               WHERE item_id = :item',
-                            ['batch' => (int) $batch['batch_id'], 'qty' => $take, 'subtotal' => $subtotal, 'item' => (int) $line['item_id']]
+                            ['batch' => $part['batch_id'], 'qty' => $part['quantity'], 'subtotal' => $subtotal, 'item' => (int) $line['item_id']]
                         );
                         $firstRow = false;
                     } else {
                         $this->insertRow([
                             'order_id'    => $orderId,
                             'medicine_id' => (int) $line['medicine_id'],
-                            'batch_id'    => (int) $batch['batch_id'],
-                            'quantity'    => $take,
+                            'batch_id'    => $part['batch_id'],
+                            'quantity'    => $part['quantity'],
                             'unit_price'  => $line['unit_price'],
                             'subtotal'    => $subtotal,
                         ], 'online_order_items');
                     }
-
-                    // The stock log: one row per batch, negative = out.
-                    $this->insertRow([
-                        'batch_id'       => (int) $batch['batch_id'],
-                        'user_id'        => $pharmacistId,
-                        'change_type'    => Status::CHANGE_SALE,
-                        'quantity'       => -$take,
-                        'reference_id'   => $orderId,
-                        'reference_type' => Status::REF_ONLINE_ORDER,
-                        'notes'          => 'FEFO pick for ' . $order['order_reference'],
-                    ], 'stock_changes');
-
-                    $remaining -= $take;
                 }
             }
 
@@ -656,8 +649,12 @@ class PharmacistOrder extends Model
 
             if ($order['delivery_method'] === Status::METHOD_PICKUP) {
                 $this->setStatus($orderId, Status::ORDER_READY_FOR_PICKUP);
+                // Only an unpaid cash order is asked to pay at the counter.
+                $payment = $this->paymentOf($orderId);
                 $this->tellCustomer($order, 'Order ' . $order['order_reference'] . ' is ready for pickup',
-                    'Please collect it at the counter. Pay in cash when you collect it.');
+                    $payment !== null && self::collectsCash($payment)
+                        ? 'Please collect it at the counter. Pay in cash when you collect it.'
+                        : 'Please collect it at the counter. It is already paid, so there is nothing to pay.');
             } else {
                 $this->setStatus($orderId, Status::ORDER_READY_FOR_DISPATCH);
 
@@ -696,9 +693,10 @@ class PharmacistOrder extends Model
      * ================================================================== */
 
     /**
-     * Ready_for_pickup -> Completed. The Pending cash payment becomes
-     * Successful, collected by this pharmacist now. A representative's
-     * name is added to the order notes.
+     * Ready_for_pickup -> Completed. A Pending cash payment becomes
+     * Successful, collected by this pharmacist now. A payment that is already
+     * Successful (paid online) is not touched. A representative's name is
+     * added to the order notes. Returns the order plus 'paid_online' (bool).
      */
     public function handover(int $orderId, int $pharmacistId, string $representative): array
     {
@@ -717,24 +715,30 @@ class PharmacistOrder extends Model
                 ['completed' => Status::ORDER_COMPLETED, 'notes' => $notes, 'id' => $orderId]
             );
 
+            // Paid online: the money is already in, so the payment stays as it is.
+            $payment    = $this->paymentOf($orderId);
+            $paidOnline = $payment !== null && $payment['payment_status'] === Status::PAYMENT_SUCCESSFUL;
+
             // Cash at the counter: the money is in now.
-            $this->exec(
-                'UPDATE payments
-                    SET payment_status = :successful, amount = :amount, collected_by = :pharmacist, collected_at = NOW()
-                  WHERE online_order_id = :id AND payment_method = :cash AND payment_status = :pending',
-                [
-                    'successful' => Status::PAYMENT_SUCCESSFUL,
-                    'amount'     => $order['total_amount'],
-                    'pharmacist' => $pharmacistId,
-                    'id'         => $orderId,
-                    'cash'       => Status::PAY_CASH,
-                    'pending'    => Status::PAYMENT_PENDING,
-                ]
-            );
+            if (!$paidOnline) {
+                $this->exec(
+                    'UPDATE payments
+                        SET payment_status = :successful, amount = :amount, collected_by = :pharmacist, collected_at = NOW()
+                      WHERE online_order_id = :id AND payment_method = :cash AND payment_status = :pending',
+                    [
+                        'successful' => Status::PAYMENT_SUCCESSFUL,
+                        'amount'     => $order['total_amount'],
+                        'pharmacist' => $pharmacistId,
+                        'id'         => $orderId,
+                        'cash'       => Status::PAY_CASH,
+                        'pending'    => Status::PAYMENT_PENDING,
+                    ]
+                );
+            }
 
             $this->tellCustomer($order, 'Order ' . $order['order_reference'] . ' collected',
                 'Thank you. Your order was handed over' . ($representative !== '' ? ' to ' . $representative : '') . '.');
-            return $order;
+            return $order + ['paid_online' => $paidOnline];
         });
     }
 }

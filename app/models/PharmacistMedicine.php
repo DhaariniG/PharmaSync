@@ -5,7 +5,7 @@
  * Owner: Pharmacist module.
  *
  * Tables: medicines, medicine_categories, stock_batches (sellable stock
- * through InventoryBatch::SELLABLE).
+ * through InventoryBatch::sellableSql()).
  */
 class PharmacistMedicine extends Model
 {
@@ -19,13 +19,16 @@ class PharmacistMedicine extends Model
      * Names of the in-stock Active alternates of medicine "m" (same generic
      * name), as one comma-separated text, or NULL when there are none.
      */
-    private const ALTERNATES_SQL = '(SELECT GROUP_CONCAT(a.name ORDER BY a.name SEPARATOR \', \')
-                                       FROM medicines a
-                                      WHERE a.generic_name = m.generic_name
-                                        AND a.medicine_id <> m.medicine_id
-                                        AND a.status = :alt_active
-                                        AND (SELECT COALESCE(SUM(b.quantity), 0) FROM stock_batches b
-                                              WHERE b.medicine_id = a.medicine_id AND ' . InventoryBatch::SELLABLE . ') > 0)';
+    private static function alternatesSql(): string
+    {
+        return '(SELECT GROUP_CONCAT(a.name ORDER BY a.name SEPARATOR \', \')
+                   FROM medicines a
+                  WHERE a.generic_name = m.generic_name
+                    AND a.medicine_id <> m.medicine_id
+                    AND a.status = :alt_active
+                    AND (SELECT COALESCE(SUM(b.quantity), 0) FROM stock_batches b
+                          WHERE b.medicine_id = a.medicine_id AND ' . InventoryBatch::sellableSql() . ') > 0)';
+    }
 
     /** Every category as [category_id => category_name]. */
     public function categories(): array
@@ -60,7 +63,7 @@ class PharmacistMedicine extends Model
         }
         if (($filters['stock'] ?? '') === 'low') {
             // Same rule as the dashboard's low-stock number.
-            $where[] = InventoryBatch::MEDICINE_STOCK_SQL . ' < m.reorder_level';
+            $where[] = InventoryBatch::medicineStockSql() . ' < m.reorder_level';
         }
 
         return [' WHERE ' . implode(' AND ', $where), $params];
@@ -75,8 +78,8 @@ class PharmacistMedicine extends Model
         return $this->fetchAll(
             'SELECT m.medicine_id, m.name, m.generic_name, m.unit_price, m.requires_prescription,
                     m.reorder_level, c.category_name,
-                    ' . InventoryBatch::MEDICINE_STOCK_SQL . ' AS stock,
-                    ' . self::ALTERNATES_SQL . ' AS alternates
+                    ' . InventoryBatch::medicineStockSql() . ' AS stock,
+                    ' . self::alternatesSql() . ' AS alternates
                FROM medicines m
                JOIN medicine_categories c ON c.category_id = m.category_id'
             . $where . '
@@ -93,9 +96,20 @@ class PharmacistMedicine extends Model
         return (int) $this->fetchValue('SELECT COUNT(*) FROM medicines m' . $where, $params);
     }
 
-    /** Up to 10 Active medicines matching a word, for "add to prescription". */
-    public function search(string $q): array
+    /**
+     * Every Active medicine for the picker on the prescription review page.
+     * The strength is part of the name ("Amoxicillin 500mg"): the table has
+     * no separate strength column.
+     */
+    public function pickerList(): array
     {
-        return $this->list(['q' => $q], 10, 0);
+        return $this->fetchAll(
+            'SELECT m.medicine_id, m.name, m.generic_name, m.requires_prescription,
+                    ' . InventoryBatch::medicineStockSql() . ' AS stock
+               FROM medicines m
+              WHERE m.status = :active
+              ORDER BY m.name',
+            ['active' => Status::MEDICINE_ACTIVE]
+        );
     }
 }

@@ -62,6 +62,9 @@
             <p><strong>Pharmacist:</strong> <?= e($order['pharmacist_name']) ?></p>
             <p><strong>Payment Method:</strong> <?= e($order['payment_method'] ?? 'No payment recorded') ?></p>
             <p><strong>Status:</strong> <span class="status-badge-active"><?= e($order['status']) ?></span></p>
+            <?php if (!empty($order['notes'])): ?>
+                <p><strong>Notes:</strong> <?= e($order['notes']) ?></p>
+            <?php endif; ?>
         </div>
 
         <table class="receipt-table">

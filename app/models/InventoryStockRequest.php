@@ -5,8 +5,8 @@
  *
  * A customer asks to be told when an out-of-stock medicine is back
  * ("Notify me"). The Inventory Manager marks the request Resolved once
- * stock has arrived; that also puts a message in the customer's
- * notifications. (Customers create requests in the Customer module.)
+ * sellable stock has arrived; that also notifies the customer through the
+ * shared Notification model. (Customers create requests in the Customer module.)
  */
 class InventoryStockRequest extends Model
 {
@@ -26,7 +26,7 @@ class InventoryStockRequest extends Model
 
     /**
      * One page of requests, oldest Pending first. stock = the medicine's
-     * sellable stock right now (InventoryBatch::SELLABLE).
+     * sellable stock right now (InventoryBatch::sellableSql()).
      */
     public function list(array $filters, int $limit, int $offset): array
     {
@@ -39,7 +39,7 @@ class InventoryStockRequest extends Model
                     (SELECT COALESCE(SUM(b.quantity), 0)
                        FROM stock_batches b
                       WHERE b.medicine_id = r.medicine_id
-                        AND ' . InventoryBatch::SELLABLE . ') AS stock
+                        AND ' . InventoryBatch::sellableSql() . ') AS stock
                FROM stock_requests r
                JOIN medicines m      ON m.medicine_id = r.medicine_id
                JOIN users c          ON c.user_id = r.customer_id
@@ -72,7 +72,9 @@ class InventoryStockRequest extends Model
 
     /**
      * Mark a Pending request Resolved and notify the customer, in ONE
-     * transaction. Returns false if it was not Pending any more.
+     * transaction. Returns false if it was not Pending any more, so a second
+     * click sends no second message. Throws RuntimeException if the medicine
+     * has no sellable stock: the customer must not be told to order it yet.
      */
     public function resolve(int $id, int $userId): bool
     {
@@ -93,6 +95,14 @@ class InventoryStockRequest extends Model
                 return false;
             }
 
+            $stock = (int) $this->fetchValue(
+                'SELECT ' . InventoryBatch::medicineStockSql() . ' FROM medicines m WHERE m.medicine_id = :id',
+                ['id' => (int) $request['medicine_id']]
+            );
+            if ($stock < 1) {
+                throw new RuntimeException('This medicine has no sellable stock yet, so the customer cannot be notified.');
+            }
+
             $this->exec(
                 'UPDATE stock_requests
                     SET status = :resolved, resolved_at = NOW(), resolved_by = :user_id
@@ -100,12 +110,14 @@ class InventoryStockRequest extends Model
                 ['resolved' => Status::REQUEST_RESOLVED, 'user_id' => $userId, 'id' => $id]
             );
 
-            $this->insertRow([
-                'user_id'     => $request['customer_id'],
-                'medicine_id' => $request['medicine_id'],
-                'title'       => 'Back in stock',
-                'message'     => $request['medicine_name'] . ' is back in stock.',
-            ], 'notifications');
+            // The medicine id keeps the "View the medicine" link on the customer's page.
+            (new Notification())->sendToCustomer(
+                (int) $request['customer_id'],
+                'notify_orders',
+                'Back in stock',
+                $request['medicine_name'] . ' is back in stock. You can order it now.',
+                (int) $request['medicine_id']
+            );
 
             $db->commit();
             return true;

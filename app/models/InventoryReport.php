@@ -7,14 +7,14 @@
  * ['rows' => [...], 'totals' => [...]] so the screen and the CSV download
  * show exactly the same figures.
  *
- * Sellable stock always uses InventoryBatch::SELLABLE, the same rule as
+ * Sellable stock always uses InventoryBatch::sellableSql(), the same rule as
  * every other stock number in the module.
  */
 class InventoryReport extends Model
 {
     /**
-     * INVENTORY: one row per medicine with its sellable stock and the value
-     * of that stock at purchase price.
+     * INVENTORY: one row per medicine with its sellable stock, the value of
+     * that stock at purchase price, and (separately) its unsellable units.
      * $filters keys: category_id, status.
      */
     public function inventory(array $filters): array
@@ -22,11 +22,12 @@ class InventoryReport extends Model
         $sql = 'SELECT m.medicine_id, m.name, c.category_name, m.reorder_level, m.status,
                        COALESCE(SUM(b.quantity), 0)                    AS stock,
                        COALESCE(SUM(b.quantity * b.purchase_price), 0) AS stock_value,
-                       COUNT(b.batch_id)                               AS batches
+                       COUNT(b.batch_id)                               AS batches,
+                       ' . InventoryBatch::medicineUnsellableSql() . ' AS unsellable
                   FROM medicines m
                   JOIN medicine_categories c ON c.category_id = m.category_id
              LEFT JOIN stock_batches b ON b.medicine_id = m.medicine_id
-                                      AND ' . InventoryBatch::SELLABLE;
+                                      AND ' . InventoryBatch::sellableSql();
         $where  = [];
         $params = [];
 
@@ -50,6 +51,7 @@ class InventoryReport extends Model
             'totals' => [
                 'medicines'   => count($rows),
                 'stock'       => array_sum(array_column($rows, 'stock')),
+                'unsellable'  => array_sum(array_column($rows, 'unsellable')),
                 'stock_value' => array_sum(array_column($rows, 'stock_value')),
                 'below'       => count(array_filter($rows, fn($r) => $r['stock'] < $r['reorder_level'])),
             ],

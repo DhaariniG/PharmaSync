@@ -5,7 +5,7 @@
  * Owner: Pharmacist module.
  *
  * Tables: prescriptions, online_orders, physical_orders, payments,
- * medicines, stock_batches (sellable rule: InventoryBatch::SELLABLE).
+ * medicines, stock_batches (sellable rule: InventoryBatch::sellableSql()).
  */
 class PharmacistDashboard extends Model
 {
@@ -51,7 +51,7 @@ class PharmacistDashboard extends Model
         return (int) $this->fetchValue(
             'SELECT COUNT(*) FROM medicines m
               WHERE m.status = :active
-                AND ' . InventoryBatch::MEDICINE_STOCK_SQL . ' < m.reorder_level',
+                AND ' . InventoryBatch::medicineStockSql() . ' < m.reorder_level',
             ['active' => Status::MEDICINE_ACTIVE]
         );
     }

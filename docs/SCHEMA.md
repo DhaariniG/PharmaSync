@@ -2,7 +2,8 @@
 
 Generated from the **live database** (MariaDB 10.4, XAMPP) on 2026-10-06,
 after migrations up to `015`; migration `016` (Step 7A) added
-`payments.notes`. The live database is the truth:
+`payments.notes`; migration `017` added the `min_shelf_life_days` setting row
+(data only). The live database is the truth:
 if this file and the database disagree, the database wins. Regenerate
 this file after every new migration.
 
@@ -16,7 +17,8 @@ Built from these files, in this order:
 `009_step1a_schema_additions.sql`, `010_seed_step1a_demo_data.sql`,
 `011_step1b_followup.sql`, `012_fix_demo_data.sql`,
 `013_system_settings.sql`, `014_deliveries_nullable_partner.sql`,
-`015_prescription_customer_notes.sql`, `016_payment_notes.sql`.
+`015_prescription_customer_notes.sql`, `016_payment_notes.sql`,
+`017_min_shelf_life_setting.sql`.
 
 Placeholder prescription images: run
 `C:
@@ -52,13 +54,17 @@ has a `pharmacist_profiles` row.
 - **Primary keys** are `<table>_id` (e.g. `medicines.medicine_id`),
   except `family_members.id`, `addresses.id` and
   `family_member_health_flags.id` (from migration 003).
-- **Stock is not a column on `medicines`.** Available stock =
-  `SUM(stock_batches.quantity)` over batches with `status = 'Available'`
-  and `expiry_date >= CURDATE()`. Low stock = that sum `< medicines.reorder_level`.
+- **Stock is not a column on `medicines`.** Sellable stock =
+  `SUM(stock_batches.quantity)` over batches with `status = 'Available'`,
+  `quantity > 0` and `expiry_date >= CURDATE() + N days`, N = setting
+  `min_shelf_life_days`. Never write this by hand: use
+  `InventoryBatch::sellableSql()` / `medicineStockSql()`.
+  Low stock = that sum `< medicines.reorder_level`.
 - **Expiry:** a batch can still say `Available` after its date has passed
-  (batch 7 did until data fix 012). Always also check `expiry_date >= CURDATE()`.
-- **FEFO:** when taking stock, use the Available, unexpired batch with the
-  earliest `expiry_date` first.
+  (batch 7 did until data fix 012). The sellable rule checks the date itself.
+  `Expired` is set only after the real date, never for the minimum shelf life.
+- **FEFO:** when taking stock (online preparing and POS), use the sellable
+  batch with the earliest `expiry_date` first (`InventoryBatch::takeFefo()`).
 - **Every stock change** writes one `stock_changes` row (positive = in,
   negative = out). Never update or delete `stock_changes` rows.
 - **Price (SPEC decision 16):** the price a customer sees and pays, online
@@ -75,7 +81,9 @@ has a `pharmacist_profiles` row.
   can be ordered only while `status = 'Approved' AND valid_until > NOW()`.
 - **Settings:** read them with the `SystemSetting` model, never by hand:
   `near_expiry_days` (1-365, default 30) is the near-expiry window for the
-  Inventory Manager alerts; `prescription_valid_hours` (1-168, default 24).
+  Inventory Manager alerts; `prescription_valid_hours` (1-168, default 24);
+  `min_shelf_life_days` (1-60, default 7) is N in the sellable rule, read by
+  `InventoryBatch::minShelfLifeDays()`.
 - **Proxy orders:** `online_orders.family_member_id` /
   `prescriptions.family_member_id`. NULL = for the account holder.
 - **Drug interactions:** the unique key is `(medicine1_id, medicine2_id)`;
@@ -789,7 +797,8 @@ Foreign keys:
 
 Unique: `(setting_key)`
 
-Rows (seeded by 013): `near_expiry_days` = 30, `prescription_valid_hours` = 24.
+Rows: `near_expiry_days` = 30, `prescription_valid_hours` = 24 (seeded by 013);
+`min_shelf_life_days` = 7 (seeded by 017).
 
 ### `users`
 
@@ -810,4 +819,3 @@ Every account (all 5 roles). `role` says which kind; staff/customer extras live 
 | `updated_at` | datetime | no | current_timestamp() |  |
 
 Unique: `(email)`
-

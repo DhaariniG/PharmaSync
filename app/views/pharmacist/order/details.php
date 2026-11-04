@@ -120,7 +120,14 @@ $conditions = array_filter($flags, fn($f) => $f['type'] === Status::FLAG_CONDITI
                 <form method="POST" action="<?= e(url('/pharmacist/orders/' . $id . '/handover')) ?>" class="od-handover">
                     <?= csrf_field() ?>
                     <input type="text" name="representative" maxlength="100" placeholder="Collected by (leave empty if the customer)">
-                    <button type="submit" class="od-btn od-btn-primary"><i data-lucide="hand-coins"></i> Hand over and take <?= e(money($o['total_amount'])) ?> cash</button>
+                    <?php if ($o['payment_method'] !== null && PharmacistOrder::collectsCash($o)): ?>
+                        <button type="submit" class="od-btn od-btn-primary"><i data-lucide="hand-coins"></i> Hand over and take <?= e(money($o['total_amount'])) ?> cash</button>
+                    <?php else: ?>
+                        <?php if ($o['payment_status'] === Status::PAYMENT_SUCCESSFUL): ?>
+                            <p class="od-muted">Paid online, nothing to collect</p>
+                        <?php endif; ?>
+                        <button type="submit" class="od-btn od-btn-primary"><i data-lucide="package-check"></i> Hand over</button>
+                    <?php endif; ?>
                 </form>
             <?php elseif ($status === Status::ORDER_READY_FOR_DISPATCH): ?>
                 <p class="od-muted">Waiting for the Admin to assign a delivery partner.</p>

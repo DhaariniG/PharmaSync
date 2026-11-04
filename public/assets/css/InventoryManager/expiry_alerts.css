@@ -123,6 +123,11 @@
 }
 .status-filter:focus { border-color: var(--color-secondary); }
 
+/* --- "Unsellable, action needed" section --- */
+.unsellable-section { margin-bottom: var(--space-lg); }
+.unsellable-section .section-title { font-size: 18px; font-weight: 700; }
+.unsellable-section .table-card { margin-top: var(--space-md); }
+
 /* --- Table --- */
 .table-card {
     background-color: var(--color-white);

@@ -56,13 +56,30 @@ row to `audit_log` through `AuditLog::record()`.
 ## 3. The main flows in plain words
 
 **Sellable stock (the one rule).** A batch counts as stock only if its status
-is `Available`, it has not passed its expiry date, and it still has units.
-This rule is written once, as `InventoryBatch::SELLABLE`, and every stock
+is `Available`, it still has units, and at least N days are left before its
+expiry date (N = the Admin setting `min_shelf_life_days`, default 7).
+This rule is written once, as `InventoryBatch::sellableSql()`, and every stock
 number in the module (lists, alerts, dashboard, reports) pastes it into its
 SQL. So two screens can never disagree about how much stock there is.
 `InventoryBatch::refreshStatuses()` runs at the start of every stock page and
 fixes statuses that time has made wrong (past expiry -> `Expired`,
-0 units -> `Depleted`).
+0 units -> `Depleted`). A batch inside the minimum shelf life stays `Available`:
+it is not sellable, but it has not expired.
+
+**Unsellable, action needed.** The top of Expiry Alerts lists batches with
+units that are past expiry or have fewer than N days left. "Return to supplier"
+opens the existing return form with the batch selected (`?batch_id=`). "Write
+off" opens the existing stock correction form (`?type=Expired`), ready to remove
+every unit, with a reason that matches the real date. No new write logic exists.
+The 30-day warning table below it is unchanged. The dashboard shows Sellable
+Units, Unsellable Units and Unsellable Batches; the inventory report and its CSV
+have a separate Unsellable Stock column.
+
+**Stock requests.** `InventoryStockRequest::resolve()` locks the request row and
+refuses it if it is no longer Pending, or if the medicine has no sellable stock.
+Otherwise, in one transaction, it marks the request Resolved and calls
+`Notification::sendToCustomer()`: "<medicine> is back in stock. You can order
+it now." A customer who switched order messages off gets no message.
 
 **Receive stock (purchase order).** The Inventory Manager raises a PO
 (`Pending`). The Admin approves or rejects it (Admin module). Only an
@@ -138,8 +155,8 @@ as formulas.
 
 2. **How do you calculate stock? There is no stock column on medicines.**
    Stock is the sum of `quantity` over the medicine's sellable batches
-   (Available, not expired, quantity > 0). The condition is one constant,
-   `InventoryBatch::SELLABLE`, used by every query.
+   (Available, quantity > 0, at least N days before expiry). The condition is
+   one method, `InventoryBatch::sellableSql()`, used by every query.
 
 3. **What happens if receiving a PO fails half-way?**
    It runs in one database transaction. Any error triggers `rollBack()`, so
@@ -178,3 +195,48 @@ as formulas.
     stylesheet that hides navigation. CSV: PHP's built-in `fputcsv()` writes
     to the response with `Content-Type: text/csv` and
     `Content-Disposition: attachment`, and risky cells are escaped.
+
+11. **Why is the shelf-life setting read in one place?**
+    `InventoryBatch::minShelfLifeDays()` is the only reader, so a bad or missing
+    value falls back to 7 the same way everywhere, and every screen uses the
+    same number. Nobody can forget a check or use a different limit.
+
+12. **How is N put into the SQL safely?**
+    `sellableSql()` joins the number into the text, but
+    `minShelfLifeDays()` always returns a PHP `int`, checked against the 1-60
+    range. No text from a user can reach the query this way.
+
+13. **A batch has 3 days left. Why is its status not Expired?**
+    Expired is a fact about the date, and the batch has not passed it. Too close
+    to expiry is a selling rule. Keeping them separate means changing the setting
+    never rewrites batch statuses, and returning to a lower value works at once.
+
+14. **Why is the safety rule automatic but disposal manual?**
+    Stopping a sale is safe and can be undone by changing the setting, so the
+    system does it every time. Removing stock cannot be undone and has a cost: the
+    Inventory Manager must decide between a supplier return and a write-off, and
+    give a reason, which is kept in the stock log.
+
+15. **Why do the two links open existing forms instead of new actions?**
+    Those forms already validate the input, lock the batch, write `stock_changes`
+    and write the audit row. A second way to change stock would be one more place
+    for the rules to differ (SPEC section 6, rule 2).
+
+16. **What counts as unsellable, and do the numbers add up?**
+    Units in batches with quantity > 0 and fewer than N days left, including
+    expired ones (`unsellableSql()`). The dashboard and report read the same
+    condition, so they match the alerts list. They were checked against a manual
+    SQL sum.
+
+17. **Why lock the stock request row with FOR UPDATE?**
+    Two clicks at the same moment could both read Pending and send two messages.
+    With the lock the second waits, then sees Resolved and stops.
+
+18. **Why refuse to resolve when there is no sellable stock?**
+    The message says "You can order it now". Without sellable stock that would
+    be false, because the catalog and cart would refuse the customer.
+
+19. **Why are the status change and the notification in one transaction?**
+    So they succeed or fail together: a customer is never told about a request
+    that was not saved, and a Resolved request never lacks its message because
+    of an error halfway.

@@ -187,10 +187,10 @@ class PharmacistPrescription extends Model
     {
         return $this->fetchAll(
             'SELECT pi.*, m.name AS medicine_name, m.generic_name, m.status AS medicine_status,
-                    ' . InventoryBatch::MEDICINE_STOCK_SQL . ' AS stock,
+                    ' . InventoryBatch::medicineStockSql() . ' AS stock,
                     s.name AS substitute_name,
                     (SELECT COALESCE(SUM(b.quantity), 0) FROM stock_batches b
-                      WHERE b.medicine_id = s.medicine_id AND ' . InventoryBatch::SELLABLE . ') AS substitute_stock
+                      WHERE b.medicine_id = s.medicine_id AND ' . InventoryBatch::sellableSql() . ') AS substitute_stock
                FROM prescription_items pi
                JOIN medicines m      ON m.medicine_id = pi.medicine_id
           LEFT JOIN medicines s      ON s.medicine_id = pi.substitute_medicine_id
@@ -237,7 +237,7 @@ class PharmacistPrescription extends Model
         $this->requirePending($prescriptionId);
 
         $medicine = $this->fetchOne(
-            'SELECT m.medicine_id, m.name, ' . InventoryBatch::MEDICINE_STOCK_SQL . ' AS stock
+            'SELECT m.medicine_id, m.name, ' . InventoryBatch::medicineStockSql() . ' AS stock
                FROM medicines m WHERE m.medicine_id = :id AND m.status = :active',
             ['id' => $medicineId, 'active' => Status::MEDICINE_ACTIVE]
         );
@@ -293,12 +293,13 @@ class PharmacistPrescription extends Model
         }
 
         return $this->fetchAll(
-            'SELECT m.medicine_id, m.name, m.generic_name, m.unit_price, ' . InventoryBatch::MEDICINE_STOCK_SQL . ' AS stock
+            'SELECT m.medicine_id, m.name, m.generic_name, m.unit_price, m.requires_prescription,
+                    ' . InventoryBatch::medicineStockSql() . ' AS stock
                FROM medicines m
               WHERE m.status = :active
                 AND m.generic_name = :generic
                 AND m.medicine_id <> :id
-                AND ' . InventoryBatch::MEDICINE_STOCK_SQL . ' > 0
+                AND ' . InventoryBatch::medicineStockSql() . ' > 0
               ORDER BY m.name',
             [
                 'active'  => Status::MEDICINE_ACTIVE,

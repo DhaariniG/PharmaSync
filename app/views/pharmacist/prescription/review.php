@@ -1,8 +1,8 @@
 <?php
 /*
  * Review one prescription. Expects: $prescription, $flags (patient's
- * allergies / conditions), $items, $interactions, $search, $results
- * (medicine search for "add"), $validHours.
+ * allergies / conditions), $items, $interactions, $pickerMedicines
+ * (every Active medicine, for the "add" picker), $validHours.
  * Everything is editable only while the prescription is Pending.
  */
 $p         = $prescription;
@@ -107,7 +107,7 @@ $conditions = array_filter($flags, fn($f) => $f['type'] === Status::FLAG_CONDITI
         <div class="card detail-card">
             <div class="panel-title"><i data-lucide="pill"></i> Prescribed medicines</div>
             <?php if (empty($items)): ?>
-                <p class="rx-muted">No medicines added yet.<?= $isPending ? ' Search below and add what the doctor prescribed.' : '' ?></p>
+                <p class="rx-muted">No medicines added yet.<?= $isPending ? ' Choose below and add what the doctor prescribed.' : '' ?></p>
             <?php else: ?>
                 <table class="rx-items">
                     <thead><tr><th>Medicine</th><th>Qty</th><th>Stock</th><th>Status</th><?php if ($isPending): ?><th></th><?php endif; ?></tr></thead>
@@ -149,31 +149,25 @@ $conditions = array_filter($flags, fn($f) => $f['type'] === Status::FLAG_CONDITI
         </div>
 
         <?php if ($isPending): ?>
-            <!-- Add a medicine: search, then add with quantity and dosage -->
+            <!-- Add a medicine: choose it from the picker, then quantity and dosage -->
             <div class="card detail-card">
-                <div class="panel-title"><i data-lucide="search"></i> Add a prescribed medicine</div>
-                <form method="GET" action="<?= e(url('/pharmacist/prescriptions/' . $id)) ?>" class="rx-search">
-                    <input type="text" name="q" value="<?= e($search) ?>" placeholder="Medicine or generic name">
-                    <button type="submit" class="btn btn-approve rx-btn-small">Search</button>
+                <div class="panel-title"><i data-lucide="pill"></i> Add a prescribed medicine</div>
+                <form method="POST" action="<?= e(url('/pharmacist/prescriptions/' . $id . '/items')) ?>" class="rx-result">
+                    <?= csrf_field() ?>
+                    <div class="rx-picker">
+                        <input type="text" data-medicine-picker placeholder="Click to see all, or type a name or strength" aria-label="Medicine">
+                        <input type="hidden" name="medicine_id" value="">
+                        <ul class="rx-picker-list" hidden></ul>
+                        <p class="rx-picker-error" hidden></p>
+                    </div>
+                    <input type="number" name="quantity" min="1" max="<?= (int) PharmacistPrescription::MAX_QUANTITY ?>" value="1" required aria-label="Quantity">
+                    <input type="text" name="dosage" maxlength="<?= (int) PharmacistPrescription::DOSAGE_MAX ?>" placeholder="Dosage, e.g. 1 tablet twice a day" aria-label="Dosage">
+                    <input type="text" name="instructions" maxlength="<?= (int) PharmacistPrescription::NOTES_MAX ?>" placeholder="Instructions (optional)" aria-label="Instructions">
+                    <button type="submit" class="btn btn-approve rx-btn-small">Add</button>
                 </form>
-
-                <?php if ($search !== '' && empty($results)): ?>
-                    <p class="rx-muted">No Active medicine matches "<?= e($search) ?>".</p>
-                <?php endif; ?>
-                <?php foreach ($results as $m): ?>
-                    <form method="POST" action="<?= e(url('/pharmacist/prescriptions/' . $id . '/items')) ?>" class="rx-result">
-                        <?= csrf_field() ?>
-                        <input type="hidden" name="medicine_id" value="<?= (int) $m['medicine_id'] ?>">
-                        <div class="rx-result-name">
-                            <strong><?= e($m['name']) ?></strong>
-                            <span class="rx-muted"><?= e($m['generic_name'] ?? '') ?> &middot; stock <?= (int) $m['stock'] ?></span>
-                        </div>
-                        <input type="number" name="quantity" min="1" max="<?= (int) PharmacistPrescription::MAX_QUANTITY ?>" value="1" required aria-label="Quantity">
-                        <input type="text" name="dosage" maxlength="<?= (int) PharmacistPrescription::DOSAGE_MAX ?>" placeholder="Dosage, e.g. 1 tablet twice a day" aria-label="Dosage">
-                        <input type="text" name="instructions" maxlength="<?= (int) PharmacistPrescription::NOTES_MAX ?>" placeholder="Instructions (optional)" aria-label="Instructions">
-                        <button type="submit" class="btn btn-approve rx-btn-small">Add</button>
-                    </form>
-                <?php endforeach; ?>
+                <?php // The JSON flags escape < > & and quotes, so a name cannot break out of this tag. ?>
+                <script type="application/json" id="medicinePickerData"><?= json_encode($pickerMedicines, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?></script>
+                <script src="<?= e(asset('assets/js/medicine-picker.js')) ?>"></script>
             </div>
 
             <!-- Decision -->
