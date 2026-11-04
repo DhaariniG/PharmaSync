@@ -676,6 +676,9 @@ class PharmacistOrder extends Model
                 }
                 $this->tellCustomer($order, 'Order ' . $order['order_reference'] . ' is packed for delivery',
                     'Your order is ready and waiting for a delivery partner.');
+                // The Admin assigns the partner, so every Active Admin is told.
+                (new Notification())->sendToRole(Status::ROLE_ADMIN, 'Order ' . $order['order_reference'] . ' ready to assign',
+                    'This order is packed. Assign a Delivery Partner on Deliveries > Assign.');
             }
 
             if ($order['prescription_id'] !== null) {

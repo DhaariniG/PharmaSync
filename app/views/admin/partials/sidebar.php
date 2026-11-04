@@ -1,11 +1,12 @@
 <?php
 // Admin sidebar. The signed-in user's name comes from the session.
-// $po_pending_count is added to every page by AdminBaseController; pages
-// not built on it yet simply show no badge.
+// $po_pending_count and $unread_notifications are added to every page by
+// AdminBaseController; pages not built on it yet simply show no badge.
 $adminName     = Session::name() ?? 'Admin';
 $adminWords    = preg_split('/\s+/', trim($adminName));
 $adminInitials = strtoupper(substr($adminWords[0], 0, 1) . (count($adminWords) > 1 ? substr(end($adminWords), 0, 1) : ''));
 $poPending     = (int) ($po_pending_count ?? 0);
+$unreadCount   = (int) ($unread_notifications ?? 0);
 ?>
 <aside class="sidebar">
   <div class="sidebar-brand">
@@ -17,11 +18,20 @@ $poPending     = (int) ($po_pending_count ?? 0);
     <a href="<?= BASE_URL ?>/admin/dashboard" data-nav="dashboard">
       <i data-lucide="layout-grid"></i> Dashboard
     </a>
+    <a href="<?= BASE_URL ?>/admin/notifications" data-nav="notifications">
+      <i data-lucide="bell"></i> Notifications
+      <?php if ($unreadCount > 0): ?>
+      <span class="nav-badge" title="Unread notifications"><?= $unreadCount ?></span>
+      <?php endif; ?>
+    </a>
     <a href="<?= BASE_URL ?>/admin/accounts" data-nav="accounts">
       <i data-lucide="users"></i> Accounts
     </a>
     <a href="<?= BASE_URL ?>/admin/orders" data-nav="orders">
       <i data-lucide="shopping-cart"></i> Orders
+    </a>
+    <a href="<?= BASE_URL ?>/admin/prescriptions" data-nav="prescriptions">
+      <i data-lucide="file-text"></i> Prescriptions
     </a>
     <a href="<?= BASE_URL ?>/admin/deliveries" data-nav="deliveries">
       <i data-lucide="truck"></i> Deliveries

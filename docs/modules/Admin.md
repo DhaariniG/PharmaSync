@@ -2,7 +2,8 @@
 
 > **Status:** complete (Part 3A + Part 3B). Accounts, PO Approvals,
 > read-only Suppliers and Inventory, Audit Logs, Dashboard, Orders,
-> Deliveries (assign + monitor), Reports, Settings, Profile, Feedback.
+> Deliveries (assign + monitor), Reports, Settings, Profile, Feedback,
+> and (Step 7B-3) read-only Prescriptions.
 > The two static extras (`orders/create`, `orders/urgent`) were removed
 > in Step 7B: they were out of the Proposal scope (SPEC decision 15).
 > `deliveries/optimize` was removed in Step 3C (SPEC section 2, decision 14).
@@ -49,10 +50,13 @@ browser -> public/index.php -> app/core/Router.php (config/routes/admin.php)
 | Deactivate / reactivate | POST `/accounts/deactivate`, `/accounts/reactivate` | Account::deactivate / reactivate | AdminAccount, AuditLog | users, audit_log |
 | Orders (2 tabs) | GET `/orders` (`?tab=counter`) | Order::index | AdminOrder | online_orders, users, family_members, payments, physical_orders, physical_order_items |
 | Order detail | GET `/orders/detail?id=` | Order::detail | AdminOrder, AdminDelivery | online_orders, online_order_items, stock_batches, payments, deliveries, delivery_issues |
+| Prescriptions (view only) | GET `/prescriptions?status=&q=&page=` | Prescription::index | AdminPrescription | prescriptions, users, family_members, prescription_items |
+| Prescription detail | GET `/prescriptions/show?id=`, image GET `/prescriptions/file?id=` | Prescription::show / file | AdminPrescription, `PrescriptionFile` | prescriptions, prescription_items, medicines, users, family_members |
 | Deliveries list | GET `/deliveries` | Delivery::index | AdminDelivery | deliveries, online_orders, users |
 | Delivery detail | GET `/deliveries/detail?id=` | Delivery::detail | AdminDelivery | deliveries, payments, delivery_issues, delivery_partner_profiles |
 | Assign delivery | GET `/deliveries/create`, POST `/deliveries/assign` | Delivery::create / assign | AdminDelivery, AuditLog | deliveries, notifications, audit_log |
 | Create missing Pending row | POST `/deliveries/create-pending` | Delivery::createPending | AdminDelivery, AuditLog | deliveries, audit_log |
+| Notifications | GET `/notifications`, POST `/notifications/{id}/read`, `/notifications/read-all` | Notification::* | AdminNotification | notifications |
 | PO Approvals | GET `/purchase-orders`, POST `/purchase-orders/approve`, `/reject` | PurchaseOrder::* | InventoryPurchaseOrder (reused), AdminPurchaseOrder | purchase_orders, notifications, audit_log |
 | Suppliers (read only) | GET `/suppliers`, `/suppliers/detail?id=` | Supplier::index / detail | InventorySupplier, InventoryPurchaseOrder (reused) | suppliers, stock_batches, purchase_orders |
 | Inventory (read only) | GET `/inventory`, `/inventory/detail?id=` | Inventory::index / detail | AdminInventory, InventoryBatch, InventoryStockMovement | medicines, stock_batches, stock_changes |
@@ -73,8 +77,9 @@ list with "That order was not found."
 
 There is **no** route for: deleting an account, a feedback row or an audit
 row; creating / editing / receiving a purchase order; adding or editing
-suppliers or medicines; changing an order's status; or moving a delivery
-past Assigned (the Delivery Partner does that).
+suppliers or medicines; changing an order's status; approving,
+rejecting or editing a prescription (the Pharmacist does that); or moving
+a delivery past Assigned (the Delivery Partner does that).
 
 ---
 
@@ -117,20 +122,31 @@ rejection / cancellation reason column, so `online_orders.notes` is shown.
 **Deliveries (assign and monitor).** When the Pharmacist prepares a Delivery
 order it becomes `Ready_for_dispatch` and gets a `deliveries` row with status
 `Pending` and no partner (migration 014 made `delivery_agent_id` and
-`assigned_by` NULL-able for exactly this). On **Assign Delivery** the Admin
-picks a `Pending` delivery (or a `Failed` one, to re-assign) and an Active
+`assigned_by` NULL-able for exactly this). Every Active Admin gets a
+notification when this happens. On **Assign Delivery** the Admin
+picks a `Pending` delivery, a `Failed` one, or an `Assigned` / `Accepted` one
+to move away from its current partner, and an Active
 Delivery Partner; the list shows how many open deliveries (Assigned,
 Accepted, In_transit) each partner already has. `AdminDelivery::assign()` is
-**one transaction**: lock the delivery row, check it is Pending or Failed
-(Delivered / In_transit / Assigned are refused), check the order is not
+**one transaction**: lock the delivery row, check its status is one of
+`ASSIGNABLE_STATUSES` (Delivered / In_transit are refused), refuse moving it to
+the partner who already holds it, check the order is not
 finished or cancelled, check the partner is an Active Delivery_Partner, set
 `delivery_agent_id`, `assigned_by`, `status = Assigned`, `assigned_at = NOW()`,
 insert a `notifications` row "New delivery assigned: <order ref>" for the
 partner and (Step 6) a "delivery partner assigned" one for the customer
-through `Notification::sendToCustomer()`, write the audit row, commit. If a Ready_for_dispatch order has no
+through `Notification::sendToCustomer()`, tell any partner losing the delivery,
+write the audit row, commit. If a Ready_for_dispatch order has no
 deliveries row (Step 5 not built yet), it appears under "Needs a delivery
 record" with a button that creates the Pending row (contact number = the
-customer's phone). Everything after Assigned is done by the Delivery Partner.
+customer's phone). The other status changes are done by the Delivery Partner.
+
+**Notifications.** `AdminNotificationController` and `AdminNotification` show
+the Admin's own rows from `notifications`, 10 per page, with mark read and mark
+all read. `AdminBaseController::render()` adds the unread count for the bell and
+the sidebar. The rows are written by the shared `Notification` model: order ready
+to assign (`PharmacistOrder::markReady()`) and delivery failed
+(`DeliveryPartnerDelivery::reportIssue()`).
 
 **Dashboard.** Only live counts from the same model methods the other screens
 use, so the numbers always match: active users per role, sales today and this
@@ -192,7 +208,7 @@ must still be Pending, audit logged). Nothing is deleted.
 | Account input (lengths, email unique, password 8+, licence unique, vehicle) | `AdminAccountController::store()` / `checkContactDetails()` |
 | "Cannot deactivate yourself / last Admin", "role cannot change" | `AdminAccountController::deactivate()` / `update()` |
 | "PO must still be Pending" | `AdminPurchaseOrder::decide()`, inside the transaction with `FOR UPDATE` |
-| "Only Pending / Failed can be assigned", Active Delivery Partner only, order not closed | `AdminDelivery::assign()`, inside the transaction with `FOR UPDATE` |
+| "Only Pending, Failed, Assigned or Accepted can be assigned", Active Delivery Partner only, order not closed | `AdminDelivery::assign()`, inside the transaction with `FOR UPDATE` |
 | "Only a Ready_for_dispatch Delivery order without a row" | `AdminDelivery::createPending()`, with `FOR UPDATE` on the order |
 | Filters (status, type, dates, ids) | Each `index()` keeps only values found in the `Status` lists; dates through `AdminBaseController::dateInput()` |
 | Settings ranges (1-365, 1-168, whole numbers) | `AdminSettingsController::update()` with `SystemSetting::RANGES` |
@@ -278,9 +294,11 @@ must still be Pending, audit logged). Nothing is deleted.
     means "nobody yet"; the foreign key still checks every real value.
 
 15. **Why can a Delivered or In_transit delivery not be re-assigned?**
-    It is finished or already on the road with a partner. Only Pending (never
-    assigned) and Failed (attempted, issue reported) need a partner. The model
-    checks this inside the transaction, so even a hand-made POST is refused.
+    It is finished or already on the road with a partner. Pending and Failed
+    need a partner. Assigned and Accepted can move because the parcel has not
+    officially left, and otherwise a partner who never responds or whose account
+    is deactivated would block the order forever. The model checks this inside
+    the transaction, so even a hand-made POST is refused.
 
 16. **How is "Sales today" worked out, and why only Successful payments?**
     `AdminReport::salesTotal()` sums `payments.amount` where
@@ -312,3 +330,23 @@ must still be Pending, audit logged). Nothing is deleted.
     The Inventory Manager base controller passes it to every view and the
     alert queries use it, so the next page load uses the new window. No code
     change is needed.
+
+21. **Can the Admin approve or reject a prescription?**
+    No. SPEC section 7 gives the Admin "view" only. `AdminPrescriptionController`
+    has three GET actions (list, details, file) and no POST route, and
+    `AdminPrescription` only runs SELECTs. Decisions stay with the
+    Pharmacist, who is the licensed person.
+
+22. **How does the Admin see the prescription image if it is outside
+    `public/`?**
+    The `<img>` points at `/admin/prescriptions/file?id=`. That action first
+    runs `requireRole(Admin)`, loads the prescription by id, then calls the
+    shared `PrescriptionFile::serve()`, which only sends a safe file name
+    from `storage/prescriptions/`. A Customer still goes through their own
+    route, which only finds prescriptions with their own `customer_id`.
+
+23. **How does the prescription search find both names and ids?**
+    One WHERE: customer name LIKE, family member name LIKE, OR
+    `prescription_id = :qid`. "RX-12" or "#12" is turned into 12; text that
+    is not a number becomes 0, which is never an id. The list and the count
+    share the same WHERE, so the pages always match the rows.

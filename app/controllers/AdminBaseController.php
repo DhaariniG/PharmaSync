@@ -3,8 +3,9 @@
  * AdminBaseController - the parent of every Admin controller.
  *
  * WHY: the Admin sidebar on every page shows how many purchase orders are
- * waiting for approval. This class adds that number once, in render(),
- * so no action has to remember it and views stay display-only.
+ * waiting for approval and how many notifications are unread. This class
+ * adds those numbers once, in render(), so no action has to remember them
+ * and views stay display-only.
  *
  * It also holds three small input helpers that several Admin screens
  * need (dates in filters, the page number, a date range), so each
@@ -16,7 +17,8 @@ class AdminBaseController extends Controller
 
     protected function render(string $view, array $data = [], ?string $base = null): void
     {
-        $data['po_pending_count'] = (new InventoryPurchaseOrder())->countByStatus(Status::PO_PENDING);
+        $data['po_pending_count']     = (new InventoryPurchaseOrder())->countByStatus(Status::PO_PENDING);
+        $data['unread_notifications'] = (new AdminNotification())->unreadCount((int) Session::id());
 
         parent::render($view, $data, $base);
     }

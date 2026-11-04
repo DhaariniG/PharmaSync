@@ -4,6 +4,11 @@ return [
     'GET  /'                    => ['AdminDashboardController', 'index'],
     'GET  /dashboard'           => ['AdminDashboardController', 'index'],
 
+    // Notifications (own rows only)
+    'POST /notifications/read-all'  => ['AdminNotificationController', 'markAllRead'],
+    'POST /notifications/{id}/read' => ['AdminNotificationController', 'markRead'],
+    'GET  /notifications'           => ['AdminNotificationController', 'index'],
+
     'GET  /accounts/create' => ['AdminAccountController', 'create'],
     'POST /accounts/create' => ['AdminAccountController', 'store'],
 
@@ -18,6 +23,11 @@ return [
     // Orders: monitor only (no POST route).
     'GET  /orders/detail'       => ['AdminOrderController', 'detail'],
     'GET  /orders'              => ['AdminOrderController', 'index'],
+
+    // Prescriptions: view only (no POST route). Only the Pharmacist approves or rejects.
+    'GET  /prescriptions/show'  => ['AdminPrescriptionController', 'show'],
+    'GET  /prescriptions/file'  => ['AdminPrescriptionController', 'file'],
+    'GET  /prescriptions'       => ['AdminPrescriptionController', 'index'],
 
     // Deliveries: the Admin assigns and monitors.
     'GET  /deliveries/create'          => ['AdminDeliveryController', 'create'],

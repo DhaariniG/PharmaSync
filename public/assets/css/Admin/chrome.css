@@ -43,6 +43,13 @@
   padding: 0 30px;
 }
 .topbar-actions { display: flex; align-items: center; gap: 14px; margin-left: auto; }
+/* The bell links to Notifications; the count shows only when something is unread. */
+.topbar-bell { position: relative; display: flex; padding: 8px; border-radius: 10px; color: var(--ink-700); }
+.topbar-bell:hover { background: var(--ink-100); }
+.topbar-bell-count {
+  position: absolute; top: 0; right: 0; min-width: 17px; padding: 1px 4px; border-radius: 999px;
+  background: #dc2626; color: #fff; font-size: 10px; font-weight: 700; line-height: 15px; text-align: center;
+}
 /* The user block links to My Profile. */
 .topbar-user { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 10px; }
 .topbar-user:hover { background: var(--ink-100); }

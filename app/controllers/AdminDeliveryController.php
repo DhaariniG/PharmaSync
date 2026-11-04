@@ -5,7 +5,7 @@
  *   index()          list (status / partner / dates, counts per status, 10 per page)
  *   detail()         one delivery: order, customer, partner, COD, issues
  *   create()         the Assign screen (was the static "New Shipment" page)
- *   assign()         POST: Pending or Failed -> Assigned to a Delivery Partner
+ *   assign()         POST: Pending, Failed, Assigned or Accepted -> Assigned to a Delivery Partner
  *   createPending()  POST: add the missing Pending row for a Ready_for_dispatch order
  *
  * Accept, In_transit, Delivered and Failed are done by the Delivery

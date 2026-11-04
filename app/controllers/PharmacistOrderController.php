@@ -175,7 +175,7 @@ class PharmacistOrderController extends PharmacistBaseController
             $this->audit(Status::ACTION_UPDATE, 'Order ' . $order['order_reference'] . ' marked ready for ' . ($isPickup ? 'pickup' : 'dispatch'));
             return $isPickup
                 ? 'Ready for pickup. The customer was notified.'
-                : 'Ready for dispatch. A delivery record was created; the Admin assigns a partner.';
+                : 'Ready for dispatch. A delivery record was created and the Admin was notified to assign a partner.';
         });
     }
 

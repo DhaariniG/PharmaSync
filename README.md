@@ -7,9 +7,9 @@ one system on one MySQL database:
 | Role | What they do |
 |---|---|
 | Customer | browse medicines, upload prescriptions, order online (pickup or home delivery), pay cash or with PayHere sandbox, track orders |
-| Pharmacist | review prescriptions, review and prepare online orders (FEFO stock), hand over pickups, sell at the counter (POS) |
+| Pharmacist | review prescriptions, review and prepare online orders (FEFO stock), hand over pickups, sell at the counter (POS), view delivery issues, sales report |
 | Inventory Manager | medicines, batches, suppliers, purchase orders, returns, stock alerts, inventory reports |
-| Admin | staff accounts, purchase order approvals, assign deliveries, audit logs, reports, settings |
+| Admin | staff accounts, purchase order approvals, assign deliveries, view prescriptions, audit logs, reports, settings |
 | Delivery Partner | accept and deliver assigned orders, collect Cash on Delivery, report delivery issues |
 
 Plain PHP + MySQL (PDO) + HTML + CSS + basic JavaScript. No framework.
@@ -114,9 +114,9 @@ Full list: `docs/SCHEMA.md` section 1.
 
 | Module | Owner | Controllers (`app/controllers/`) | Models (`app/models/`) | Views | Routes | Doc |
 |---|---|---|---|---|---|---|
-| Pharmacist + Auth | Gowrienathan | `Pharmacist*` (Base, Dashboard, History, Medicine, Notification, Order, Prescription, Sale, Settings), `AuthenticationController`, `HomeController` | `Pharmacist*` (Dashboard, Medicine, Notification, Order, Prescription, Profile), `PhysicalSale` | `app/views/pharmacist/`, `app/views/authentication/` | `config/routes/pharmacist.php`, `authentication.php`, `shared.php` | `docs/modules/Pharmacist.md` |
+| Pharmacist + Auth | Gowrienathan | `Pharmacist*` (Base, Dashboard, DeliveryIssue, History, Medicine, Notification, Order, Prescription, Report, Sale, Settings), `AuthenticationController`, `HomeController` | `Pharmacist*` (Dashboard, DeliveryIssue, Medicine, Notification, Order, Prescription, Profile, Report), `PhysicalSale` | `app/views/pharmacist/`, `app/views/authentication/` | `config/routes/pharmacist.php`, `authentication.php`, `shared.php` | `docs/modules/Pharmacist.md` |
 | Customer | Majika | `Customer*` (Cart, Catalog, Checkout, Dashboard, Feedback, GuestAccess trait, Home, Notification, Order, Payment, Prescription, Product, Profile, Settings, StockRequest) | `Customer*` (Address, Cart, FamilyMember, Feedback, Medicine, Notification, Order, Payment, Prescription, Settings, StockRequest); `app/core/PayHere.php` | `app/views/customer/` | `config/routes/customer.php` | `docs/modules/Customer.md` |
-| Admin + Delivery Partner | Daluwaththa | `Admin*` (Account, AuditLog, Base, Dashboard, Delivery, Feedback, Inventory, Order, Profile, PurchaseOrder, Report, Settings, Supplier), `DeliveryPartner*` (Base, Dashboard, Delivery, Notification, Profile) | `Admin*` (Account, AuditLog, Delivery, Feedback, Inventory, Order, PurchaseOrder, Report), `DeliveryPartner*` (Delivery, Notification, Profile) | `app/views/admin/`, `app/views/deliveryPartner/` | `config/routes/admin.php`, `deliveryPartner.php` | `docs/modules/Admin.md`, `docs/modules/DeliveryPartner.md` |
+| Admin + Delivery Partner | Daluwaththa | `Admin*` (Account, AuditLog, Base, Dashboard, Delivery, Feedback, Inventory, Order, Prescription, Profile, PurchaseOrder, Report, Settings, Supplier), `DeliveryPartner*` (Base, Dashboard, Delivery, Notification, Profile) | `Admin*` (Account, AuditLog, Delivery, Feedback, Inventory, Order, Prescription, PurchaseOrder, Report), `DeliveryPartner*` (Delivery, Notification, Profile) | `app/views/admin/`, `app/views/deliveryPartner/` | `config/routes/admin.php`, `deliveryPartner.php` | `docs/modules/Admin.md`, `docs/modules/DeliveryPartner.md` |
 | Inventory Manager | Zaidh | `InventoryManager*` (Alert, Base, Batch, Dashboard, Medicine, Notification, Profile, PurchaseOrder, Report, StockMovement, StockRequest, Supplier, SupplierReturn) | `Inventory*` (Batch, Medicine, Notification, PurchaseOrder, Report, StockMovement, StockRequest, Supplier, SupplierReturn) | `app/views/InventoryManager/` | `config/routes/inventoryManager.php` | `docs/modules/InventoryManager.md` |
 
 **Shared by everyone** (agree before changing): `app/core/*`, `config/*`,

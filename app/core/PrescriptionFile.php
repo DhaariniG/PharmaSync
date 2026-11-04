@@ -1,11 +1,16 @@
 <?php
 /**
  * PrescriptionFile - the ONE safe way to send a prescription file to the
- * browser. Used by the Customer and the Pharmacist file routes.
+ * browser. Used by the Customer, Pharmacist and Admin file routes.
  *
  * The files live in storage/prescriptions/ (outside public/), so nobody
  * can open them by URL. A controller first checks who may see the
- * prescription, then calls PrescriptionFile::serve($storedName).
+ * prescription, then calls PrescriptionFile::serve($storedName):
+ *   - Customer   only their OWN prescriptions (CustomerPrescription::find
+ *                matches customer_id = the signed-in user)
+ *   - Pharmacist any prescription (they review them)
+ *   - Admin      any prescription, view only (SPEC section 7)
+ * Every other role is stopped by requireRole() before this is reached.
  *
  * Safety rules:
  *   - basename() drops any folder part ("../../config.php" -> "config.php")

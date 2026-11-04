@@ -22,6 +22,9 @@ $active_page = $active_page ?? '';
         <a href="<?= url('/pharmacist/pickup') ?>" class="nav-item <?= $active_page === 'pickup' ? 'active' : '' ?>">
             <i data-lucide="hand-coins"></i> Pickup Handover
         </a>
+        <a href="<?= url('/pharmacist/delivery-issues') ?>" class="nav-item <?= $active_page === 'delivery-issues' ? 'active' : '' ?>">
+            <i data-lucide="triangle-alert"></i> Delivery Issues
+        </a>
         <a href="<?= url('/pharmacist/medicines') ?>" class="nav-item <?= $active_page === 'medicines' ? 'active' : '' ?>">
             <i data-lucide="package"></i> Medicine Availability
         </a>
@@ -30,6 +33,9 @@ $active_page = $active_page ?? '';
         </a>
         <a href="<?= url('/pharmacist/history') ?>" class="nav-item <?= $active_page === 'history' ? 'active' : '' ?>">
             <i data-lucide="history"></i> Order History
+        </a>
+        <a href="<?= url('/pharmacist/reports/sales') ?>" class="nav-item <?= $active_page === 'reports' ? 'active' : '' ?>">
+            <i data-lucide="bar-chart-2"></i> Sales Report
         </a>
     </nav>
 

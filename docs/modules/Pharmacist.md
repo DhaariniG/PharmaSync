@@ -3,8 +3,8 @@
 > **Status:** complete on the database (Steps 5A and 5B): prescriptions,
 > online orders with FEFO preparing, pickup handover, invoice, dashboard,
 > notifications, profile, read-only medicines and the POS counter.
-> Still to come: a sales report (Step 7) and a list of all delivery
-> issues once the Delivery Partner can report them (Step 6).
+> Step 7B-3 added the read-only Sales Report (counter sales, print and
+> CSV) and the read-only list of all Delivery Issues.
 
 Read this before the viva. Log in as `pharmacist@pharmasync.com` / `Demo@1234`.
 Database tables and columns: `docs/SCHEMA.md`. What to build: `SPEC.md` 4.5
@@ -55,6 +55,8 @@ browser -> public/index.php -> app/core/Router.php (config/routes/pharmacist.php
 | Profile & Settings | GET `/settings`, POST `/settings/profile`, `/settings/password` | PharmacistSettings::* | User (shared), PharmacistProfile | users, pharmacist_profiles, audit_log |
 | POS counter sale | GET `/sales`, POST `/sales`, GET `/sales/{id}/completed`, `/bill`, `/details`, `/edit`, POST `/update`, `/cancel` | PharmacistSale::* | PhysicalSale | physical_orders, physical_order_items, payments, stock_batches, stock_changes |
 | History | GET `/history` | PharmacistHistory::index | PhysicalSale, PharmacistPrescription | physical_orders, prescriptions, online_orders, payments |
+| Delivery Issues (read only) | GET `/delivery-issues?type=&date_from=&date_to=&page=` | PharmacistDeliveryIssue::index | PharmacistDeliveryIssue | delivery_issues, deliveries, online_orders, users |
+| Sales Report (read only) | GET `/reports/sales?date_from=&date_to=`, GET `/reports/sales/csv` | PharmacistReport::sales / salesCsv | PharmacistReport, AuditLog | physical_orders, physical_order_items, payments, medicines, audit_log |
 
 Shared pieces: `app/models/Notification.php` (`send`, `sendToRole`,
 `sendToCustomer`; only INSERTs, so they run inside the caller's
@@ -130,7 +132,8 @@ its batch number and expiry date: exactly what to pick from the shelf.
 **Mark ready.** Pickup -> `Ready_for_pickup`. Delivery ->
 `Ready_for_dispatch` and a `deliveries` row (`Pending`, contact number
 from the customer, partner NULL) which the Admin assigns on Deliveries >
-Assign. If the order used a prescription, it becomes `Prepared`.
+Assign; every Active Admin is notified. If the order used a prescription,
+it becomes `Prepared`.
 
 **Handover.** Only a `Ready_for_pickup` pickup order. The order becomes
 `Completed` (`updated_at` = the time), the Cash payment becomes
@@ -265,3 +268,19 @@ one succeeded, the other was refused, one set of stock rows.)
     inside its transaction after locking the order row, that the payment
     is Successful; otherwise it refuses and nothing changes. Cash orders
     are paid at the door or the counter, so they are not blocked.
+27. **Which counter sales does the Sales Report count?** Only sales whose
+    `payments` row is Successful, by `physical_orders.sale_date`. A sale
+    cancelled or refunded at the POS has its payment set to Refunded
+    (`PhysicalSale::cancelSale()`), so it is left out of the totals and the
+    top medicines and shown on its own "Cancelled / refunded" line.
+28. **What happens with a wrong date range on the Sales Report?** The
+    controller checks both dates with the shared `isDate()` and that the
+    start is not after the end. If not, the page shows the message and no
+    numbers, and the CSV link sends the user back with the same message;
+    no query runs with bad dates.
+29. **Why can the Pharmacist only view delivery issues, not fix them?**
+    SPEC decision 5: the Admin assigns and re-assigns deliveries. The
+    Delivery Partner reports the issue (the delivery becomes Failed); the
+    Pharmacist's list joins `delivery_issues` to `deliveries`,
+    `online_orders` and `users`, newest first, and each row links to the
+    order details. There is no POST route for it.

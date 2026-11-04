@@ -63,6 +63,13 @@ return [
     'GET  /orders'                          => ['PharmacistOrderController', 'index'],
     'GET  /pickup'                          => ['PharmacistOrderController', 'pickup'],
 
+    // Delivery issues reported by Delivery Partners (read only, no POST route)
+    'GET  /delivery-issues' => ['PharmacistDeliveryIssueController', 'index'],
+
+    // Sales report (read only): HTML page and CSV download with the same filters
+    'GET  /reports/sales/csv' => ['PharmacistReportController', 'salesCsv'],
+    'GET  /reports/sales'     => ['PharmacistReportController', 'sales'],
+
     // Profile & settings (shared User model)
     'POST /settings/profile'  => ['PharmacistSettingsController', 'update'],
     'POST /settings/password' => ['PharmacistSettingsController', 'changePassword'],

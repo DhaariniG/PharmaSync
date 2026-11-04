@@ -1,13 +1,15 @@
 <?php
 /**
  * Assign Delivery (the old static "New Shipment" screen).
- * Variables: $assignable (Pending / Failed deliveries), $partners (Active
- * Delivery Partners with their open deliveries), $missing (Ready_for_dispatch
- * orders with no delivery row), $selected_id (pre-selected delivery).
+ * Variables: $assignable (Pending, Failed, Assigned, Accepted deliveries),
+ * $partners (Active Delivery Partners with their open deliveries), $missing
+ * (Ready_for_dispatch orders with no delivery row), $selected_id (pre-selected
+ * delivery).
  *
- * Deliveries are never made up here: the Admin picks an existing Pending or
- * Failed delivery. Delivered / In_transit deliveries are not offered (and
- * the model refuses them anyway).
+ * Deliveries are never made up here: the Admin picks an existing delivery.
+ * Delivered / In_transit deliveries are not offered (and the model refuses
+ * them anyway). Only a waiting delivery is pre-selected, so a delivery that
+ * a partner holds is never moved by accident.
  */
 require __DIR__ . '/../partials/badges.php';
 require __DIR__ . '/../partials/layout_top.php';
@@ -18,23 +20,26 @@ require __DIR__ . '/../partials/layout_top.php';
 <div class="page-head">
     <div>
         <h1>Assign Delivery</h1>
-        <p>Pick a delivery that is waiting (Pending) or failed (re-assign), then an Active Delivery Partner. The partner is notified.</p>
+        <p>Pick a delivery, then an Active Delivery Partner. The partner is notified.</p>
     </div>
 </div>
 
 <form class="panel" method="post" action="<?= url('/admin/deliveries/assign') ?>">
     <?= csrf_field() ?>
     <div class="panel-header"><h2><i data-lucide="package"></i> 1. Delivery</h2></div>
+    <p class="readonly-note">Assigned and Accepted deliveries can be moved if the current partner cannot do them. If one is Accepted, check with that partner first: they may already have the parcel. A delivery In transit cannot be moved.</p>
     <table class="data-table">
         <thead>
-            <tr><th></th><th>Order Ref</th><th>Customer</th><th>Address</th><th>Status</th><th>Last partner</th><th>Created</th></tr>
+            <tr><th></th><th>Order Ref</th><th>Customer</th><th>Address</th><th>Status</th><th>Current or last partner</th><th>Created</th></tr>
         </thead>
         <tbody>
             <?php if (empty($assignable)): ?>
-            <tr><td colspan="7" class="empty-row">No delivery is waiting for a partner.</td></tr>
+            <tr><td colspan="7" class="empty-row">No delivery can be assigned right now.</td></tr>
             <?php endif; ?>
             <?php foreach ($assignable as $i => $delivery): ?>
-            <?php $checked = $selected_id ? $selected_id === (int) $delivery['delivery_id'] : $i === 0; ?>
+            <?php $checked = $selected_id
+                ? $selected_id === (int) $delivery['delivery_id']
+                : $i === 0 && in_array($delivery['status'], AdminDelivery::WAITING_STATUSES, true); ?>
             <tr>
                 <td><input type="radio" name="delivery_id" value="<?= (int) $delivery['delivery_id'] ?>"
                            id="d<?= (int) $delivery['delivery_id'] ?>" <?= $checked ? 'checked' : '' ?> required></td>

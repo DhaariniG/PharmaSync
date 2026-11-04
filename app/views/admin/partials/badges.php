@@ -1,7 +1,7 @@
 <?php
 /**
  * Badge colours for status words, shared by the Orders, Deliveries,
- * Dashboard and Feedback views. Display only: status => CSS class.
+ * Prescriptions, Dashboard and Feedback views. Display only: status => CSS class.
  * A view includes this file and prints
  *   <span class="badge <?= $orderBadge[$status] ?? 'badge-gray' ?>">
  */
@@ -32,6 +32,13 @@ $paymentBadge = [
     Status::PAYMENT_SUCCESSFUL => 'badge-green',
     Status::PAYMENT_FAILED     => 'badge-red',
     Status::PAYMENT_REFUNDED   => 'badge-gray',
+];
+
+$rxBadge = [
+    Status::RX_PENDING  => 'badge-amber',
+    Status::RX_APPROVED => 'badge-green',
+    Status::RX_PREPARED => 'badge-teal',
+    Status::RX_REJECTED => 'badge-red',
 ];
 
 $feedbackBadge = [

@@ -1,7 +1,7 @@
 <?php
 /**
  * Delivery detail. Variables: $delivery, $cod (Cash payment or null),
- * $issues, $can_assign (Pending or Failed).
+ * $issues, $can_assign (Pending, Failed, Assigned or Accepted).
  */
 require __DIR__ . '/../partials/badges.php';
 require __DIR__ . '/../partials/layout_top.php';
@@ -19,7 +19,7 @@ require __DIR__ . '/../partials/layout_top.php';
         <span class="badge <?= $deliveryBadge[$delivery['status']] ?? 'badge-gray' ?> badge-lg"><?= e($statusText($delivery['status'])) ?></span>
         <?php if ($can_assign): ?>
             <a class="btn btn-primary" href="<?= url('/admin/deliveries/create?delivery_id=' . (int) $delivery['delivery_id']) ?>">
-                <i data-lucide="user-plus"></i> <?= $delivery['status'] === Status::DELIVERY_FAILED ? 'Re-assign' : 'Assign' ?>
+                <i data-lucide="user-plus"></i> <?= $delivery['status'] === Status::DELIVERY_PENDING ? 'Assign' : 'Re-assign' ?>
             </a>
         <?php endif; ?>
     </div>

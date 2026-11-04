@@ -1,0 +1,17 @@
+/* Delivery issues list (app/views/pharmacist/delivery-issues/index.php).
+   The page, card, table, filter and pager styles are the Online Orders
+   list's, so they are imported instead of copied. */
+@import url("orderList.css");
+
+.btn-action-review { text-decoration: none; }
+.queue-filter-form label { display: flex; align-items: center; gap: 6px; font-size: 13px; color: #64748b; }
+.queue-filter-form input[type="date"] { height: 38px; padding: 0 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 13px; }
+
+.issue-error { margin-bottom: 16px; padding: 12px 16px; border-radius: 6px; background: #fef2f2; color: #dc2626; font-size: 14px; }
+.issue-type { font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 4px; background: #fef3c7; color: #b45309; white-space: nowrap; }
+.issue-text { max-width: 320px; white-space: pre-line; }
+
+/* Delivery status colours (the order statuses are in orderList.css) */
+.status-tag { font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 4px; white-space: nowrap; }
+.status-tag.failed { background-color: #fee2e2; color: #b91c1c; }
+.status-tag.assigned, .status-tag.accepted, .status-tag.in_transit { background-color: #e0f2fe; color: #0369a1; }

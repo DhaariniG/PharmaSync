@@ -4,13 +4,15 @@
  *
  * Reads `deliveries` (with its order, customer, partner and issues) and
  * does the two writes the Admin is allowed to do:
- *   assign()         Pending or Failed  ->  Assigned to an Active Delivery Partner
+ *   assign()         Pending, Failed, Assigned or Accepted  ->  Assigned to an
+ *                    Active Delivery Partner (the last two take it from the
+ *                    current partner, who may never respond or may have left)
  *   createPending()  add the missing Pending row for a Ready_for_dispatch order
- * Everything after Assigned (Accepted, In_transit, Delivered, Failed) is
+ * The other status changes (Accepted, In_transit, Delivered, Failed) are
  * done by the Delivery Partner in their own module.
  *
  * Each write is ONE transaction with its audit row (and, for assign(), the
- * partner's and the customer's notifications), so they are saved together or not at all.
+ * notifications), so they are saved together or not at all.
  */
 class AdminDelivery extends Model
 {
@@ -23,8 +25,16 @@ class AdminDelivery extends Model
         Status::DELIVERY_PENDING, Status::DELIVERY_ASSIGNED, Status::DELIVERY_ACCEPTED, Status::DELIVERY_IN_TRANSIT,
     ];
 
-    /** Only these can be (re-)assigned. Delivered / In_transit never can. */
-    public const ASSIGNABLE_STATUSES = [Status::DELIVERY_PENDING, Status::DELIVERY_FAILED];
+    /** Nobody is working on these, so they are waiting for a partner. */
+    public const WAITING_STATUSES = [Status::DELIVERY_PENDING, Status::DELIVERY_FAILED];
+
+    /** A partner holds these but has not left with the parcel, so the Admin may move them. */
+    public const MOVABLE_STATUSES = [Status::DELIVERY_ASSIGNED, Status::DELIVERY_ACCEPTED];
+
+    /** Only these can be (re-)assigned. In_transit (on the road) and Delivered never can. */
+    public const ASSIGNABLE_STATUSES = [
+        Status::DELIVERY_PENDING, Status::DELIVERY_FAILED, Status::DELIVERY_ASSIGNED, Status::DELIVERY_ACCEPTED,
+    ];
 
     /** If the order itself is finished or stopped, its delivery is not assigned. */
     private const CLOSED_ORDER_STATUSES = [
@@ -176,7 +186,10 @@ class AdminDelivery extends Model
      * Assign screen
      * ================================================================== */
 
-    /** Deliveries waiting for a partner (Pending) or for a new one (Failed). */
+    /**
+     * Deliveries the Admin can give to a partner: the ones waiting (Pending,
+     * Failed) come first, then the ones a partner holds (Assigned, Accepted).
+     */
     public function assignable(): array
     {
         return $this->fetchAll(
@@ -186,9 +199,17 @@ class AdminDelivery extends Model
                JOIN online_orders o ON o.order_id = d.order_id
                JOIN users c ON c.user_id = o.customer_id
           LEFT JOIN users p ON p.user_id = d.delivery_agent_id
-              WHERE d.status IN (:pending, :failed)
-              ORDER BY d.created_at, d.delivery_id',
-            ['pending' => Status::DELIVERY_PENDING, 'failed' => Status::DELIVERY_FAILED]
+              WHERE d.status IN (:pending, :failed, :assigned, :accepted)
+              ORDER BY d.status IN (:assigned2, :accepted2), d.created_at, d.delivery_id',
+            [
+                'pending'   => Status::DELIVERY_PENDING,
+                'failed'    => Status::DELIVERY_FAILED,
+                'assigned'  => Status::DELIVERY_ASSIGNED,
+                'accepted'  => Status::DELIVERY_ACCEPTED,
+                // Real prepared statements need a new name for each use.
+                'assigned2' => Status::DELIVERY_ASSIGNED,
+                'accepted2' => Status::DELIVERY_ACCEPTED,
+            ]
         );
     }
 
@@ -252,9 +273,10 @@ class AdminDelivery extends Model
      * ================================================================== */
 
     /**
-     * Assign a Pending or Failed delivery to an Active Delivery Partner.
-     * ONE transaction: the delivery row, notifications for the partner and the customer, and
-     * the audit row. Returns the order reference.
+     * Assign a delivery to an Active Delivery Partner: a waiting one (Pending,
+     * Failed), or one a partner holds but has not started (Assigned, Accepted).
+     * ONE transaction: the delivery row, notifications for the new partner, the
+     * customer and any partner losing it, and the audit row. Returns the order reference.
      * Throws RuntimeException (message for the user) if not allowed.
      */
     public function assign(int $deliveryId, int $partnerId, int $adminId): string
@@ -280,7 +302,12 @@ class AdminDelivery extends Model
 
             if (!in_array($delivery['status'], self::ASSIGNABLE_STATUSES, true)) {
                 throw new RuntimeException('The delivery for ' . $reference . ' is ' . $delivery['status']
-                    . '. Only a Pending or Failed delivery can be assigned.');
+                    . '. Only a Pending, Failed, Assigned or Accepted delivery can be assigned.');
+            }
+            // Moving a delivery to the partner who already holds it changes nothing.
+            $isMove = in_array($delivery['status'], self::MOVABLE_STATUSES, true);
+            if ($isMove && (int) $delivery['delivery_agent_id'] === $partnerId) {
+                throw new RuntimeException('The delivery for ' . $reference . ' is already with that partner. Choose a different one.');
             }
             if (in_array($delivery['order_status'], self::CLOSED_ORDER_STATUSES, true)) {
                 throw new RuntimeException('Order ' . $reference . ' is ' . $delivery['order_status']
@@ -314,9 +341,15 @@ class AdminDelivery extends Model
                 'Order ' . $reference . ': delivery partner assigned',
                 $partner['full_name'] . ' will deliver your order.');
 
-            $verb = $delivery['status'] === Status::DELIVERY_FAILED ? 'Re-assigned' : 'Assigned';
+            // The partner losing it must know not to set out with this parcel.
+            if ($isMove) {
+                (new Notification())->send((int) $delivery['delivery_agent_id'], 'Delivery re-assigned',
+                    'Order ' . $reference . ' was given to another partner. You no longer need to deliver it.');
+            }
+
+            $verb = $delivery['status'] === Status::DELIVERY_PENDING ? 'Assigned' : 'Re-assigned';
             (new AuditLog())->record(Status::ACTION_ASSIGN, Status::MODULE_DELIVERY,
-                $verb . ' delivery #' . $deliveryId . ' (order ' . $reference . ') to ' . $partner['full_name']);
+                $verb . ' delivery #' . $deliveryId . ' (order ' . $reference . ', was ' . $delivery['status'] . ') to ' . $partner['full_name']);
 
             $db->commit();
             return $reference;

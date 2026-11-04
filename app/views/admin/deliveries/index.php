@@ -111,7 +111,7 @@ require __DIR__ . '/../partials/layout_top.php';
                     <div class="row-actions">
                         <a href="<?= url('/admin/deliveries/detail?id=' . (int) $delivery['delivery_id']) ?>" title="View delivery"><i data-lucide="eye"></i></a>
                         <?php if (in_array($delivery['status'], AdminDelivery::ASSIGNABLE_STATUSES, true)): ?>
-                            <a class="ok" href="<?= url('/admin/deliveries/create?delivery_id=' . (int) $delivery['delivery_id']) ?>" title="Assign a Delivery Partner"><i data-lucide="user-plus"></i></a>
+                            <a class="ok" href="<?= url('/admin/deliveries/create?delivery_id=' . (int) $delivery['delivery_id']) ?>" title="Assign or re-assign a Delivery Partner"><i data-lucide="user-plus"></i></a>
                         <?php endif; ?>
                     </div>
                 </td>

@@ -184,15 +184,22 @@ State checked against the code in Step 7B (Oct 2026).
 - [DONE] Read-only: suppliers, supplier detail, inventory, inventory
   detail, orders, order detail, deliveries, delivery detail.
 - [DONE] Assign a Delivery Partner to a delivery (deliveries/create)
-  and monitor progress (Step 6 adds the customer notification).
+  and monitor progress (Step 6 adds the customer notification). The Admin
+  may also move an Assigned or Accepted delivery to another partner, who
+  is told, as is the partner losing it. In_transit and Delivered cannot move.
+- [DONE] Notifications (own rows, mark read / all read, unread count on the
+  bell and in the sidebar). Every Active Admin is told when an order becomes
+  Ready_for_dispatch and when a delivery fails.
 - [DONE] Audit Logs page: filter by user, module, action, date, keyword.
   Rows are written by the shared `AuditLog` helper.
 - [DONE] Dashboard totals, reports (sales, inventory turnover, stock
   movement, expiry, user activity, delivery; HTML, print, CSV),
   settings, profile.
 - [DONE] View customer feedback/complaints, mark Resolved.
-- [TODO] Read-only prescriptions screen (section 7 says Admin: view
-  prescriptions). Not built.
+- [DONE 7B-3] Read-only prescriptions: list (status filter, search by
+  customer name or prescription id, 10 per page) and details (customer,
+  family member, status, review note, valid until, items, image through
+  `PrescriptionFile`). No approve / reject / edit for Admin.
 - REMOVED (Step 7B): the static extras orders/create and orders/urgent.
 
 ### 4.4 Customer (complete, PayHere sandbox added in Step 7A)
@@ -299,10 +306,14 @@ State checked against the code in Step 7B (Oct 2026).
   bar, live "needs attention" counts), Profile & Settings (name, email,
   phone, password through the shared User model; licence read only).
 - [DONE 5B, per order] Delivery issue reports are shown read only on the
-  order details. [TODO] A list of all reported issues (the Delivery
-  Partner can report them since Step 6). Not built.
-- [TODO] Pharmacist sales report (section 7 says Pharmacist: sales).
-  Not built.
+  order details. [DONE 7B-3] A read-only list of all reported issues
+  (issue type and date filters, newest first, 10 per page, each row links
+  to the order details).
+- [DONE 7B-3] Pharmacist sales report: counter (POS) sales in a date
+  range (default this month): number of sales, revenue, revenue by
+  payment method, top 10 medicines by quantity. Refunded (cancelled or
+  refunded) sales are shown separately and not counted. Print / Save as
+  PDF and CSV; audit row per report.
 
 ### 4.5b Delivery Partner (7 screens, all on the database, Step 6)
 Scope is fixed by section 2, decision 14. Screens:
@@ -415,6 +426,11 @@ label it, or remove it.
 | Users | own profile | own profile | own profile | all staff | own profile |
 | Audit logs | no | no | no | yes | no |
 | Reports | no | sales | inventory, expiry | all | no |
+
+Step 7B-3: the three gaps in this table are DONE - Admin "view"
+prescriptions (`/admin/prescriptions`), Pharmacist "view issues"
+(`/pharmacist/delivery-issues`) and Pharmacist "sales"
+(`/pharmacist/reports/sales`).
 
 ---
 
