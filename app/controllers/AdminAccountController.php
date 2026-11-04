@@ -17,6 +17,8 @@
  *   - Accounts are never deleted. An account's role never changes.
  *   - An Admin cannot deactivate their own account, and the last active
  *     Admin can never be deactivated.
+ *   - A Delivery Partner holding active deliveries cannot be deactivated:
+ *     they could no longer log in to finish or report them.
  */
 class AdminAccountController extends AdminBaseController
 {
@@ -224,6 +226,12 @@ class AdminAccountController extends AdminBaseController
         }
         $id = (int) $account['user_id'];
 
+        // Only a Delivery Partner holds deliveries; every other role stays at 0.
+        $activeDeliveries = 0;
+        if ($account['role'] === Status::ROLE_DELIVERY_PARTNER) {
+            $activeDeliveries = (new AdminDelivery())->countActiveForPartner($id);
+        }
+
         if ($id === (int) Session::id()) {
             $this->flash('error', 'You cannot deactivate your own account.');
         } elseif ($account['role'] === Status::ROLE_ADMIN
@@ -232,6 +240,9 @@ class AdminAccountController extends AdminBaseController
             $this->flash('error', 'This is the last active Admin account, so it cannot be deactivated.');
         } elseif ($account['status'] === Status::USER_INACTIVE) {
             $this->flash('error', 'This account is already inactive.');
+        } elseif ($activeDeliveries > 0) {
+            $this->flash('error', 'This partner has ' . $activeDeliveries
+                . ' active deliveries. Re-assign or complete them before deactivating the account.');
         } else {
             $model->setStatus($id, Status::USER_INACTIVE);
             (new AuditLog())->record(Status::ACTION_UPDATE, Status::MODULE_USER_MANAGEMENT,
@@ -326,6 +337,10 @@ class AdminAccountController extends AdminBaseController
             'editing'     => $editing,
             'errors'      => $errors,
             'is_self'     => (int) $account['user_id'] === (int) Session::id(),
+            // Only a Delivery Partner holds deliveries, so only they get a count.
+            'active_deliveries' => $account['role'] === Status::ROLE_DELIVERY_PARTNER
+                ? (new AdminDelivery())->countActiveForPartner((int) $account['user_id'])
+                : 0,
             'page_title'  => 'Account Details',
             'active_page' => 'accounts',
             'page_css'    => 'accounts.css',

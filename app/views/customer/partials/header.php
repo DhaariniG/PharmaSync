@@ -34,6 +34,7 @@ if ($__currentPath === '' || $__currentPath === false) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>PharmaSync — Customer</title>
 
+    <?php require APP_PATH . '/views/partials/shared_head.php'; ?>
     <link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/Customer/style.css">
 </head>
 <body>

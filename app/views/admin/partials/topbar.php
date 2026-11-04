@@ -8,6 +8,7 @@ $topWords    = preg_split('/\s+/', trim($topName));
 $topInitials = strtoupper(substr($topWords[0], 0, 1) . (count($topWords) > 1 ? substr(end($topWords), 0, 1) : ''));
 ?>
 <header class="topbar">
+  <?php require APP_PATH . '/views/partials/sidebar_toggle.php'; ?>
   <div class="topbar-actions">
     <a class="topbar-bell" href="<?= url('/admin/notifications') ?>" title="Notifications" aria-label="<?= $topUnread ?> unread notifications">
       <i data-lucide="bell"></i>

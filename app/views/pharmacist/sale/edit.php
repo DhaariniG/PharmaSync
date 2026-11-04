@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Edit Order #POS-<?= e($order['order_id']) ?></title>
+    <?php require APP_PATH . '/views/partials/shared_head.php'; ?>
     <link rel="stylesheet" href="<?= role_css(Status::ROLE_PHARMACIST, 'editSale.css') ?>">
     <script src="<?= asset('assets/js/lucide.min.js') ?>"></script>
 </head>
@@ -21,6 +22,7 @@
         <form action="<?= url('/pharmacist/sales/' . (int) $order['order_id'] . '/update') ?>" method="POST">
             <?= csrf_field() ?>
 
+            <div class="ui-table-wrap">
             <table class="edit-table">
                 <thead>
                     <tr>
@@ -58,6 +60,7 @@
                     <?php endif; ?>
                 </tbody>
             </table>
+            </div>
 
             <div class="form-footer">
                 <p class="delta-notice">Stock batch quantities will adjust automatically (Delta Adjustment).</p>

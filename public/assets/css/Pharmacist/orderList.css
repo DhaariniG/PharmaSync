@@ -140,7 +140,8 @@ body {
     border-color: #00a494;
 }
 
-.search-field-wrapper i {
+.search-field-wrapper i,
+.search-field-wrapper svg {
     position: absolute;
     left: 10px;
     top: 50%;

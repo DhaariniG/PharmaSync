@@ -11,6 +11,7 @@
                 </div>
 
                 <div class="table-responsive">
+                    <div class="ui-table-wrap">
                     <table class="data-table" id="historyTable">
                         <thead>
                             <tr>
@@ -92,6 +93,7 @@
                             <?php endif; ?>
                         </tbody>
                     </table>
+                    </div>
                 </div>
             </section>
         

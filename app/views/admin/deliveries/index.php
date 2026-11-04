@@ -50,6 +50,10 @@ require __DIR__ . '/../partials/layout_top.php';
         <a class="chip<?= $filters['status'] === '' ? ' active' : '' ?>" href="<?= e($statusLink('')) ?>">
             All <b><?= (int) array_sum($counts) ?></b>
         </a>
+        <?php // Active = a partner holds it now: Assigned, Accepted or In transit. ?>
+        <a class="chip<?= $filters['status'] === AdminDelivery::FILTER_ACTIVE ? ' active' : '' ?>" href="<?= e($statusLink(AdminDelivery::FILTER_ACTIVE)) ?>">
+            Active <b><?= (int) $active_count ?></b>
+        </a>
         <?php foreach ($statuses as $status): ?>
             <a class="chip<?= $filters['status'] === $status ? ' active' : '' ?>" href="<?= e($statusLink($status)) ?>">
                 <?= e($statusText($status)) ?> <b><?= (int) $counts[$status] ?></b>
@@ -60,6 +64,7 @@ require __DIR__ . '/../partials/layout_top.php';
     <form class="filter-bar filter-form" method="get" action="<?= url('/admin/deliveries') ?>">
         <select name="status" aria-label="Status">
             <option value="">All statuses</option>
+            <option value="<?= e(AdminDelivery::FILTER_ACTIVE) ?>" <?= $filters['status'] === AdminDelivery::FILTER_ACTIVE ? 'selected' : '' ?>>Active (with a partner)</option>
             <?php foreach ($statuses as $status): ?>
                 <option value="<?= e($status) ?>" <?= $filters['status'] === $status ? 'selected' : '' ?>><?= e($statusText($status)) ?></option>
             <?php endforeach; ?>
@@ -78,6 +83,7 @@ require __DIR__ . '/../partials/layout_top.php';
         <a class="link-clear" href="<?= url('/admin/deliveries') ?>">Clear</a>
     </form>
 
+    <div class="ui-table-wrap">
     <table class="data-table">
         <thead>
             <tr>
@@ -119,6 +125,7 @@ require __DIR__ . '/../partials/layout_top.php';
             <?php endforeach; ?>
         </tbody>
     </table>
+    </div>
 
     <?php
     $shown   = count($deliveries);

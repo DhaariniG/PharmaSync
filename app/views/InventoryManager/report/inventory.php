@@ -47,6 +47,7 @@ foreach ($categories as $category) {
             <button type="submit" class="btn-secondary">Apply</button>
         </form>
 
+        <div class="ui-table-wrap">
         <table class="report-table">
             <thead>
                 <tr>
@@ -86,6 +87,7 @@ foreach ($categories as $category) {
                 </tr>
             </tfoot>
         </table>
+        </div>
         <p class="report-note">Sellable stock counts only Available batches with units left and at least <?= (int) InventoryBatch::minShelfLifeDays() ?> days before expiry. Unsellable stock is units past expiry or with fewer days left. Value is sellable stock at purchase price.</p>
     </div>
 </main>

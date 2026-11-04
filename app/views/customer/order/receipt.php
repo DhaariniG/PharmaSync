@@ -13,6 +13,7 @@ $o = $order;
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Receipt <?= e($o['order_reference']) ?> - PharmaSync</title>
+    <?php require APP_PATH . '/views/partials/shared_head.php'; ?>
     <link rel="stylesheet" href="<?= e(asset('assets/css/Customer/receipt.css')) ?>">
 </head>
 <body>

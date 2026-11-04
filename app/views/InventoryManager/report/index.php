@@ -109,6 +109,7 @@
                 <h3>Your Recently Generated Reports</h3>
             </div>
             <div class="reports-table-card">
+                <div class="ui-table-wrap">
                 <table class="data-table">
                     <thead>
                         <tr>
@@ -135,6 +136,7 @@
                         <?php endforeach; ?>
                     </tbody>
                 </table>
+                </div>
             </div>
         </div>
     </div>

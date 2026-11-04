@@ -20,18 +20,6 @@
     gap: var(--space-sm);
 }
 
-.sidebar-brand .material-symbols-outlined {
-    color: var(--color-secondary);
-    font-size: 24px;
-}
-
-.sidebar-brand-text {
-    color: var(--color-secondary);
-    font-weight: 700;
-    font-size: 20px;
-    letter-spacing: -0.02em;
-}
-
 /* Scrollable nav link list */
 .sidebar-nav {
     flex: 1;

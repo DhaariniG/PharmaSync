@@ -34,6 +34,7 @@
             <button type="submit" class="btn-secondary">Apply</button>
         </form>
 
+        <div class="ui-table-wrap">
         <table class="report-table">
             <thead>
                 <tr>
@@ -71,6 +72,7 @@
                 </tr>
             </tfoot>
         </table>
+        </div>
         <p class="report-note">Value at risk = quantity x purchase price of the batch.</p>
     </div>
 </main>

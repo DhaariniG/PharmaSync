@@ -6,6 +6,7 @@ $unread_notifications = (int) ($unread_notifications ?? 0);
 ?>
 <header class="top-navbar">
     <div class="header-left">
+        <?php require APP_PATH . '/views/partials/sidebar_toggle.php'; ?>
         <h2 class="page-title"><?= e($page_title ?? 'Pharmacist Portal') ?></h2>
     </div>
     <div class="header-right-profile">

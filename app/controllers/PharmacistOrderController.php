@@ -152,7 +152,7 @@ class PharmacistOrderController extends PharmacistBaseController
         $this->run($order, function () use ($order, $itemId, $quantity) {
             $text = (new PharmacistOrder())->reduceLine((int) $order['order_id'], (int) $itemId, $quantity);
             $this->audit(Status::ACTION_UPDATE, 'Order ' . $order['order_reference'] . ': ' . $text);
-            return $text . '. Total and payment updated; the customer was notified.';
+            return $this->lineChangedMessage($order, $text);
         });
     }
 
@@ -165,7 +165,7 @@ class PharmacistOrderController extends PharmacistBaseController
         $this->run($order, function () use ($order, $itemId) {
             $text = (new PharmacistOrder())->removeLine((int) $order['order_id'], (int) $itemId);
             $this->audit(Status::ACTION_UPDATE, 'Order ' . $order['order_reference'] . ': ' . $text);
-            return $text . '. Total and payment updated; the customer was notified.';
+            return $this->lineChangedMessage($order, $text);
         });
     }
 
@@ -248,6 +248,15 @@ class PharmacistOrderController extends PharmacistBaseController
     }
 
     /* ------------------------------------------------------------------ */
+
+    /** A paid order's payment does not change: a refund is flagged instead. */
+    private function lineChangedMessage(array $order, string $text): string
+    {
+        if ($order['payment_status'] === Status::PAYMENT_SUCCESSFUL) {
+            return $text . '. Total updated and the refund due is shown under Payment; the customer was notified.';
+        }
+        return $text . '. Total and payment updated; the customer was notified.';
+    }
 
     private function findOr404(PharmacistOrder $model, $id): array
     {

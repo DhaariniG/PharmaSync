@@ -39,6 +39,7 @@ require __DIR__ . '/../partials/layout_top.php';
         <a class="link-clear" href="<?= url('/admin/feedback') ?>">Clear</a>
     </form>
 
+    <div class="ui-table-wrap">
     <table class="data-table">
         <thead>
             <tr>
@@ -87,6 +88,7 @@ require __DIR__ . '/../partials/layout_top.php';
             <?php endforeach; ?>
         </tbody>
     </table>
+    </div>
 
     <?php
     $shown   = count($entries);

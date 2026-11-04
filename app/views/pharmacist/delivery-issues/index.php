@@ -36,6 +36,7 @@ $pageUrl = function (int $p) use ($filters): string {
     <?php endif; ?>
 
     <div class="table-responsive">
+        <div class="ui-table-wrap">
         <table class="custom-table">
             <thead>
                 <tr>
@@ -67,6 +68,7 @@ $pageUrl = function (int $p) use ($filters): string {
                 <?php endforeach; ?>
             </tbody>
         </table>
+        </div>
     </div>
 
     <?php if ($pages > 1): ?>

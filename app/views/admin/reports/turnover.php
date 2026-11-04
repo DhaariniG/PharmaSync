@@ -26,6 +26,7 @@ require __DIR__ . '/_header.php';
 </div>
 
 <div class="panel">
+    <div class="ui-table-wrap">
     <table class="data-table report-table">
         <thead>
             <tr>
@@ -60,6 +61,7 @@ require __DIR__ . '/_header.php';
             </tr>
         </tfoot>
     </table>
+    </div>
 </div>
 
 <?php require __DIR__ . '/../partials/layout_bottom.php'; ?>

@@ -45,6 +45,7 @@ $totals = $report['totals'];
             <button type="submit" class="btn-secondary">Apply</button>
         </form>
 
+        <div class="ui-table-wrap">
         <table class="report-table">
             <thead>
                 <tr>
@@ -80,6 +81,7 @@ $totals = $report['totals'];
                 </tr>
             </tfoot>
         </table>
+        </div>
         <p class="report-note">From the stock log (stock_changes): receipts, sales, returns, corrections and disposals.</p>
     </div>
 </main>

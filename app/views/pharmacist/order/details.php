@@ -36,6 +36,7 @@ $conditions = array_filter($flags, fn($f) => $f['type'] === Status::FLAG_CONDITI
 <?php if ($shortages): ?>
     <div class="od-alert od-alert-warn">
         <strong>Not enough stock to prepare this order.</strong> Reduce or remove the short lines (the customer is told and the total is recomputed), then start preparing again.
+        <div class="ui-table-wrap">
         <table class="od-table od-short">
             <thead><tr><th>Medicine</th><th>Ordered</th><th>In stock</th><th>Short by</th><th></th></tr></thead>
             <tbody>
@@ -62,6 +63,7 @@ $conditions = array_filter($flags, fn($f) => $f['type'] === Status::FLAG_CONDITI
                 <?php endforeach; ?>
             </tbody>
         </table>
+        </div>
     </div>
 <?php endif; ?>
 
@@ -69,6 +71,7 @@ $conditions = array_filter($flags, fn($f) => $f['type'] === Status::FLAG_CONDITI
     <div class="od-main">
         <div class="card od-card">
             <h3><?= $allocated && $status !== Status::ORDER_REJECTED && $status !== Status::ORDER_CANCELLED ? 'Packing list (batches picked by FEFO)' : 'Items' ?></h3>
+            <div class="ui-table-wrap">
             <table class="od-table">
                 <thead>
                     <tr><th>Medicine</th><th>Batch</th><th>Expiry</th><th>Qty to pick</th><th>Unit price</th><th>Subtotal</th><?php if (!$allocated): ?><th>Stock now</th><?php endif; ?></tr>
@@ -87,6 +90,7 @@ $conditions = array_filter($flags, fn($f) => $f['type'] === Status::FLAG_CONDITI
                     <?php endforeach; ?>
                 </tbody>
             </table>
+            </div>
             <div class="od-totals">
                 <div><span>Subtotal</span><span><?= e(money($o['subtotal'])) ?></span></div>
                 <div><span>Delivery fee</span><span><?= e(money($o['delivery_fee'])) ?></span></div>
@@ -185,6 +189,9 @@ $conditions = array_filter($flags, fn($f) => $f['type'] === Status::FLAG_CONDITI
             <?php if ($o['collected_at'] !== null): ?>
                 <div class="od-row"><span>Collected</span><span><?= e(($o['collected_by_name'] ?? '') . ', ' . dt($o['collected_at'])) ?></span></div>
             <?php endif; ?>
+            <?php foreach (PharmacistOrder::refundDueLines($o['payment_notes']) as $refundLine): ?>
+                <p class="od-alert od-alert-warn"><?= e($refundLine) ?></p>
+            <?php endforeach; ?>
         </div>
 
         <?php if ($o['delivery_method'] === Status::METHOD_DELIVERY): ?>

@@ -1,3 +1,5 @@
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<?php require APP_PATH . '/views/partials/shared_head.php'; ?>
 <style>
 /* Base Font & Layout Styling */
 .receipt-card, 
@@ -94,3 +96,7 @@
     </div>
 
 </div>
+
+<!-- This page has no shared layout, so it loads the icon script itself. -->
+<script src="<?= asset('assets/js/lucide.min.js') ?>"></script>
+<script>lucide.createIcons();</script>

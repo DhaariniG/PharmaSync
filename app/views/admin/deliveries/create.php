@@ -28,6 +28,7 @@ require __DIR__ . '/../partials/layout_top.php';
     <?= csrf_field() ?>
     <div class="panel-header"><h2><i data-lucide="package"></i> 1. Delivery</h2></div>
     <p class="readonly-note">Assigned and Accepted deliveries can be moved if the current partner cannot do them. If one is Accepted, check with that partner first: they may already have the parcel. A delivery In transit cannot be moved.</p>
+    <div class="ui-table-wrap">
     <table class="data-table">
         <thead>
             <tr><th></th><th>Order Ref</th><th>Customer</th><th>Address</th><th>Status</th><th>Current or last partner</th><th>Created</th></tr>
@@ -53,8 +54,10 @@ require __DIR__ . '/../partials/layout_top.php';
             <?php endforeach; ?>
         </tbody>
     </table>
+    </div>
 
     <div class="panel-header"><h2><i data-lucide="truck"></i> 2. Delivery Partner</h2></div>
+    <div class="ui-table-wrap">
     <table class="data-table">
         <thead>
             <tr><th></th><th>Name</th><th>Phone</th><th>Vehicle</th><th>Availability</th><th>Open deliveries</th></tr>
@@ -76,6 +79,7 @@ require __DIR__ . '/../partials/layout_top.php';
             <?php endforeach; ?>
         </tbody>
     </table>
+    </div>
 
     <div class="form-actions">
         <a href="<?= url('/admin/deliveries') ?>" class="btn btn-outline">Cancel</a>
@@ -88,6 +92,7 @@ require __DIR__ . '/../partials/layout_top.php';
 <section class="panel section-gap">
     <div class="panel-header"><h2><i data-lucide="file-plus"></i> Needs a delivery record</h2></div>
     <p class="readonly-note">Delivery orders that are Ready for dispatch but have no delivery row. Normally the Pharmacist creates it when preparing the order.</p>
+    <div class="ui-table-wrap">
     <table class="data-table">
         <thead><tr><th>Order Ref</th><th>Customer</th><th>Phone</th><th>Address</th><th>Ready since</th><th></th></tr></thead>
         <tbody>
@@ -112,6 +117,7 @@ require __DIR__ . '/../partials/layout_top.php';
             <?php endforeach; ?>
         </tbody>
     </table>
+    </div>
 </section>
 
 <?php require __DIR__ . '/../partials/layout_bottom.php'; ?>

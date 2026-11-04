@@ -22,6 +22,7 @@ $show_topbar     = $show_topbar ?? true;
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>PharmaSync - <?= e($page_title) ?></title>
+    <?php require APP_PATH . '/views/partials/shared_head.php'; ?>
 <?php if ($page_css !== ''): ?>
     <link rel="stylesheet" href="<?= role_css(Status::ROLE_PHARMACIST, $page_css) ?>">
 <?php endif; ?>

@@ -75,6 +75,7 @@ $cardList = [
                     <h3>Latest Stock Movements</h3>
                     <a href="<?= url('/InventoryManager/stock-movements') ?>" class="view-all-link">View All</a>
                 </div>
+                <div class="ui-table-wrap">
                 <table class="data-table">
                     <thead>
                         <tr>
@@ -105,6 +106,7 @@ $cardList = [
                         <?php endforeach; ?>
                     </tbody>
                 </table>
+                </div>
             </div>
         </div>
     </div>

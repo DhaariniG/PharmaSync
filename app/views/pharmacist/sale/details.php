@@ -39,6 +39,7 @@
     <div class="card" style="background: #ffffff; padding: 20px; border-radius: 8px; border: 1px solid #e2e8f0;">
         <h3 style="font-size: 16px; font-weight: 700; color: #0f172a; margin-top: 0; margin-bottom: 20px;">Order Items & Prescription Tracking</h3>
         
+        <div class="ui-table-wrap">
         <table style="width: 100%; border-collapse: collapse; text-align: left;">
             <thead>
                 <tr style="border-bottom: 2px solid #e2e8f0; font-size: 11px; font-weight: 700; color: #64748b;">
@@ -81,6 +82,7 @@
                 <?php endforeach; ?>
             </tbody>
         </table>
+        </div>
 
         <!-- Order Total Section -->
         <div style="display: flex; justify-content: flex-end; margin-top: 24px; border-top: 2px solid #e2e8f0; padding-top: 16px;">

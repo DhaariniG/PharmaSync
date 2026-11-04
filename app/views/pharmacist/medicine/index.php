@@ -49,6 +49,7 @@ $pageUrl = function (int $p) use ($filters): string {
 <div class="card table-card">
     <div class="med-table-head"><?= (int) $total ?> Active medicine<?= (int) $total === 1 ? '' : 's' ?> &middot; stock = sellable batches (Available, not expired)</div>
     <div class="table-wrapper">
+        <div class="ui-table-wrap">
         <table>
             <thead>
                 <tr>
@@ -82,6 +83,7 @@ $pageUrl = function (int $p) use ($filters): string {
                 <?php endforeach; ?>
             </tbody>
         </table>
+        </div>
     </div>
 </div>
 

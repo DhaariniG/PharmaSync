@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Bill Receipt - #POS-<?= (int) $order['order_id'] ?></title>
+    <?php require APP_PATH . '/views/partials/shared_head.php'; ?>
     <link rel="stylesheet" href="<?= role_css(Status::ROLE_PHARMACIST, 'viewBill.css') ?>">
     <script src="<?= asset('assets/js/lucide.min.js') ?>"></script>
 

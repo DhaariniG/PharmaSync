@@ -9,13 +9,14 @@ $token = $token ?? '';
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Set New Password - PharmaSync</title>
+    <?php require APP_PATH . '/views/partials/shared_head.php'; ?>
     <link rel="stylesheet" href="<?= asset('assets/css/Authentication/login.css') ?>">
 </head>
 <body>
 <main class="auth-workspace auth-single">
     <div class="auth-container">
 
-        <div class="mobile-logo show"><?= icon('plus') ?><h2>PharmaSync</h2></div>
+        <div class="mobile-logo show"><?php require APP_PATH . '/views/partials/brand.php'; ?></div>
 
         <?php foreach ($flash as $type => $message): ?>
             <div class="alert alert-<?= $type === 'success' ? 'success' : 'danger' ?>" role="alert"><?= e($message) ?></div>

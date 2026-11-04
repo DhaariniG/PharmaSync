@@ -71,6 +71,7 @@
         </form>
 
         <div class="table-card">
+            <div class="ui-table-wrap">
             <table class="data-table">
                 <thead>
                     <tr>
@@ -129,6 +130,7 @@
                     <?php endforeach; ?>
                 </tbody>
             </table>
+            </div>
         </div>
 
         <?php

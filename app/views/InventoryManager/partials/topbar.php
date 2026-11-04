@@ -14,6 +14,7 @@ $words    = preg_split('/\s+/', trim($fullName));
 $initials = strtoupper(substr($words[0], 0, 1) . (count($words) > 1 ? substr(end($words), 0, 1) : ''));
 ?>
 <header class="topbar">
+    <?php require APP_PATH . '/views/partials/sidebar_toggle.php'; ?>
     <h1 class="topbar-title"><?= e($page_title) ?></h1>
     <div class="topbar-actions">
         <a class="notification-btn" href="<?= url('/InventoryManager/notifications') ?>"

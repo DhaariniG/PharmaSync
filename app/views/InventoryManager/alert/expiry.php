@@ -15,6 +15,7 @@
             <h3 class="section-title">Unsellable, action needed</h3>
             <p class="page-subtitle">Batches with stock that are past expiry or have fewer than <?= (int) $min_shelf_life_days ?> days left. They cannot be sold.</p>
             <div class="table-card">
+                <div class="ui-table-wrap">
                 <table class="data-table">
                     <thead>
                         <tr>
@@ -47,6 +48,7 @@
                         <?php endforeach; ?>
                     </tbody>
                 </table>
+                </div>
             </div>
         </section>
 
@@ -90,6 +92,7 @@
         </form>
 
         <div class="table-card">
+            <div class="ui-table-wrap">
             <table class="data-table">
                 <thead>
                     <tr>
@@ -154,6 +157,7 @@
                     <?php endforeach; ?>
                 </tbody>
             </table>
+            </div>
         </div>
 
     </div>

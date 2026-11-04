@@ -16,6 +16,7 @@ require __DIR__ . '/_header.php';
 </form>
 
 <div class="panel">
+    <div class="ui-table-wrap">
     <table class="data-table report-table">
         <thead>
             <tr>
@@ -59,6 +60,7 @@ require __DIR__ . '/_header.php';
             </tr>
         </tfoot>
     </table>
+    </div>
 </div>
 
 <?php if ($t['total'] > 0): ?>

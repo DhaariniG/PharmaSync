@@ -109,6 +109,7 @@ $conditions = array_filter($flags, fn($f) => $f['type'] === Status::FLAG_CONDITI
             <?php if (empty($items)): ?>
                 <p class="rx-muted">No medicines added yet.<?= $isPending ? ' Choose below and add what the doctor prescribed.' : '' ?></p>
             <?php else: ?>
+                <div class="ui-table-wrap">
                 <table class="rx-items">
                     <thead><tr><th>Medicine</th><th>Qty</th><th>Stock</th><th>Status</th><?php if ($isPending): ?><th></th><?php endif; ?></tr></thead>
                     <tbody>
@@ -145,6 +146,7 @@ $conditions = array_filter($flags, fn($f) => $f['type'] === Status::FLAG_CONDITI
                         <?php endforeach; ?>
                     </tbody>
                 </table>
+                </div>
             <?php endif; ?>
         </div>
 

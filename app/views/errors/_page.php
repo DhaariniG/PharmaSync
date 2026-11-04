@@ -16,7 +16,7 @@ $backTxt = $slug ? 'Back to dashboard' : 'Back to home';
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>PharmaSync - <?= e($heading) ?></title>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<?php require APP_PATH . '/views/partials/shared_head.php'; ?>
 <link rel="stylesheet" href="<?= role_css(Status::ROLE_INVENTORY_MANAGER, 'component/variables.css') ?>">
 <style>
     .error-page { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: var(--space-lg); }

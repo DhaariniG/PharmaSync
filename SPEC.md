@@ -147,6 +147,20 @@ NOT an actor: Sales Representative (removed).
     `Notification::sendToCustomer()` in the same transaction, with the
     request row locked. It cannot run twice, and it is refused while the
     medicine has no sellable stock.
+30. **POS payment details [DONE]:** a POS sale records who took the money and
+    when (`payments.collected_by`, `collected_at`). Editing or cancelling the
+    sale leaves both unchanged.
+31. **Deactivating a Delivery Partner [DONE]:** refused while the partner holds
+    a delivery in Assigned, Accepted or In_transit: "This partner has N active
+    deliveries. Re-assign or complete them before deactivating the account."
+    The Deliveries list has an "Active" filter, and the account page links to it.
+    Reactivating and every other role are unchanged.
+32. **Refund flag on reduced paid orders [DONE]:** when a line is reduced or
+    removed on an order paid online, the same transaction appends "Refund due:
+    LKR <amount>, to be returned manually" to `payments.notes`, tells the
+    customer and writes an audit row. The amount is old total - new total, so it
+    includes the tax on the removed quantity. No money moves and the payment
+    stays Successful. The line shows on the Pharmacist and Admin order details.
 
 ---
 
@@ -214,6 +228,7 @@ State checked against the code in Step 7B (Oct 2026).
 - [DONE] Accounts list, create, detail/edit; deactivate / reactivate
   (no delete). The create form offers STAFF roles only (Pharmacist,
   Inventory_Manager, Delivery_Partner). Customers register themselves.
+  A Delivery Partner with active deliveries cannot be deactivated (decision 31).
 - [DONE] Purchase order approvals (approve; reject with a required note).
 - [DONE] Read-only: suppliers, supplier detail, inventory, inventory
   detail, orders, order detail, deliveries, delivery detail.
@@ -302,7 +317,9 @@ State checked against the code in Step 7B (Oct 2026).
   default names on the bill; a missing sale is a 404. Only Active
   medicines are sold.
 - [DONE] POS: stock taken by FEFO (decision 26), prescription tick
-  (decision 27).
+  (decision 27), who collected the money and when (decision 30).
+- [DONE] Reducing or removing a line on a paid online order flags the refund
+  due (decision 32).
 - [DONE] Prescription review and Alternative Review choose medicines with a
   searchable dropdown in plain JavaScript (`medicine-picker.js`): empty field
   shows all, typing narrows by name and strength (the strength is part of the

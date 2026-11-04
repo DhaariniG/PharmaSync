@@ -19,6 +19,7 @@ $page_css    = $page_css ?? '';
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>PharmaSync — <?= e($page_title) ?></title>
+<?php require APP_PATH . '/views/partials/shared_head.php'; ?>
 <link rel="stylesheet" href="<?= asset('assets/css/Admin/tokens.css') ?>">
 <link rel="stylesheet" href="<?= asset('assets/css/Admin/chrome.css') ?>">
 <link rel="stylesheet" href="<?= asset('assets/css/Admin/pages.css') ?>">

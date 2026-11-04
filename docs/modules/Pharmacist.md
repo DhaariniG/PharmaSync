@@ -127,7 +127,10 @@ short. If only the minimum shelf life caused it, the message is instead "Some
 stock is too close to expiry to sell (less than N days left)." The
 pharmacist then "Reduce quantity to N" or "Remove item"; the
 order's subtotal, tax, total and the pending payment amount are
-recomputed and the customer is told. The last line cannot be removed: the
+recomputed and the customer is told. If the order was already paid online, the
+same transaction also appends "Refund due: LKR <amount>, to be returned manually"
+to `payments.notes`, tells the customer and writes an audit row. The payment
+stays Successful and no money moves. The last line cannot be removed: the
 order is rejected instead. Then "Start preparing" again.
 
 **Packing list.** From Preparing onwards, the details page shows each row with
@@ -154,6 +157,8 @@ one sale line can become several item rows. A prescription medicine needs "I hav
 seen the prescription" ticked; the server checks it and saves "Prescription seen:
 <names>." in `physical_orders.notes`, shown on the bill and in the sale details.
 Editing a sale can raise a quantity only on a batch that is still sellable.
+The payment records `collected_by` (the pharmacist) and `collected_at` (now);
+editing or cancelling the sale leaves them unchanged.
 
 **Medicine picker.** The review page prints every Active medicine as JSON once
 (`PharmacistMedicine::pickerList()`), and `public/assets/js/medicine-picker.js`
@@ -346,3 +351,18 @@ one succeeded, the other was refused, one set of stock rows.)
     with `JSON_HEX_TAG`, `JSON_HEX_AMP`, `JSON_HEX_APOS` and `JSON_HEX_QUOT`, so a
     name containing `</script>` cannot close the tag. The script then uses
     `textContent`, never `innerHTML`, to show names.
+42. **Why record collected_at on a POS sale?** `collected_by` said who took the
+    money but not when. Every other collected payment has both, so the Admin order
+    screens and any cash reconciliation read a POS sale the same way.
+43. **Why does collected_at stay the same when a sale is edited or cancelled?** It
+    records a past event: the money was taken at that moment. A later refund is
+    shown by the payment status becoming Refunded, not by rewriting that time.
+44. **How is the refund amount worked out?** Old order total minus new order total,
+    both read inside the transaction. That covers the medicine price and the 2% tax
+    on the removed quantity, because the customer paid both. For 2 packs at
+    Rs. 10.00 that is 20.40, not 20.00.
+45. **Why not change the payment status to Refunded?** Only part of the payment is
+    going back, and no money has moved yet. Successful stays true, and the note
+    says what a person still has to return. The notes column is 255 characters
+    and MySQL here would silently cut longer text, so a reduction that would
+    overflow it is refused and rolled back rather than losing a refund.

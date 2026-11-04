@@ -25,6 +25,14 @@ class AdminDelivery extends Model
         Status::DELIVERY_PENDING, Status::DELIVERY_ASSIGNED, Status::DELIVERY_ACCEPTED, Status::DELIVERY_IN_TRANSIT,
     ];
 
+    /** A partner holds these right now, so that partner's account must stay active. */
+    public const ACTIVE_STATUSES = [
+        Status::DELIVERY_ASSIGNED, Status::DELIVERY_ACCEPTED, Status::DELIVERY_IN_TRANSIT,
+    ];
+
+    /** The value of the list's "Active" filter (it is not a database status). */
+    public const FILTER_ACTIVE = 'active';
+
     /** Nobody is working on these, so they are waiting for a partner. */
     public const WAITING_STATUSES = [Status::DELIVERY_PENDING, Status::DELIVERY_FAILED];
 
@@ -51,7 +59,12 @@ class AdminDelivery extends Model
         $where  = [];
         $params = [];
 
-        if (!empty($filters['status'])) {
+        if (($filters['status'] ?? '') === self::FILTER_ACTIVE) {
+            $where[] = 'd.status IN (:assigned, :accepted, :in_transit)';
+            $params['assigned']   = Status::DELIVERY_ASSIGNED;
+            $params['accepted']   = Status::DELIVERY_ACCEPTED;
+            $params['in_transit'] = Status::DELIVERY_IN_TRANSIT;
+        } elseif (!empty($filters['status'])) {
             $where[] = 'd.status = :status';
             $params['status'] = $filters['status'];
         }
@@ -107,6 +120,22 @@ class AdminDelivery extends Model
             $counts[$row['status']] = (int) $row['total'];
         }
         return $counts;
+    }
+
+    /** How many deliveries this partner holds right now (Assigned, Accepted or In_transit). */
+    public function countActiveForPartner(int $partnerId): int
+    {
+        return (int) $this->fetchValue(
+            'SELECT COUNT(*) FROM deliveries
+              WHERE delivery_agent_id = :partner
+                AND status IN (:assigned, :accepted, :in_transit)',
+            [
+                'partner'    => $partnerId,
+                'assigned'   => Status::DELIVERY_ASSIGNED,
+                'accepted'   => Status::DELIVERY_ACCEPTED,
+                'in_transit' => Status::DELIVERY_IN_TRANSIT,
+            ]
+        );
     }
 
     /** Every Delivery Partner account (also Inactive ones, for the list filter). */

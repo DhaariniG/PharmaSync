@@ -33,6 +33,7 @@ require __DIR__ . '/_header.php';
 
 <div class="panel">
     <div class="panel-header"><h2>By status</h2></div>
+    <div class="ui-table-wrap">
     <table class="data-table report-table">
         <thead><tr><th>Status</th><th class="num">Deliveries</th><th>Share</th></tr></thead>
         <tbody>
@@ -49,10 +50,12 @@ require __DIR__ . '/_header.php';
             <tr><td>Total</td><td class="num"><?= (int) $t['deliveries'] ?></td><td></td></tr>
         </tfoot>
     </table>
+    </div>
 </div>
 
 <div class="panel section-gap">
     <div class="panel-header"><h2>By Delivery Partner</h2></div>
+    <div class="ui-table-wrap">
     <table class="data-table report-table">
         <thead>
             <tr>
@@ -93,6 +96,7 @@ require __DIR__ . '/_header.php';
             </tr>
         </tfoot>
     </table>
+    </div>
 </div>
 <p class="report-note">
     Success rate = Delivered &divide; (Delivered + Failed); deliveries still on the way are not counted.

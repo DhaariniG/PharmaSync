@@ -8,10 +8,10 @@ $adminInitials = strtoupper(substr($adminWords[0], 0, 1) . (count($adminWords) >
 $poPending     = (int) ($po_pending_count ?? 0);
 $unreadCount   = (int) ($unread_notifications ?? 0);
 ?>
-<aside class="sidebar">
+<div class="ui-scrim" data-ui-scrim></div>
+<aside class="sidebar" data-ui-sidebar>
   <div class="sidebar-brand">
-    <div class="brand-title">PharmaSync</div>
-    <div class="brand-sub">Admin Terminal</div>
+    <?php $brand_sub = 'Admin Terminal'; require APP_PATH . '/views/partials/brand.php'; ?>
   </div>
 
   <nav class="sidebar-nav">

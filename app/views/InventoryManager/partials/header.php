@@ -19,7 +19,7 @@ $page_css   = $page_css ?? '';
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>PharmaSync - Inventory Manager <?= e($page_title) ?></title>
 
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<?php require APP_PATH . '/views/partials/shared_head.php'; ?>
 
 <!-- Shared across all Inventory Manager screens -->
 <link rel="stylesheet" href="<?= role_css(Status::ROLE_INVENTORY_MANAGER, 'component/variables.css') ?>">

@@ -18,6 +18,7 @@ $active_page = $active_page ?? '';
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>PharmaSync - <?= e($page_title) ?></title>
+<?php require APP_PATH . '/views/partials/shared_head.php'; ?>
 <link rel="stylesheet" href="<?= e(asset('assets/css/DeliveryPartner/tokens.css')) ?>" />
 <link rel="stylesheet" href="<?= e(asset('assets/css/DeliveryPartner/chrome.css')) ?>" />
 <link rel="stylesheet" href="<?= e(asset('assets/css/DeliveryPartner/pages.css')) ?>" />

@@ -49,6 +49,7 @@ require __DIR__ . '/../partials/layout_top.php';
 
 <div class="panel section-gap">
     <div class="panel-header"><h2><i data-lucide="clipboard-list"></i> Recent Purchase Orders</h2></div>
+    <div class="ui-table-wrap">
     <table class="data-table">
         <thead>
             <tr>
@@ -80,6 +81,7 @@ require __DIR__ . '/../partials/layout_top.php';
             <?php endforeach; ?>
         </tbody>
     </table>
+    </div>
 </div>
 
 <?php require __DIR__ . '/../partials/layout_bottom.php'; ?>

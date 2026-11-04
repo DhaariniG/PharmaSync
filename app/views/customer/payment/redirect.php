@@ -12,6 +12,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>PharmaSync - Redirecting to PayHere</title>
+  <?php require APP_PATH . '/views/partials/shared_head.php'; ?>
   <style>
     body { font-family: Inter, Arial, sans-serif; font-size: 14px; background: #F5F5F5; color: #1f2937;
            display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; }

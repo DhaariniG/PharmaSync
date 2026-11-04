@@ -103,6 +103,13 @@ longer active".
 
 **Safety rules.** An Admin cannot deactivate their own account, a role never
 changes after creation, and the last active Admin can never be deactivated.
+A Delivery Partner holding a delivery in Assigned, Accepted or In_transit cannot
+be deactivated (`AdminDelivery::countActiveForPartner()`); the account page links
+to those deliveries on the Deliveries list ("Active" filter).
+
+**Refund due.** The Payments panel on the order detail shows any "Refund due"
+line a Pharmacist's reduction wrote in `payments.notes`. The Admin returns the
+money by hand: nothing in the project moves money.
 
 **Purchase order approval.** The Inventory Manager raises a PO (`Pending`).
 The Admin approves it or rejects it with a required reason, in **one
@@ -208,7 +215,7 @@ must still be Pending, audit logged). Nothing is deleted.
 | Account still Active on every request | `Controller::requireAuth()` -> `requireActiveAccount()` -> `User::currentStatus()` |
 | CSRF | `csrf_field()` in every form; `verifyCsrf()` first line of every POST action |
 | Account input (lengths, email unique, password 8+, licence unique, vehicle) | `AdminAccountController::store()` / `checkContactDetails()` |
-| "Cannot deactivate yourself / last Admin", "role cannot change" | `AdminAccountController::deactivate()` / `update()` |
+| "Cannot deactivate yourself / last Admin / partner with active deliveries", "role cannot change" | `AdminAccountController::deactivate()` / `update()` |
 | "PO must still be Pending" | `AdminPurchaseOrder::decide()`, inside the transaction with `FOR UPDATE` |
 | "Only Pending, Failed, Assigned or Accepted can be assigned", Active Delivery Partner only, order not closed | `AdminDelivery::assign()`, inside the transaction with `FOR UPDATE` |
 | "Only a Ready_for_dispatch Delivery order without a row" | `AdminDelivery::createPending()`, with `FOR UPDATE` on the order |
@@ -352,3 +359,13 @@ must still be Pending, audit logged). Nothing is deleted.
     `prescription_id = :qid`. "RX-12" or "#12" is turned into 12; text that
     is not a number becomes 0, which is never an id. The list and the count
     share the same WHERE, so the pages always match the rows.
+
+24. **Why can a Delivery Partner with active deliveries not be deactivated?**
+    Deactivating blocks login, so they could not finish or report those deliveries,
+    and an In_transit delivery cannot be re-assigned. The order would be stuck
+    with nobody able to move it.
+
+25. **Which statuses count as active, and how does the Admin find them?**
+    Assigned, Accepted and In_transit: a partner holds the parcel or the job.
+    Pending and Failed have nobody working on them. The account page links to
+    `/admin/deliveries?status=active&partner_id=<id>`, using the same list screen.

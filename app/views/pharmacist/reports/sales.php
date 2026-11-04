@@ -55,6 +55,7 @@ $methodTotal = $report ? $report['totals']['revenue'] : 0;
 
         <h4 class="report-section-title">Revenue by payment method</h4>
         <div class="table-responsive">
+            <div class="ui-table-wrap">
             <table class="custom-table">
                 <thead>
                     <tr><th>Payment method</th><th class="num">Sales</th><th class="num">Revenue</th><th>Share</th></tr>
@@ -83,10 +84,12 @@ $methodTotal = $report ? $report['totals']['revenue'] : 0;
                     </tr>
                 </tfoot>
             </table>
+            </div>
         </div>
 
         <h4 class="report-section-title">Top <?= PharmacistReport::TOP_LIMIT ?> medicines by quantity sold</h4>
         <div class="table-responsive">
+            <div class="ui-table-wrap">
             <table class="custom-table">
                 <thead>
                     <tr><th>#</th><th>Medicine</th><th class="num">Quantity sold</th><th class="num">Revenue</th></tr>
@@ -105,6 +108,7 @@ $methodTotal = $report ? $report['totals']['revenue'] : 0;
                     <?php endforeach; ?>
                 </tbody>
             </table>
+            </div>
         </div>
 
         <p class="report-note">

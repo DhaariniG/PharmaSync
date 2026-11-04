@@ -32,6 +32,12 @@ class PharmacistOrder extends Model
 
     public const NOTES_MAX = 1000;
 
+    /** payments.notes is VARCHAR(255). */
+    private const PAYMENT_NOTES_MAX = 255;
+
+    /** How a refund line starts in payments.notes; the order screens look for it. */
+    private const REFUND_PREFIX = 'Refund due:';
+
     /** Shown when an unpaid online order cannot start preparing. */
     public const UNPAID_MESSAGE = 'This online order has not been paid yet. Preparing can start once payment is Successful.';
 
@@ -157,6 +163,7 @@ class PharmacistOrder extends Model
             'SELECT o.*, u.full_name AS customer_name, u.phone AS customer_phone, u.email AS customer_email,
                     fm.name AS member_name, fm.relationship AS member_relationship,
                     p.payment_id, p.payment_method, p.payment_status, p.amount AS payment_amount,
+                    p.notes AS payment_notes,
                     p.collected_at, collector.full_name AS collected_by_name,
                     d.delivery_id, d.status AS delivery_status, partner.full_name AS partner_name,
                     rx.status AS prescription_status, rx.valid_until AS prescription_valid_until
@@ -288,11 +295,11 @@ class PharmacistOrder extends Model
         );
     }
 
-    /** The order's payment method and status, or null if it has no payment row. */
+    /** The order's latest payment row (id, method, status, notes), or null if it has none. */
     private function paymentOf(int $orderId): ?array
     {
         return $this->fetchOne(
-            'SELECT payment_method, payment_status FROM payments
+            'SELECT payment_id, payment_method, payment_status, notes FROM payments
               WHERE online_order_id = :id ORDER BY payment_id DESC LIMIT 1',
             ['id' => $orderId]
         );
@@ -544,8 +551,8 @@ class PharmacistOrder extends Model
      * Shortage: reduce or remove a line (before preparing)
      * ================================================================== */
 
-    /** subtotal, tax (TAX_RATE), total and the pending payment, from the lines. */
-    private function recomputeTotals(array $order): void
+    /** subtotal, tax (TAX_RATE), total and the pending payment, from the lines. Returns the new total. */
+    private function recomputeTotals(array $order): float
     {
         $subtotal = (float) $this->fetchValue(
             'SELECT COALESCE(SUM(subtotal), 0) FROM online_order_items WHERE order_id = :id',
@@ -563,6 +570,57 @@ class PharmacistOrder extends Model
             'UPDATE payments SET amount = :total WHERE online_order_id = :id AND payment_status = :pending',
             ['total' => $total, 'id' => (int) $order['order_id'], 'pending' => Status::PAYMENT_PENDING]
         );
+        return $total;
+    }
+
+    /**
+     * The order was already paid online and has just become cheaper, so the
+     * customer is owed the difference. Runs inside the caller's transaction.
+     * No money moves and the payment status stays Successful: the project has
+     * no refund call, so a person returns the money and this records how much.
+     * The refund is old total - new total, which includes the tax on the
+     * removed quantity, because the customer paid that tax too.
+     */
+    private function flagRefundIfPaid(array $order, float $newTotal): void
+    {
+        $payment = $this->paymentOf((int) $order['order_id']);
+        if ($payment === null
+            || $payment['payment_status'] !== Status::PAYMENT_SUCCESSFUL
+            || $payment['payment_method'] === Status::PAY_CASH) {
+            return;
+        }
+
+        $amount = number_format((float) $order['total_amount'] - $newTotal, 2, '.', '');
+        $notes  = trim(($payment['notes'] ?? '') . "\n" . self::REFUND_PREFIX . ' LKR ' . $amount . ', to be returned manually');
+
+        // Non-strict MySQL would silently cut a longer text, losing a refund.
+        if (mb_strlen($notes) > self::PAYMENT_NOTES_MAX) {
+            throw new RuntimeException('The payment notes are full, so this refund cannot be recorded. Nothing was changed.');
+        }
+
+        $this->exec(
+            'UPDATE payments SET notes = :notes WHERE payment_id = :id',
+            ['notes' => $notes, 'id' => (int) $payment['payment_id']]
+        );
+        $this->tellCustomer($order, 'Refund for order ' . $order['order_reference'],
+            'Part of your order could not be supplied. LKR ' . $amount . ' will be refunded manually.');
+        (new AuditLog())->record(Status::ACTION_UPDATE, Status::MODULE_ORDER,
+            'Refund due on order ' . $order['order_reference'] . ': LKR ' . $amount . ', to be returned manually');
+    }
+
+    /**
+     * The "Refund due" lines from a payment's notes, for the order screens.
+     * Other notes (such as the sandbox note) are left out.
+     */
+    public static function refundDueLines(?string $notes): array
+    {
+        $lines = [];
+        foreach (explode("\n", (string) $notes) as $line) {
+            if (strpos($line, self::REFUND_PREFIX) === 0) {
+                $lines[] = $line;
+            }
+        }
+        return $lines;
     }
 
     /** The line, checked to belong to the order and to be unallocated. */
@@ -598,7 +656,7 @@ class PharmacistOrder extends Model
                 'UPDATE online_order_items SET quantity = :qty, subtotal = :subtotal WHERE item_id = :item',
                 ['qty' => $newQuantity, 'subtotal' => round($newQuantity * (float) $line['unit_price'], 2), 'item' => $itemId]
             );
-            $this->recomputeTotals($order);
+            $this->flagRefundIfPaid($order, $this->recomputeTotals($order));
 
             $text = $line['medicine_name'] . ' reduced from ' . $line['quantity'] . ' to ' . $newQuantity . ' (not enough stock)';
             $this->tellCustomer($order, 'Order ' . $order['order_reference'] . ' changed', $text . '. Your total was updated.');
@@ -622,7 +680,7 @@ class PharmacistOrder extends Model
             }
 
             $this->exec('DELETE FROM online_order_items WHERE item_id = :item', ['item' => $itemId]);
-            $this->recomputeTotals($order);
+            $this->flagRefundIfPaid($order, $this->recomputeTotals($order));
 
             $text = $line['medicine_name'] . ' removed (not enough stock)';
             $this->tellCustomer($order, 'Order ' . $order['order_reference'] . ' changed', $text . '. Your total was updated.');

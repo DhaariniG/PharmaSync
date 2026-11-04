@@ -41,6 +41,7 @@ require __DIR__ . '/../partials/layout_top.php';
     <div>
         <section class="panel">
             <div class="panel-header"><h2><i data-lucide="pill"></i> Items</h2></div>
+            <div class="ui-table-wrap">
             <table class="data-table">
                 <thead>
                     <tr><th>Medicine</th><th>Batch</th><th>Qty</th><th>Unit Price</th><th>Subtotal</th></tr>
@@ -70,6 +71,7 @@ require __DIR__ . '/../partials/layout_top.php';
                     <?php endforeach; ?>
                 </tbody>
             </table>
+            </div>
             <div class="detail-section totals">
                 <div class="detail-row"><span class="k">Items</span><span class="v"><?= money($itemsTotal) ?></span></div>
                 <div class="detail-row"><span class="k">Subtotal (order)</span><span class="v"><?= money($order['subtotal']) ?></span></div>
@@ -81,6 +83,7 @@ require __DIR__ . '/../partials/layout_top.php';
 
         <section class="panel section-gap">
             <div class="panel-header"><h2><i data-lucide="credit-card"></i> Payments</h2></div>
+            <div class="ui-table-wrap">
             <table class="data-table">
                 <thead>
                     <tr><th>Date</th><th>Method</th><th>Reference</th><th>Amount</th><th>Status</th><th>Collected</th></tr>
@@ -108,6 +111,12 @@ require __DIR__ . '/../partials/layout_top.php';
                     <?php endforeach; ?>
                 </tbody>
             </table>
+            </div>
+            <?php foreach ($payments as $payment): ?>
+                <?php foreach (PharmacistOrder::refundDueLines($payment['notes']) as $refundLine): ?>
+                    <p class="refund-due"><b><?= e($refundLine) ?></b></p>
+                <?php endforeach; ?>
+            <?php endforeach; ?>
         </section>
     </div>
 

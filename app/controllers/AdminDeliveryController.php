@@ -20,7 +20,7 @@ class AdminDeliveryController extends AdminBaseController
 
         $status  = $this->text('status');
         $filters = [
-            'status'     => in_array($status, Status::DELIVERY_STATUSES, true) ? $status : '',
+            'status'     => in_array($status, Status::DELIVERY_STATUSES, true) || $status === AdminDelivery::FILTER_ACTIVE ? $status : '',
             'partner_id' => (int) $this->text('partner_id') ?: '',
             'date_from'  => $this->dateInput('date_from'),
             'date_to'    => $this->dateInput('date_to'),
@@ -35,7 +35,8 @@ class AdminDeliveryController extends AdminBaseController
         $this->render('deliveries/index', [
             'deliveries'    => $model->list($filters, $perPage, ($page - 1) * $perPage),
             'counts'        => $model->countsByStatus(),
-            'partners'      => $model->partnerOptions(),
+            'active_count'  => $model->count(['status' => AdminDelivery::FILTER_ACTIVE, 'partner_id' => $filters['partner_id']]),
+            'partners'     => $model->partnerOptions(),
             'missing_count' => count($model->ordersWithoutDelivery()),
             'filters'       => $filters,
             'statuses'      => Status::DELIVERY_STATUSES,

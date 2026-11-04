@@ -1,0 +1,60 @@
+/* =====================================================================
+   PharmaSync design tokens (docs/UI_STANDARD.md, section 1).
+   The one place in the project where a colour or size value is written.
+   Every name starts with --ui- because several modules already define
+   --color-bg, --color-border and --shadow-card with different values.
+   ===================================================================== */
+
+:root {
+  /* Brand (CLAUDE.md section 4) */
+  --ui-primary: #17E9E1;          /* accent: focus ring, the one hero action */
+  --ui-secondary: #008B8B;        /* main colour: buttons, active sidebar item */
+  --ui-secondary-dark: #006D6D;   /* hover, and teal TEXT on white */
+  --ui-secondary-light: #E0F5F5;  /* soft teal backgrounds */
+
+  /* Surfaces and text */
+  --ui-bg: #F5F5F5;
+  --ui-surface: #FFFFFF;
+  --ui-border: #E2E8F0;
+  --ui-border-strong: #CBD5E1;    /* inputs */
+  --ui-text: #111827;
+  --ui-text-muted: #5B6472;
+  --ui-on-primary: #0F172A;       /* text on --ui-primary */
+  --ui-on-secondary: #FFFFFF;     /* text on --ui-secondary */
+
+  /* Status: each tone is one background and one text colour */
+  --ui-success-bg: #DCFCE7;  --ui-success-text: #166534;
+  --ui-warning-bg: #FEF3C7;  --ui-warning-text: #92400E;
+  --ui-danger-bg:  #FEE2E2;  --ui-danger-text:  #991B1B;
+  --ui-info-bg:    #DBEAFE;  --ui-info-text:    #1D4ED8;
+  --ui-progress-bg:#E0F5F5;  --ui-progress-text:#006D6D;
+  --ui-neutral-bg: #F1F5F9;  --ui-neutral-text: #475569;
+  --ui-danger: #DC2626;      /* solid danger button */
+
+  /* Font: only these four sizes */
+  --ui-font: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --ui-text-h1: 28px;
+  --ui-text-h2: 18px;
+  --ui-text-body: 14px;
+  --ui-text-small: 12px;
+
+  /* Spacing */
+  --ui-space-1: 4px;   --ui-space-2: 8px;   --ui-space-3: 12px;
+  --ui-space-4: 16px;  --ui-space-5: 24px;  --ui-space-6: 32px;
+
+  /* Radius */
+  --ui-radius-sm: 6px;     /* badges in tables, small controls */
+  --ui-radius-md: 8px;     /* buttons, inputs, flash messages */
+  --ui-radius-lg: 12px;    /* cards */
+  --ui-radius-pill: 999px; /* status badges */
+
+  /* Shadow */
+  --ui-shadow-card: 0 1px 2px rgba(16, 24, 40, .04), 0 1px 3px rgba(16, 24, 40, .06);
+  --ui-shadow-pop:  0 4px 12px rgba(0, 0, 0, .10);   /* dropdowns */
+  --ui-shadow-modal: 0 24px 60px rgba(15, 23, 42, .22);
+  --ui-overlay: rgba(15, 23, 42, .45);               /* behind a modal or open drawer */
+
+  /* Layout */
+  --ui-sidebar-width: 260px;
+  --ui-topbar-height: 64px;
+}

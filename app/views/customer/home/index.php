@@ -28,6 +28,7 @@ $homeSections = [
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>PharmaSync Pharmacy - medicines, prescriptions and delivery in Colombo</title>
     <meta name="description" content="Browse medicines, upload a prescription for a pharmacist to check, and get it delivered or ready for pickup at <?= e(STORE_ADDRESS) ?>.">
+    <?php require APP_PATH . '/views/partials/shared_head.php'; ?>
     <link rel="stylesheet" href="<?= role_css(Status::ROLE_CUSTOMER, 'style.css') ?>">
     <link rel="stylesheet" href="<?= role_css(Status::ROLE_CUSTOMER, 'landing.css') ?>">
 </head>

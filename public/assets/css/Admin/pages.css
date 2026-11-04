@@ -80,6 +80,8 @@
 
 /* ============ Shared: detail pages ============ */
 .detail-grid { display:grid; grid-template-columns: 2fr 1fr; gap:20px; align-items:start; }
+/* min-width: 0 keeps both columns inside the page; a wide table scrolls inside its .ui-table-wrap. */
+.detail-grid > * { min-width: 0; }
 .detail-header { display:flex; align-items:center; gap:16px; padding:24px 28px; border-bottom:1px solid var(--ink-200); }
 .detail-header .avatar { width:54px; height:54px; font-size:17px; }
 .detail-header h2 { margin:0; font-size:19px; }

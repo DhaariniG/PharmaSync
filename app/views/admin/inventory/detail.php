@@ -40,6 +40,7 @@ require __DIR__ . '/../partials/layout_top.php';
 
 <div class="panel">
     <div class="panel-header"><h2><i data-lucide="package"></i> Batches</h2></div>
+    <div class="ui-table-wrap">
     <table class="data-table">
         <thead>
             <tr>
@@ -69,10 +70,12 @@ require __DIR__ . '/../partials/layout_top.php';
             <?php endforeach; ?>
         </tbody>
     </table>
+    </div>
 </div>
 
 <div class="panel section-gap">
     <div class="panel-header"><h2><i data-lucide="shuffle"></i> Recent Stock Movements</h2></div>
+    <div class="ui-table-wrap">
     <table class="data-table">
         <thead>
             <tr>
@@ -103,6 +106,7 @@ require __DIR__ . '/../partials/layout_top.php';
             <?php endforeach; ?>
         </tbody>
     </table>
+    </div>
 </div>
 
 <p class="readonly-note">View only. Stock and batches are managed by the Inventory Manager.</p>

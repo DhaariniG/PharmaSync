@@ -3,10 +3,10 @@
 // $active_page is set by the controller and decides which link is highlighted.
 $active_page = $active_page ?? '';
 ?>
-<aside class="sidebar">
+<div class="ui-scrim" data-ui-scrim></div>
+<aside class="sidebar" data-ui-sidebar>
     <div class="logo-area">
-        <h1>PharmaSync</h1>
-        <p>Pharmacist Portal</p>
+        <?php $brand_sub = 'Pharmacist Portal'; require APP_PATH . '/views/partials/brand.php'; ?>
     </div>
 
     <nav class="nav-links">

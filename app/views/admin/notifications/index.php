@@ -22,6 +22,7 @@ require __DIR__ . '/../partials/layout_top.php';
 </div>
 
 <div class="panel">
+    <div class="ui-table-wrap">
     <table class="data-table">
         <thead>
             <tr><th>Message</th><th>Received</th><th></th></tr>
@@ -50,6 +51,7 @@ require __DIR__ . '/../partials/layout_top.php';
             <?php endforeach; ?>
         </tbody>
     </table>
+    </div>
 
     <?php
     $shown   = count($notifications);

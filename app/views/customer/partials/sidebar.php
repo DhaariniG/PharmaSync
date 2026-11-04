@@ -21,13 +21,12 @@ if (!$__user) {
     $__navItems = array_values(array_filter($__navItems, fn($i) => empty($i['guestOnly'])));
 }
 ?>
-<div class="ps-sidebar-backdrop" id="psSidebarBackdrop"></div>
-<aside class="ps-sidebar" id="psSidebar">
+<div class="ps-sidebar-backdrop" id="psSidebarBackdrop" data-ui-own-scrim></div>
+<aside class="ps-sidebar" id="psSidebar" data-ui-own-drawer>
   <div class="brand-block">
     <a href="<?= url('/') ?>" class="nounderline">
-      <div class="brand"><?= icon('pill', 'me-1') ?> Pharmasync</div>
+      <?php $brand_sub = 'Customer Portal'; require APP_PATH . '/views/partials/brand.php'; ?>
     </a>
-    <div class="sub">Customer Portal</div>
   </div>
 
   <nav class="ps-nav">

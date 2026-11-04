@@ -3,10 +3,10 @@
 // $active_page is set by the controller and decides which link is highlighted.
 $active_page = $active_page ?? '';
 ?>
-<aside class="sidebar">
+<div class="ui-scrim" data-ui-scrim></div>
+<aside class="sidebar" data-ui-sidebar>
     <div class="sidebar-brand">
-        <?= icon('plus', 'material-symbols-outlined') ?>
-        <span class="sidebar-brand-text">PharmaSync</span>
+        <?php $brand_sub = 'Inventory Manager'; require APP_PATH . '/views/partials/brand.php'; ?>
     </div>
     <nav class="sidebar-nav">
         <a href="<?= url('/InventoryManager/dashboard') ?>" class="nav-link <?= $active_page === 'dashboard' ? 'active' : '' ?>">

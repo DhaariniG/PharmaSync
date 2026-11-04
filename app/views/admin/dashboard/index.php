@@ -94,6 +94,7 @@ require __DIR__ . '/../partials/layout_top.php';
             <h2><i data-lucide="clock"></i> Recent orders</h2>
             <a class="panel-link" href="<?= url('/admin/orders') ?>">All orders</a>
         </div>
+        <div class="ui-table-wrap">
         <table class="data-table">
             <thead><tr><th>Order</th><th>Customer</th><th>Total</th><th>Status</th></tr></thead>
             <tbody>
@@ -113,6 +114,7 @@ require __DIR__ . '/../partials/layout_top.php';
                 <?php endforeach; ?>
             </tbody>
         </table>
+        </div>
     </section>
 
     <section class="panel">
@@ -120,6 +122,7 @@ require __DIR__ . '/../partials/layout_top.php';
             <h2><i data-lucide="scroll-text"></i> Recent activity</h2>
             <a class="panel-link" href="<?= url('/admin/audit-logs') ?>">Audit Logs</a>
         </div>
+        <div class="ui-table-wrap">
         <table class="data-table">
             <thead><tr><th>When</th><th>Who</th><th>What</th></tr></thead>
             <tbody>
@@ -135,6 +138,7 @@ require __DIR__ . '/../partials/layout_top.php';
                 <?php endforeach; ?>
             </tbody>
         </table>
+        </div>
     </section>
 </div>
 

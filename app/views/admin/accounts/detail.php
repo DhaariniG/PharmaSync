@@ -4,7 +4,7 @@
  * With $editing the contact details become an edit form (staff and Admin
  * accounts only). The role is shown but can never be changed.
  *
- * Variables: $account, $editing, $errors, $is_self
+ * Variables: $account, $editing, $errors, $is_self, $active_deliveries
  */
 $fieldError = function (string $field) use ($errors): string {
     return isset($errors[$field]) ? '<span class="field-error">' . e($errors[$field]) . '</span>' : '';
@@ -90,6 +90,10 @@ require __DIR__ . '/../partials/layout_top.php';
             <div class="detail-row"><span class="k">Vehicle</span><span class="v"><?= e(str_replace('_', ' ', $account['vehicle_type'] ?? '-')) ?></span></div>
             <div class="detail-row"><span class="k">Vehicle number</span><span class="v"><?= e($account['vehicle_number'] ?? '-') ?></span></div>
             <div class="detail-row"><span class="k">Availability</span><span class="v"><?= e(str_replace('_', ' ', $account['availability_status'] ?? '-')) ?></span></div>
+            <div class="detail-row">
+                <span class="k">Active deliveries</span>
+                <span class="v"><a href="<?= url('/admin/deliveries?status=' . AdminDelivery::FILTER_ACTIVE . '&partner_id=' . $id) ?>"><?= (int) $active_deliveries ?> (view)</a></span>
+            </div>
         </div>
         <?php elseif ($isCustomer): ?>
         <div class="detail-section">

@@ -48,6 +48,7 @@ $value = function ($itemId, string $field) use ($lines): string {
         <form class="form-card" method="post" action="<?= url('/InventoryManager/purchase-orders/' . (int) $order['purchase_id'] . '/receive') ?>">
             <?= csrf_field() ?>
 
+            <div class="ui-table-wrap">
             <table class="receive-table">
                 <thead>
                     <tr>
@@ -98,6 +99,7 @@ $value = function ($itemId, string $field) use ($lines): string {
                     <?php endforeach; ?>
                 </tbody>
             </table>
+            </div>
 
             <p class="field-hint">
                 Full receipt only: saving adds every batch above, logs the stock as received against

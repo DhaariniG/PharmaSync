@@ -17,6 +17,7 @@ require __DIR__ . '/_header.php';
 
 <div class="panel">
     <div class="panel-header"><h2>Per user</h2></div>
+    <div class="ui-table-wrap">
     <table class="data-table report-table">
         <thead>
             <tr>
@@ -51,10 +52,12 @@ require __DIR__ . '/_header.php';
             </tr>
         </tfoot>
     </table>
+    </div>
 </div>
 
 <div class="panel section-gap">
     <div class="panel-header"><h2>Per module</h2></div>
+    <div class="ui-table-wrap">
     <table class="data-table report-table">
         <thead>
             <tr><th>Module</th><th class="num">Users</th><th class="num">Actions</th><th>Share</th></tr>
@@ -77,6 +80,7 @@ require __DIR__ . '/_header.php';
             <tr><td>Total</td><td></td><td class="num"><?= (int) $t['actions'] ?></td><td></td></tr>
         </tfoot>
     </table>
+    </div>
 </div>
 <p class="report-note">From the audit log. Opening this report also writes one audit row, so it counts itself.</p>
 

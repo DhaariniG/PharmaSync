@@ -44,6 +44,7 @@ $cards = [
         <p class="db-empty">No online orders yet.</p>
     <?php else: ?>
         <div class="table-wrapper">
+            <div class="ui-table-wrap">
             <table>
                 <thead><tr><th>Reference</th><th>Customer</th><th>Type</th><th>Total</th><th>Status</th><th>Placed</th></tr></thead>
                 <tbody>
@@ -59,6 +60,7 @@ $cards = [
                     <?php endforeach; ?>
                 </tbody>
             </table>
+            </div>
         </div>
     <?php endif; ?>
 </div>

@@ -13,6 +13,7 @@ $o = $order;
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Invoice <?= e($o['order_reference']) ?> - PharmaSync</title>
+    <?php require APP_PATH . '/views/partials/shared_head.php'; ?>
     <link rel="stylesheet" href="<?= e(role_css(Status::ROLE_PHARMACIST, 'invoice.css')) ?>">
 </head>
 <body>
@@ -45,6 +46,7 @@ $o = $order;
         <tr><th>Payment</th><td><?= e(($o['payment_method'] ?? 'No payment recorded') . ' - ' . ($o['payment_status'] ?? '')) ?><?= $o['collected_at'] !== null ? ', collected ' . e(dt($o['collected_at'])) : '' ?></td></tr>
     </table>
 
+    <div class="ui-table-wrap">
     <table class="invoice-items">
         <thead>
             <tr><th>Medicine</th><th>Batch</th><th>Expiry</th><th class="num">Qty</th><th class="num">Unit price</th><th class="num">Amount</th></tr>
@@ -68,6 +70,7 @@ $o = $order;
             <tr class="total"><td colspan="5">Total</td><td class="num"><?= e(money($o['total_amount'])) ?></td></tr>
         </tfoot>
     </table>
+    </div>
 
     <p class="invoice-foot">Thank you for choosing PharmaSync.</p>
 </div>

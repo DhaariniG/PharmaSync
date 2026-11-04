@@ -29,3 +29,6 @@
 .issue { padding: 10px 0; border-bottom: 1px solid var(--ink-100); font-size: 13px; }
 .issue:last-child { border-bottom: none; }
 .issue .u-sub { display: block; margin: 2px 0 4px; }
+
+/* "Refund due" lines under the Payments table. */
+.refund-due { margin: 10px 20px; color: #92400e; font-size: 13px; }

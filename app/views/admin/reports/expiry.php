@@ -22,6 +22,7 @@ require __DIR__ . '/_header.php';
 </form>
 
 <div class="panel">
+    <div class="ui-table-wrap">
     <table class="data-table report-table">
         <thead>
             <tr>
@@ -60,6 +61,7 @@ require __DIR__ . '/_header.php';
             </tr>
         </tfoot>
     </table>
+    </div>
 </div>
 <p class="report-note">Value at risk = quantity &times; purchase price. Only batches that still hold stock are listed.</p>
 

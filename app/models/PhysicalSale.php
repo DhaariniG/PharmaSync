@@ -162,7 +162,10 @@ class PhysicalSale extends Model
             $this->insertRow([
                 'physical_order_id' => $orderId,
                 'payment_method'    => $paymentMethod,
+                // The pharmacist took the money at the counter, now. NOW() comes
+                // from the database, so it uses the same clock as payment_date.
                 'collected_by'      => $pharmacistId,
+                'collected_at'      => $this->fetchValue('SELECT NOW()'),
                 'amount'            => $total,
                 'payment_status'    => Status::PAYMENT_SUCCESSFUL,
             ], 'payments');

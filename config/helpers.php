@@ -235,3 +235,87 @@ if (!function_exists('medicine_image')) {
         return asset('assets/images/medicines/' . rawurlencode($filename));
     }
 }
+
+/* ==========================================================================
+   Status badges (docs/UI_STANDARD.md, section 2)
+   ========================================================================== */
+
+if (!function_exists('status_badge_tone')) {
+    /**
+     * Which colour a status gets: success, warning, danger, info, progress or
+     * neutral. Null if it is not a known status. This is the one place that
+     * decides, so the same word is the same colour on every screen. The word
+     * alone is enough: "Pending" means the same thing for an order or a batch.
+     */
+    function status_badge_tone(string $status): ?string
+    {
+        static $tones = null;
+
+        if ($tones === null) {
+            $groups = [
+                // Someone must act.
+                'warning' => [
+                    Status::ORDER_PENDING_REVIEW, Status::DELIVERY_PENDING, Status::PAYMENT_PENDING,
+                    Status::RX_PENDING, Status::RX_ITEM_PENDING, Status::RX_ITEM_AWAITING_RESTOCK,
+                    Status::SUBSTITUTE_PENDING, Status::SUBSTITUTE_WAIT_FOR_RESTOCK, Status::PO_PENDING,
+                    Status::REQUEST_PENDING, Status::FEEDBACK_PENDING, Status::SEVERITY_MODERATE,
+                ],
+                // Decided, not started.
+                'info' => [
+                    Status::ORDER_APPROVED, Status::DELIVERY_ASSIGNED, Status::DELIVERY_ACCEPTED,
+                    Status::RX_APPROVED, Status::RX_ITEM_SUBSTITUTE_SUGGESTED, Status::RX_ITEM_SUBSTITUTE_APPROVED,
+                    Status::SUBSTITUTE_APPROVED, Status::PO_APPROVED,
+                ],
+                // Moving through the flow.
+                'progress' => [
+                    Status::ORDER_PREPARING, Status::ORDER_READY_FOR_DISPATCH, Status::ORDER_READY_FOR_PICKUP,
+                    Status::ORDER_DISPATCHED, Status::DELIVERY_IN_TRANSIT, Status::RX_PREPARED,
+                ],
+                // Finished well, or healthy.
+                'success' => [
+                    Status::ORDER_DELIVERED, Status::ORDER_COMPLETED, Status::DELIVERY_DELIVERED,
+                    Status::PAYMENT_SUCCESSFUL, Status::RX_ITEM_AVAILABLE, Status::PO_RECEIVED,
+                    Status::BATCH_AVAILABLE, Status::MEDICINE_ACTIVE, Status::USER_ACTIVE,
+                    Status::SUPPLIER_ACTIVE, Status::REQUEST_RESOLVED, Status::FEEDBACK_RESOLVED,
+                ],
+                // Failed or refused.
+                'danger' => [
+                    Status::ORDER_REJECTED, Status::DELIVERY_FAILED, Status::PAYMENT_FAILED,
+                    Status::RX_REJECTED, Status::PO_REJECTED, Status::BATCH_EXPIRED,
+                    Status::USER_SUSPENDED, Status::SEVERITY_HIGH, Status::SEVERITY_CRITICAL,
+                ],
+                // Stopped, or out of use.
+                'neutral' => [
+                    Status::ORDER_CANCELLED, Status::PAYMENT_REFUNDED, Status::PO_CANCELLED,
+                    Status::BATCH_DEPLETED, Status::MEDICINE_INACTIVE, Status::MEDICINE_DISCONTINUED,
+                    Status::USER_INACTIVE, Status::SUPPLIER_INACTIVE, Status::SEVERITY_LOW,
+                ],
+            ];
+
+            $tones = [];
+            foreach ($groups as $tone => $statuses) {
+                foreach ($statuses as $value) {
+                    $tones[$value] = $tone;
+                }
+            }
+        }
+
+        return $tones[$status] ?? null;
+    }
+}
+
+if (!function_exists('status_badge')) {
+    /**
+     * A status as a coloured badge. Print it with <?= status_badge($order['status']) ?>
+     * The label is the status with underscores as spaces, unless a friendlier
+     * word is given (the customer sees "On the way" for Dispatched). Anything
+     * that is not a known status, such as a stock movement type, is neutral.
+     */
+    function status_badge(string $status, ?string $label = null): string
+    {
+        $tone = status_badge_tone($status) ?? 'neutral';
+        $text = $label ?? str_replace('_', ' ', $status);
+
+        return '<span class="ui-badge ui-badge-' . $tone . '">' . e($text) . '</span>';
+    }
+}

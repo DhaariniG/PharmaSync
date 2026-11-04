@@ -21,6 +21,7 @@ $auth  = '/' . AUTH_SLUG;
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title><?= $mode === 'register' ? 'Create Account' : 'Log In' ?> - PharmaSync</title>
+    <?php require APP_PATH . '/views/partials/shared_head.php'; ?>
     <link rel="stylesheet" href="<?= asset('assets/css/Authentication/login.css') ?>">
 </head>
 <body>
@@ -30,8 +31,7 @@ $auth  = '/' . AUTH_SLUG;
     <aside class="hero-sidebar">
         <div class="hero-content">
             <div class="brand-header">
-                <div class="logo-box"><?= icon('plus') ?></div>
-                <span class="brand-name">PharmaSync</span>
+                <?php $brand_dark = true; require APP_PATH . '/views/partials/brand.php'; $brand_dark = false; ?>
             </div>
 
             <h1 class="hero-title">Digital Pharmacy<br>Management System</h1>
@@ -53,7 +53,7 @@ $auth  = '/' . AUTH_SLUG;
     <main class="auth-workspace">
         <div class="auth-container">
 
-            <div class="mobile-logo"><?= icon('plus') ?><h2>PharmaSync</h2></div>
+            <div class="mobile-logo"><?php require APP_PATH . '/views/partials/brand.php'; ?></div>
 
             <?php foreach ($flash as $type => $message): ?>
                 <div class="alert alert-<?= $type === 'success' ? 'success' : 'danger' ?>" role="alert"><?= e($message) ?></div>

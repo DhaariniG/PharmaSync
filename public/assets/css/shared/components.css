@@ -1,0 +1,321 @@
+/* =====================================================================
+   PharmaSync shared components (docs/UI_STANDARD.md, section 2).
+
+   Part 1 holds every ui- class. Nothing here touches a screen until its
+   view uses the class, so loading this file changes no existing screen.
+
+   Part 2 is the phone shell. It is the only part that names old module
+   classes such as .sidebar, and it applies only at 768 px and below.
+
+   No colour or size is written here: everything comes from tokens.css.
+   ===================================================================== */
+
+/* ---------- Page shell ---------- */
+.ui-shell { display: grid; grid-template-columns: var(--ui-sidebar-width) 1fr; min-height: 100vh; }
+.ui-sidebar {
+  position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column;
+  padding: var(--ui-space-5) var(--ui-space-4);
+  background: var(--ui-surface); border-right: 1px solid var(--ui-border);
+}
+.ui-sidebar-brand { padding: 0 var(--ui-space-3) var(--ui-space-5); }
+.ui-nav-link {
+  display: flex; align-items: center; gap: var(--ui-space-3);
+  padding: var(--ui-space-2) var(--ui-space-3); border-radius: var(--ui-radius-md);
+  font-size: var(--ui-text-body); color: var(--ui-text-muted); text-decoration: none;
+}
+.ui-nav-link svg { width: 18px; height: 18px; flex-shrink: 0; }
+.ui-nav-link:hover { background: var(--ui-neutral-bg); }
+.ui-nav-link.is-active { background: var(--ui-secondary); color: var(--ui-on-secondary); font-weight: 600; }
+.ui-nav-count {
+  margin-left: auto; min-width: 20px; padding: 0 var(--ui-space-2); border-radius: var(--ui-radius-pill);
+  background: var(--ui-warning-bg); color: var(--ui-warning-text);
+  font-size: var(--ui-text-small); font-weight: 600; text-align: center;
+}
+.ui-topbar {
+  display: flex; align-items: center; gap: var(--ui-space-4);
+  height: var(--ui-topbar-height); padding: 0 var(--ui-space-5);
+  background: var(--ui-surface); border-bottom: 1px solid var(--ui-border);
+}
+.ui-bell { position: relative; display: inline-flex; padding: var(--ui-space-2); color: var(--ui-text-muted); }
+.ui-bell svg { width: 20px; height: 20px; }
+.ui-bell-count {
+  position: absolute; top: 0; right: 0; min-width: 16px; padding: 0 var(--ui-space-1);
+  border-radius: var(--ui-radius-pill); background: var(--ui-danger); color: var(--ui-on-secondary);
+  font-size: var(--ui-text-small); font-weight: 600; line-height: 16px; text-align: center;
+}
+.ui-user { display: flex; align-items: center; gap: var(--ui-space-2); color: var(--ui-text); text-decoration: none; }
+.ui-user-avatar {
+  display: flex; align-items: center; justify-content: center; width: 34px; height: 34px;
+  border-radius: 50%; background: var(--ui-secondary-light); color: var(--ui-secondary-dark);
+  font-size: var(--ui-text-small); font-weight: 600;
+}
+.ui-user-name { font-size: var(--ui-text-body); font-weight: 600; }
+.ui-user-role { font-size: var(--ui-text-small); color: var(--ui-text-muted); }
+.ui-main { padding: var(--ui-space-5); }
+
+/* ---------- Brand (partials/brand.php) ---------- */
+.ui-brand { display: flex; align-items: center; gap: var(--ui-space-2); font-family: var(--ui-font); text-decoration: none; }
+.ui-brand-logo {
+  display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+  width: 32px; height: 32px; border-radius: var(--ui-radius-md);
+  background: var(--ui-secondary); color: var(--ui-on-secondary);
+}
+.ui-brand-logo svg { width: 20px; height: 20px; font-size: 20px; }
+.ui-brand-text { display: flex; flex-direction: column; }
+.ui-brand-name { font-size: var(--ui-text-h2); font-weight: 700; line-height: 1.2; color: var(--ui-secondary-dark); }
+.ui-brand-sub { font-size: var(--ui-text-small); line-height: 1.3; color: var(--ui-text-muted); }
+/* On a dark panel (the login page). */
+.ui-brand-dark .ui-brand-logo { background: var(--ui-primary); color: var(--ui-on-primary); }
+.ui-brand-dark .ui-brand-name { color: var(--ui-on-secondary); }
+
+/* ---------- Sidebar toggle (partials/sidebar_toggle.php). Hidden on desktop. ---------- */
+.ui-hamburger {
+  display: none; align-items: center; justify-content: center; flex-shrink: 0;
+  width: 40px; height: 40px; padding: 0; border: 0; border-radius: var(--ui-radius-md);
+  background: none; color: var(--ui-text); cursor: pointer;
+}
+.ui-hamburger svg { width: 24px; height: 24px; font-size: 24px; }
+.ui-hamburger:hover { background: var(--ui-neutral-bg); }
+.ui-scrim { display: none; }
+
+/* ---------- Page header ---------- */
+.ui-page-head {
+  display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between;
+  gap: var(--ui-space-4); margin-bottom: var(--ui-space-5);
+}
+.ui-page-title { margin: 0; font-size: var(--ui-text-h1); font-weight: 700; color: var(--ui-text); }
+.ui-page-sub { margin: var(--ui-space-1) 0 0; font-size: var(--ui-text-body); color: var(--ui-text-muted); }
+.ui-page-actions { display: flex; flex-wrap: wrap; gap: var(--ui-space-2); }
+
+/* ---------- Buttons ---------- */
+.ui-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--ui-space-2);
+  padding: var(--ui-space-2) var(--ui-space-4); border: 1px solid transparent; border-radius: var(--ui-radius-md);
+  font-family: inherit; font-size: var(--ui-text-body); font-weight: 600; line-height: 1.5;
+  text-decoration: none; white-space: nowrap; cursor: pointer;
+}
+.ui-btn svg { width: 16px; height: 16px; }
+.ui-btn:focus-visible { outline: 2px solid var(--ui-primary); outline-offset: 2px; }
+.ui-btn-primary { background: var(--ui-secondary); border-color: var(--ui-secondary); color: var(--ui-on-secondary); }
+.ui-btn-primary:hover { background: var(--ui-secondary-dark); border-color: var(--ui-secondary-dark); }
+.ui-btn-secondary { background: var(--ui-surface); border-color: var(--ui-border-strong); color: var(--ui-text); }
+.ui-btn-secondary:hover { background: var(--ui-neutral-bg); }
+.ui-btn-danger { background: var(--ui-surface); border-color: var(--ui-danger-text); color: var(--ui-danger-text); }
+.ui-btn-danger:hover { background: var(--ui-danger-bg); }
+.ui-btn-danger-solid { background: var(--ui-danger); border-color: var(--ui-danger); color: var(--ui-on-secondary); }
+.ui-btn-danger-solid:hover { filter: brightness(.92); }
+.ui-btn-accent { background: var(--ui-primary); border-color: var(--ui-primary); color: var(--ui-on-primary); }
+.ui-btn-accent:hover { filter: brightness(.92); }
+.ui-btn-sm { padding: var(--ui-space-1) var(--ui-space-3); font-size: var(--ui-text-small); }
+.ui-btn-icon {
+  width: 32px; height: 32px; padding: 0; background: var(--ui-surface);
+  border-color: var(--ui-border); color: var(--ui-text-muted);
+}
+.ui-btn-icon:hover { background: var(--ui-neutral-bg); }
+
+/* ---------- Tables ---------- */
+/* Scrolling only, with no card look, so wrapping an old table changes nothing
+   on desktop. A migrated table sits inside a .ui-card for the white card. */
+.ui-table-wrap { width: 100%; max-width: 100%; overflow-x: auto; }
+.ui-table { width: 100%; border-collapse: collapse; font-size: var(--ui-text-body); color: var(--ui-text); }
+.ui-table th {
+  padding: var(--ui-space-3) var(--ui-space-4); border-bottom: 1px solid var(--ui-border); text-align: left;
+  font-size: var(--ui-text-small); font-weight: 600; text-transform: uppercase; color: var(--ui-text-muted);
+}
+.ui-table td { padding: var(--ui-space-3) var(--ui-space-4); border-bottom: 1px solid var(--ui-neutral-bg); }
+.ui-table tbody tr:hover { background: var(--ui-bg); }
+.ui-table-num { text-align: right; }
+.ui-link { color: var(--ui-secondary-dark); font-weight: 600; text-decoration: none; }
+.ui-link:hover { text-decoration: underline; }
+
+/* ---------- Badges (status_badge() in config/helpers.php picks the tone) ---------- */
+.ui-badge {
+  display: inline-flex; align-items: center; padding: var(--ui-space-1) var(--ui-space-2);
+  border-radius: var(--ui-radius-pill); font-size: var(--ui-text-small); font-weight: 600; line-height: 1.2;
+}
+.ui-badge-success  { background: var(--ui-success-bg);  color: var(--ui-success-text); }
+.ui-badge-warning  { background: var(--ui-warning-bg);  color: var(--ui-warning-text); }
+.ui-badge-danger   { background: var(--ui-danger-bg);   color: var(--ui-danger-text); }
+.ui-badge-info     { background: var(--ui-info-bg);     color: var(--ui-info-text); }
+.ui-badge-progress { background: var(--ui-progress-bg); color: var(--ui-progress-text); }
+.ui-badge-neutral  { background: var(--ui-neutral-bg);  color: var(--ui-neutral-text); }
+
+/* ---------- Forms ---------- */
+.ui-field { display: flex; flex-direction: column; gap: var(--ui-space-1); }
+.ui-label { font-size: var(--ui-text-small); font-weight: 600; color: var(--ui-text); }
+.ui-input {
+  width: 100%; height: 40px; padding: var(--ui-space-2) var(--ui-space-3);
+  border: 1px solid var(--ui-border-strong); border-radius: var(--ui-radius-md);
+  background: var(--ui-surface); color: var(--ui-text); font-family: inherit; font-size: var(--ui-text-body);
+}
+textarea.ui-input { height: auto; min-height: 80px; resize: vertical; }
+.ui-input:focus { outline: none; border-color: var(--ui-secondary); box-shadow: 0 0 0 3px var(--ui-secondary-light); }
+.ui-input.is-invalid { border-color: var(--ui-danger-text); }
+.ui-field-error { font-size: var(--ui-text-small); color: var(--ui-danger-text); }
+.ui-hint { font-size: var(--ui-text-small); color: var(--ui-text-muted); }
+.ui-form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--ui-space-4); }
+.ui-form-actions { display: flex; justify-content: flex-end; gap: var(--ui-space-2); }
+
+/* ---------- Cards and stat tiles ---------- */
+.ui-card {
+  background: var(--ui-surface); border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-lg); box-shadow: var(--ui-shadow-card);
+}
+.ui-card-head {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--ui-space-4);
+  padding: var(--ui-space-4) var(--ui-space-5); border-bottom: 1px solid var(--ui-border);
+  font-size: var(--ui-text-h2); font-weight: 600;
+}
+.ui-card-body { padding: var(--ui-space-5); }
+.ui-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--ui-space-4); }
+.ui-stat {
+  display: block; padding: var(--ui-space-4); background: var(--ui-surface); border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-lg); box-shadow: var(--ui-shadow-card); color: var(--ui-text); text-decoration: none;
+}
+.ui-stat-label { font-size: var(--ui-text-small); color: var(--ui-text-muted); }
+.ui-stat-value { font-size: var(--ui-text-h1); font-weight: 700; }
+.ui-stat-warning { border-left: 3px solid var(--ui-warning-text); }
+.ui-stat-danger { border-left: 3px solid var(--ui-danger-text); }
+
+/* ---------- Alerts and flash messages ---------- */
+.ui-alert {
+  padding: var(--ui-space-3) var(--ui-space-4); margin-bottom: var(--ui-space-4); border: 1px solid transparent;
+  border-radius: var(--ui-radius-md); font-size: var(--ui-text-body);
+}
+.ui-alert-success { background: var(--ui-success-bg); border-color: var(--ui-success-text); color: var(--ui-success-text); }
+.ui-alert-error   { background: var(--ui-danger-bg);  border-color: var(--ui-danger-text);  color: var(--ui-danger-text); }
+.ui-alert-warning { background: var(--ui-warning-bg); border-color: var(--ui-warning-text); color: var(--ui-warning-text); }
+.ui-alert-info    { background: var(--ui-info-bg);    border-color: var(--ui-info-text);    color: var(--ui-info-text); }
+
+/* ---------- Modals ---------- */
+.ui-modal {
+  position: fixed; inset: 0; z-index: 2000; display: none; align-items: center; justify-content: center;
+  padding: var(--ui-space-5); background: var(--ui-overlay);
+}
+.ui-modal.is-open { display: flex; }
+.ui-modal-card {
+  width: 100%; max-width: 420px; padding: var(--ui-space-5); background: var(--ui-surface);
+  border-radius: var(--ui-radius-lg); box-shadow: var(--ui-shadow-modal);
+}
+.ui-modal-title { margin: 0 0 var(--ui-space-2); font-size: var(--ui-text-h2); font-weight: 600; }
+.ui-modal-actions { display: flex; justify-content: flex-end; gap: var(--ui-space-2); margin-top: var(--ui-space-4); }
+
+/* ---------- Empty state ---------- */
+.ui-empty { padding: var(--ui-space-6); text-align: center; font-size: var(--ui-text-body); color: var(--ui-text-muted); }
+
+/* ---------- Pagination ---------- */
+.ui-pager {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ui-space-3);
+  padding: var(--ui-space-3) var(--ui-space-4); font-size: var(--ui-text-small); color: var(--ui-text-muted);
+}
+.ui-page-link {
+  display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px;
+  border: 1px solid var(--ui-border); border-radius: var(--ui-radius-sm);
+  background: var(--ui-surface); color: var(--ui-text); text-decoration: none;
+}
+.ui-page-link.is-active { background: var(--ui-secondary); border-color: var(--ui-secondary); color: var(--ui-on-secondary); }
+
+/* ---------- Printing: controls away, and tables print in full ---------- */
+@media print {
+  .ui-hamburger, .ui-scrim { display: none !important; }
+  .ui-table-wrap { overflow: visible; }
+}
+
+/* =====================================================================
+   Part 2: the phone shell (768 px and below). Desktop never reads this.
+
+   This file loads BEFORE each module's CSS, so a plain ".sidebar" rule here
+   would lose to the module's ".sidebar". Writing "body .sidebar" is one step
+   more specific, so these rules win only inside this media query.
+
+   The rules that name old classes can go once a module uses the ui- classes.
+   ===================================================================== */
+@media screen and (max-width: 768px) {
+  /* "screen" keeps these rules off printed bills and reports, because a
+     printed page can also be narrower than 768 px.
+     The toggle appears, and the sidebar slides in from the left. */
+  body .ui-hamburger { display: inline-flex; }
+  body [data-ui-sidebar] {
+    position: fixed; top: 0; left: 0; z-index: 1000;
+    width: var(--ui-sidebar-width); height: 100%; overflow-y: auto;
+    background: var(--ui-surface); box-shadow: var(--ui-shadow-modal);
+    transform: translateX(-100%); visibility: hidden;
+    transition: transform .2s ease, visibility .2s;
+  }
+  body [data-ui-sidebar].is-open { transform: translateX(0); visibility: visible; }
+  body .ui-scrim.is-open { display: block; position: fixed; inset: 0; z-index: 999; background: var(--ui-overlay); }
+
+  /* The page uses the full width of the screen. */
+  body .app-shell { display: block; }
+  body #sidebar-root { border: 0; }
+  body .main-content,
+  body .main-col,
+  body .page-content,
+  body .content-area,
+  body .content-inner { width: 100%; max-width: 100%; min-width: 0; margin-left: 0; }
+  body .page-content,
+  body .container .main-content,
+  body .dashboard-container .main-content { padding: var(--ui-space-4); }
+  body .container,
+  body .dashboard-container { display: block; width: 100%; max-width: 100%; }
+  body .content-area,
+  body .content-inner { padding-left: var(--ui-space-4); padding-right: var(--ui-space-4); }
+
+  /* The top bars: toggle on the left, bell and avatar on the right. */
+  body .topbar { width: 100%; margin-left: 0; padding: 0 var(--ui-space-3); justify-content: flex-start; gap: var(--ui-space-2); }
+  body .topbar-actions { margin-left: auto; gap: var(--ui-space-2); }
+  body .topbar-title { font-size: var(--ui-text-h2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  body .topbar-user-info,
+  body .user-block > div:first-child { display: none; }
+  body .top-navbar { padding: var(--ui-space-2) var(--ui-space-3); }
+  body .top-navbar .header-left { display: flex; align-items: center; gap: var(--ui-space-2); min-width: 0; }
+  body .top-navbar .profile-details { display: none; }
+
+  /* Wide tables scroll inside .ui-table-wrap instead of squeezing their text. */
+  body .ui-table-wrap > table { min-width: 600px; }
+
+  /* A form control or picture never pushes the page wider than the screen. */
+  body main input,
+  body main select,
+  body main textarea,
+  body main img { max-width: 100%; }
+
+  /* Side-by-side layouts become one column. min-width: 0 lets a column be
+     narrower than its table, so the table scrolls inside its wrapper. */
+  body .dash-two, body .detail-grid, body .form-grid, body .summary-row, body .report-grid,
+  body .stat-grid.cols-3, body .stat-grid.cols-4,
+  body .metrics-grid, body .od-grid, body .review-grid, body .info-grid, body .workspace-grid,
+  body .process-grid, body .st-grid, body .report-summary, body .nt-attention, body .dashboard-widgets,
+  body .settings-grid, body .form-row-grid, body .meta-row-grid, body .medicine-status-grid, body .alert-counts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  body .dash-two > *, body .detail-grid > *, body .form-grid > *, body .summary-row > *, body .report-grid > *,
+  body .stat-grid > *, body .metrics-grid > *, body .od-grid > *, body .review-grid > *, body .info-grid > *,
+  body .workspace-grid > *, body .process-grid > *, body .st-grid > *, body .report-summary > *, body .nt-attention > *,
+  body .dashboard-widgets > *, body .settings-grid > *, body .form-row-grid > *, body .meta-row-grid > *,
+  body .medicine-status-grid > *, body .alert-counts > * {
+    min-width: 0;
+  }
+  /* A few pages set their grid inside the view. Only !important can beat an
+     inline style. The point-of-sale rows are real table rows, so they stay. */
+  body main [style*="grid-template-columns"]:not(.table-header):not(.table-row) {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  body main [style*="display: grid"] > *, body main [style*="display: flex"] > * { min-width: 0; }
+
+  /* Rows of buttons, tabs and filters wrap instead of running off the screen. */
+  body .panel-header, body .report-card-head, body .workflow-header, body .tabs, body .filter-bar,
+  body .pager, body .pager-btns, body .page-head, body .card-header,
+  body .filter-section, body .search-filter-form, body .table-toolbar, body .toolbar,
+  body .action-bar, body .filter-form, body .filter-flex-container, body main [style*="display: flex"] {
+    flex-wrap: wrap;
+  }
+  body .tabs { gap: var(--ui-space-3); }
+
+  /* The point-of-sale rows and the online invoice keep their columns on a phone. */
+  body .sales-table { overflow-x: auto; }
+  body .workspace-grid { width: 100%; min-width: 0; }
+  body .workspace-grid > * { max-width: 100%; box-sizing: border-box; }
+  body .invoice { max-width: 100%; padding: var(--ui-space-4); }
+}
