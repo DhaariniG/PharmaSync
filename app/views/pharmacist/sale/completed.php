@@ -54,7 +54,13 @@
 
     <!-- Customer Details -->
     <div class="receipt-details" style="font-size: 13px; color: #1e293b; line-height: 1.8; margin-bottom: 20px;">
-        <p style="margin: 0;"><strong>Customer:</strong> <?= e($order['customer_name'] ?? 'Walk-in customer') ?></p>
+        <p style="margin: 0;"><strong>Customer:</strong> <?= e($order['customer_label']) ?><?= $order['customer_given_name'] ? ' (name given: ' . e($order['customer_given_name']) . ')' : '' ?></p>
+        <?php if ($order['customer_nic_masked']): ?>
+            <p style="margin: 0;"><strong>NIC:</strong> <?= e($order['customer_nic_masked']) ?></p>
+        <?php endif; ?>
+        <?php if ($order['patient_name'] !== null): ?>
+            <p style="margin: 0;"><strong>Prescription:</strong> patient <?= e($order['patient_name']) ?>, Dr. <?= e($order['doctor_name']) ?>, dated <?= e(dt($order['prescription_date'], 'd M Y')) ?></p>
+        <?php endif; ?>
         <p style="margin: 0;"><strong>Pharmacist:</strong> <?= e($order['pharmacist_name']) ?></p>
         <p style="margin: 0;"><strong>Payment Method:</strong> <?= e($order['payment_method'] ?? 'No payment recorded') ?></p>
         <?php if (!empty($order['notes'])): ?>

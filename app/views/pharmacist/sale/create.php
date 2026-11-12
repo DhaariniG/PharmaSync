@@ -66,15 +66,78 @@
                     <span class="total-amount" id="summaryTotal">Rs. 0.00</span>
                 </div>
 
+                <?php
+                /*
+                 * Customer (NIC change, D5). The NIC is asked for but never forced.
+                 * "Check NIC" posts this same form to /sales/check-nic, which only
+                 * looks the NIC up and shows this screen again with everything kept
+                 * ($old, the lines are rebuilt by the script below). The server checks
+                 * it all again when "Complete Sale" is pressed.
+                 * $lookup['state']: blank, invalid, found, not_found or not_usable.
+                 */
+                $state = $lookup['state'] ?? 'blank';
+                ?>
                 <div class="form-section">
                     <h4>CUSTOMER INFORMATION</h4>
                     <div class="form-group">
-                        <label>Customer Name</label>
-                        <input type="text" name="customer_name" class="form-control" placeholder="Walk-in Customer" required>
+                        <label for="customerNic">Customer NIC (optional)</label>
+                        <input type="text" id="customerNic" name="customer_nic" class="form-control" maxlength="20" placeholder="Leave empty for Walk-in" value="<?= old('customer_nic', $old) ?>">
+                    </div>
+                    <div class="form-group">
+                        <button type="submit" class="btn btn-print-quotation" formaction="<?= url('/pharmacist/sales/check-nic') ?>" formnovalidate>Check NIC</button>
+                    </div>
+
+                    <?php if ($state === 'blank'): ?>
+                        <p class="ui-hint">No NIC: the sale is recorded for "Walk-in Customer".</p>
+                    <?php elseif ($state === 'invalid'): ?>
+                        <div class="ui-alert ui-alert-error"><?= e($lookup['message']) ?> Correct it, or clear it to sell as Walk-in.</div>
+                    <?php elseif ($state === 'not_usable'): ?>
+                        <div class="ui-alert ui-alert-error">This NIC cannot be used for a counter sale. Clear it to sell as Walk-in.</div>
+                    <?php elseif ($state === 'found'): ?>
+                        <div class="ui-alert ui-alert-success">Customer: <strong><?= e($lookup['name']) ?></strong>, mobile <?= e($lookup['masked_mobile']) ?>. Check this is the right person.</div>
+                    <?php elseif ($state === 'not_found'): ?>
+                        <div class="ui-alert ui-alert-warning">No customer has this NIC. Create a record below, or clear the NIC to sell as Walk-in.</div>
+                        <div class="form-group">
+                            <label for="newCustomerName">New customer's full name</label>
+                            <input type="text" id="newCustomerName" name="new_customer_name" class="form-control" maxlength="150" value="<?= old('new_customer_name', $old) ?>">
+                        </div>
+                        <div class="form-group">
+                            <label for="newCustomerMobile">New customer's mobile</label>
+                            <input type="tel" id="newCustomerMobile" name="new_customer_mobile" class="form-control" maxlength="20" placeholder="077 123 4567" value="<?= old('new_customer_mobile', $old) ?>">
+                        </div>
+                    <?php endif; ?>
+
+                    <?php if ($state === 'found' || $state === 'not_found'): ?>
+                        <div class="form-group">
+                            <label><input type="checkbox" name="nic_checked" value="1"> I have checked the customer's NIC.</label>
+                        </div>
+                    <?php endif; ?>
+
+                    <div class="form-group">
+                        <label for="customerName">Customer Name (optional, for the bill)</label>
+                        <input type="text" id="customerName" name="customer_name" class="form-control" placeholder="Walk-in Customer" maxlength="150" value="<?= old('customer_name', $old) ?>">
                     </div>
                     <div class="form-group">
                         <label>Notes / Remarks</label>
-                        <input type="text" name="notes" class="form-control" placeholder="Optional notes">
+                        <input type="text" name="notes" class="form-control" placeholder="Optional notes" value="<?= old('notes', $old) ?>">
+                    </div>
+                </div>
+
+                <?php // Shown by the script below only when the sale has a prescription (Rx) item (decision C5). ?>
+                <div class="form-section" id="rxDetailsSection" hidden>
+                    <h4>PRESCRIPTION DETAILS</h4>
+                    <p class="ui-hint">Required for a sale with a prescription (Rx) item.</p>
+                    <div class="form-group">
+                        <label for="rxPatient">Patient name</label>
+                        <input type="text" id="rxPatient" name="rx_patient_name" class="form-control" maxlength="150" value="<?= old('rx_patient_name', $old) ?>">
+                    </div>
+                    <div class="form-group">
+                        <label for="rxDoctor">Doctor name</label>
+                        <input type="text" id="rxDoctor" name="rx_doctor_name" class="form-control" maxlength="150" value="<?= old('rx_doctor_name', $old) ?>">
+                    </div>
+                    <div class="form-group">
+                        <label for="rxDate">Prescription date</label>
+                        <input type="date" id="rxDate" name="rx_date" class="form-control" max="<?= e(date('Y-m-d')) ?>" value="<?= old('rx_date', $old) ?>">
                     </div>
                 </div>
 
@@ -194,6 +257,7 @@
         row.className = 'table-row';
         row.dataset.unitPrice = item.unit_price;
         row.dataset.medicineId = item.medicine_id;
+        row.dataset.rx = parseInt(item.requires_prescription) === 1 ? '1' : '0';
         row.style = 'display: grid; grid-template-columns: 2fr 1.5fr 1fr 1fr 1fr 1.5fr auto; gap: 8px; align-items: center; background: #f8fafc; padding: 10px 12px; border-radius: 6px; border: 1px solid #e2e8f0; margin-bottom: 6px;';
 
         row.innerHTML = `
@@ -250,7 +314,42 @@
         const totalElem = document.getElementById('summaryTotal');
         if (subtotalElem) subtotalElem.textContent = 'Rs. ' + total.toFixed(2);
         if (totalElem) totalElem.textContent = 'Rs. ' + total.toFixed(2);
+
+        // The prescription details are only shown when a line is an Rx medicine.
+        // (Only for convenience: the server decides if they are needed.)
+        document.getElementById('rxDetailsSection').hidden = !document.querySelector('.table-row[data-rx="1"]');
     }
+
+    /*
+     * Put back the lines that were typed before "Check NIC" or a refused
+     * sale ($old from the server). A medicine that can no longer be sold is
+     * simply not put back. Values are set with .value, never as HTML.
+     */
+    const oldItems = <?= json_encode(array_values((array) ($old['items'] ?? [])), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+    oldItems.forEach(function (old) {
+        const item = availableStock.find(s => String(s.medicine_id) === String(old.medicine_id));
+        if (!item) {
+            return;
+        }
+        addMedicineToOrder(item);
+        const row = orderContainer.lastElementChild;
+        row.querySelector('.item-qty-input').value = old.quantity || 1;
+        row.querySelector('input[name$="[prescribed_quantity]"]').value = old.prescribed_quantity || '';
+        row.querySelector('input[name$="[frequency]"]').value = old.frequency || '';
+        const tick = row.querySelector('input[name$="[prescription_seen]"]');
+        if (tick) {
+            tick.checked = old.prescription_seen === '1';
+        }
+    });
+    recalculateTotals();
+
+    // Put back the chosen payment method too.
+    const oldPayment = <?= json_encode((string) ($old['payment_method'] ?? ''), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+    document.querySelectorAll('.payment-option input[type="radio"]').forEach(function (radio) {
+        if (radio.value === oldPayment) {
+            selectPayment(radio.closest('.payment-option'));
+        }
+    });
 
     function selectPayment(elem) {
         document.querySelectorAll('.payment-option').forEach(opt => opt.classList.remove('selected'));

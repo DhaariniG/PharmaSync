@@ -24,7 +24,16 @@ return [
     'GET  /sales/{id}/edit'      => ['PharmacistSaleController', 'edit'],       // editSale
     'POST /sales/{id}/update'    => ['PharmacistSaleController', 'update'],     // updateSale
     'POST /sales/{id}/cancel'    => ['PharmacistSaleController', 'cancel'],     // cancelSale
+    'POST /sales/check-nic'      => ['PharmacistSaleController', 'checkNic'],   // "Check NIC" (NIC change, D5)
     'POST /sales'                => ['PharmacistSaleController', 'store'],      // addSale
+
+    // Customers: records and online access (NIC change, D6a)
+    'GET  /customers/{id}/upgraded' => ['PharmacistCustomerController', 'upgraded'],
+    'POST /customers/{id}/upgrade'  => ['PharmacistCustomerController', 'upgrade'],
+    'POST /customers/{id}/update'   => ['PharmacistCustomerController', 'update'],
+    'GET  /customers/{id}'          => ['PharmacistCustomerController', 'show'],
+    'POST /customers'               => ['PharmacistCustomerController', 'store'],
+    'GET  /customers'               => ['PharmacistCustomerController', 'index'],
     'GET  /sales'                => ['PharmacistSaleController', 'create'],     // sales
 
     // History (counter sales + online prescriptions)

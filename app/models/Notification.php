@@ -51,7 +51,8 @@ class Notification extends Model
             'INSERT INTO notifications (user_id, title, message)
              SELECT user_id, :title, :message
                FROM users
-              WHERE role = :role AND status = :active',
+              WHERE role = :role AND status = :active
+                AND is_walk_in = 0',   // the Walk-in row is not a person (NIC change, D4)
             [
                 'title'   => mb_substr($title, 0, self::TITLE_MAX),
                 'message' => $message,

@@ -59,7 +59,13 @@
         </div>
 
         <div class="order-info-block">
-            <p><strong>Customer Name:</strong> <?= e($order['customer_name'] ?? 'Walk-in customer') ?></p>
+            <p><strong>Customer Name:</strong> <?= e($order['customer_label']) ?><?= $order['customer_given_name'] ? ' (name given: ' . e($order['customer_given_name']) . ')' : '' ?></p>
+            <?php if ($order['customer_nic_masked']): ?>
+                <p><strong>NIC:</strong> <?= e($order['customer_nic_masked']) ?></p>
+            <?php endif; ?>
+            <?php if ($order['patient_name'] !== null): ?>
+                <p><strong>Prescription:</strong> patient <?= e($order['patient_name']) ?>, Dr. <?= e($order['doctor_name']) ?>, dated <?= e(dt($order['prescription_date'], 'd M Y')) ?></p>
+            <?php endif; ?>
             <p><strong>Pharmacist:</strong> <?= e($order['pharmacist_name']) ?></p>
             <p><strong>Payment Method:</strong> <?= e($order['payment_method'] ?? 'No payment recorded') ?></p>
             <p><strong>Status:</strong> <span class="status-badge-active"><?= e($order['status']) ?></span></p>

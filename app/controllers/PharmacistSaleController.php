@@ -23,20 +23,50 @@ class PharmacistSaleController extends PharmacistBaseController
     /** The only payment methods the counter accepts. */
     private const PAYMENT_METHODS = [Status::PAY_CASH, Status::PAY_CARD];
 
-    /** GET /pharmacist/sales */
+    /* What the NIC on the sale form turned out to be (lookupNic()). */
+    private const NIC_BLANK      = 'blank';        // no NIC: Walk-in
+    private const NIC_INVALID    = 'invalid';      // not a valid NIC (reason shown)
+    private const NIC_FOUND      = 'found';        // an Active customer record: link the sale to it
+    private const NIC_NOT_FOUND  = 'not_found';    // nobody has it: the pharmacist may create a record
+    private const NIC_NOT_USABLE = 'not_usable';   // staff, inactive or the Walk-in row: cannot be linked
+
+    /**
+     * GET /pharmacist/sales
+     *
+     * After "Check NIC" or a refused sale, the same screen comes back with
+     * everything that was typed ($old): the page's script rebuilds the
+     * medicine lines from it, so nothing has to be entered again.
+     */
     public function create(): void
     {
         $this->requireRole(Status::ROLE_PHARMACIST);
 
-        $model = new PhysicalSale();
+        $old = Session::takeOld();
 
         $this->render('sale.create', [
-            'stock'           => $model->getAvailableStock(),
+            'stock'           => (new PhysicalSale())->getAvailableStock(),
+            'old'             => $old,
+            'lookup'          => $this->lookupNic((string) ($old['customer_nic'] ?? '')),
             'page_title'      => 'Physical Sale',
             'active_page'     => 'sales',
             'page_css'        => 'physicalSale.css',
             'container_class' => 'dashboard-container',
         ]);
+    }
+
+    /**
+     * POST /pharmacist/sales/check-nic - the "Check NIC" button (NIC change, D5).
+     * It only LOOKS: it keeps the whole form and shows the same screen again
+     * with who the NIC belongs to. Nothing is saved here; store() checks it
+     * all again when the sale is completed.
+     */
+    public function checkNic(): void
+    {
+        $this->requireRole(Status::ROLE_PHARMACIST);
+        $this->verifyCsrf();
+
+        Session::keepOld($_POST);
+        $this->redirect('/pharmacist/sales');
     }
 
     /** POST /pharmacist/sales */
@@ -50,10 +80,10 @@ class PharmacistSaleController extends PharmacistBaseController
         $paymentMethod = $this->text('payment_method', Status::PAY_CASH);
 
         if (mb_strlen($customerName) > 150 || mb_strlen($notes) > 1000) {
-            $this->fail('/pharmacist/sales', 'The customer name or notes are too long.');
+            $this->back('The customer name or notes are too long.');
         }
         if (!in_array($paymentMethod, self::PAYMENT_METHODS, true)) {
-            $this->fail('/pharmacist/sales', 'Please choose Cash or Card.');
+            $this->back('Please choose Cash or Card.');
         }
 
         // Capture dispensed quantity, prescribed quantity, frequency and the
@@ -66,15 +96,15 @@ class PharmacistSaleController extends PharmacistBaseController
             $frequency     = trim($row['frequency'] ?? '');
 
             if ($medicineId === false || $quantity === false) {
-                $this->fail('/pharmacist/sales', 'Every quantity must be a whole number of 1 or more.');
+                $this->back('Every quantity must be a whole number of 1 or more.');
             }
             // physical_order_items.frequency is VARCHAR(50): reject, never cut.
             if (mb_strlen($frequency) > 50) {
-                $this->fail('/pharmacist/sales', 'Frequency must be 50 characters or fewer.');
+                $this->back('Frequency must be 50 characters or fewer.');
             }
             // One medicine once per sale: two rows would each plan on the same batch units.
             if (isset($items[$medicineId])) {
-                $this->fail('/pharmacist/sales', 'The same medicine is on the sale twice. Change its quantity instead.');
+                $this->back('The same medicine is on the sale twice. Change its quantity instead.');
             }
 
             $items[$medicineId] = [
@@ -87,18 +117,38 @@ class PharmacistSaleController extends PharmacistBaseController
         }
 
         if (!$items) {
-            $this->fail('/pharmacist/sales', 'Add at least one medicine to the sale.');
+            $this->back('Add at least one medicine to the sale.');
         }
 
+        // Prescription details (decision C5). The model knows which medicines
+        // are prescription-only and refuses the sale if they are missing; here
+        // we only check that what was typed fits and the date is real.
+        $rx = [
+            'patient_name'      => $this->text('rx_patient_name'),
+            'doctor_name'       => $this->text('rx_doctor_name'),
+            'prescription_date' => $this->text('rx_date'),
+        ];
+        if (mb_strlen($rx['patient_name']) > 150 || mb_strlen($rx['doctor_name']) > 150) {
+            $this->back('The patient or doctor name is too long (150 characters at most).');
+        }
+        if ($rx['prescription_date'] !== ''
+            && (!$this->isDate($rx['prescription_date']) || $rx['prescription_date'] > date('Y-m-d'))) {
+            $this->back('The prescription date must be a real date and not in the future.');
+        }
+
+        // Who the sale is for: a customer record, a new record, or the Walk-in row.
+        $customerId = $this->saleCustomerId();
+
         $model   = new PhysicalSale();
-        $orderId = $model->createSale((int) Session::id(), $customerName, $items, $paymentMethod, $notes);
+        $orderId = $model->createSale((int) Session::id(), $customerName, $items, $paymentMethod, $notes, $customerId, $rx);
 
         if ($orderId === null) {
-            $this->fail('/pharmacist/sales', $model->error);
+            $this->back($model->error);
         }
 
         (new AuditLog())->record(Status::ACTION_CREATE, Status::MODULE_ORDER,
-            'POS sale #POS-' . $orderId . ' created (' . count($items) . ' item(s), ' . $paymentMethod . ')');
+            'POS sale #POS-' . $orderId . ' created (' . count($items) . ' item(s), ' . $paymentMethod
+            . ', customer record #' . $customerId . ')');
 
         $this->redirect('/pharmacist/sales/' . $orderId . '/completed');
     }
@@ -220,6 +270,112 @@ class PharmacistSaleController extends PharmacistBaseController
     {
         $this->flash('error', $message);
         $this->redirect($path);
+    }
+
+    /**
+     * A refused NEW sale: back to the sale screen with the message AND
+     * everything that was typed (the medicine lines, the NIC, the
+     * prescription details), so nothing has to be entered again.
+     */
+    private function back(string $message): void
+    {
+        Session::keepOld($_POST);
+        $this->fail('/pharmacist/sales', $message);
+    }
+
+    /**
+     * What the NIC typed on the sale form is (D5). Used to show the result
+     * on the screen (create) and to decide in store(), so both always agree.
+     */
+    private function lookupNic(string $typed): array
+    {
+        if (trim($typed) === '') {
+            return ['state' => self::NIC_BLANK];
+        }
+
+        $nic = Nic::normalize($typed);
+        if ($nic === null) {
+            return ['state' => self::NIC_INVALID, 'message' => Nic::error($typed)];
+        }
+
+        $row = (new PharmacistCustomer())->findAnyByNic($nic);
+        if ($row === null) {
+            return ['state' => self::NIC_NOT_FOUND, 'nic' => $nic];
+        }
+        if (!PharmacistCustomer::canBuyAtCounter($row)) {
+            return ['state' => self::NIC_NOT_USABLE, 'nic' => $nic];
+        }
+
+        return [
+            'state'         => self::NIC_FOUND,
+            'nic'           => $nic,
+            'user_id'       => (int) $row['user_id'],
+            'name'          => $row['full_name'],
+            'masked_mobile' => Mobile::mask((string) $row['phone']),
+        ];
+    }
+
+    /**
+     * The customer_id for a new sale (D5). The NIC is asked for but never
+     * forced:
+     *   blank      -> the Walk-in row (found by is_walk_in = 1, never a typed id)
+     *   found      -> that customer, after the "I have checked" tick
+     *   not found  -> a NEW record (name + mobile + tick), audited
+     *   invalid / not usable -> back to the screen with the reason; clearing
+     *                the NIC always lets the sale go on as Walk-in
+     */
+    private function saleCustomerId(): int
+    {
+        $lookup  = $this->lookupNic($this->text('customer_nic'));
+        $checked = ($_POST['nic_checked'] ?? '') === '1';
+        $clear   = ' Or clear the NIC to sell as Walk-in.';
+
+        switch ($lookup['state']) {
+            case self::NIC_BLANK:
+                $walkInId = (new User())->walkInId();
+                if ($walkInId === null) {
+                    $this->back('The "Walk-in Customer" record is missing. Run database/022_walk_in_customer.sql.');
+                }
+                return $walkInId;
+
+            case self::NIC_INVALID:
+                $this->back($lookup['message'] . $clear);
+
+            case self::NIC_NOT_USABLE:
+                $this->back('This NIC cannot be used for a counter sale.' . $clear);
+
+            case self::NIC_FOUND:
+                if (!$checked) {
+                    $this->back('Tick "I have checked the customer\'s NIC" to link the sale.' . $clear);
+                }
+                return $lookup['user_id'];
+        }
+
+        // NIC_NOT_FOUND: make a customer record (no password, cannot log in).
+        $name   = $this->text('new_customer_name');
+        $mobile = Mobile::normalize($this->text('new_customer_mobile'));
+
+        if (mb_strlen($name) < 3 || mb_strlen($name) > 150) {
+            $this->back('No customer has this NIC. Enter their full name (3 to 150 characters) to create a record.' . $clear);
+        }
+        if ($mobile === null) {
+            $this->back('Enter a valid mobile number for the new customer, e.g. 077 123 4567.' . $clear);
+        }
+        if (!$checked) {
+            $this->back('Tick "I have checked the customer\'s NIC" to create the record.' . $clear);
+        }
+
+        try {
+            $newId = (new PharmacistCustomer())->createRecord($name, $lookup['nic'], $mobile);
+        } catch (Throwable $e) {
+            error_log('POS create customer record failed: ' . $e->getMessage());
+            $this->back('The customer record could not be created. Please try again.');
+        }
+
+        (new AuditLog())->record(Status::ACTION_CREATE, Status::MODULE_USER_MANAGEMENT,
+            'Created customer record #' . $newId . ' at the counter (NIC ' . Nic::mask($lookup['nic']) . ')');
+
+        return $newId;
     }
 
     /** GET /pharmacist/sales/{id}/details */

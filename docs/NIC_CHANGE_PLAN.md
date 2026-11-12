@@ -1,10 +1,15 @@
 # NIC Login Change – Plan (branch `fix/nic-login`)
 
-Status: **Stage 5C done** (Admin staff create/edit with NIC + mobile, new
-staff forced to change the password, Admin NIC correction, Walk-in hidden
-in Admin accounts, shared profile rules, email optional, PayHere needs an
-email). Reports: `backups/nic/stageN/REPORT.md`. Stages 6-8 wait for the
-user's "Proceed to Stage N".
+Status: **Stage 6 done** (counter sale linked to a NIC record or the
+Walk-in row, counter prescription details, Pharmacist Customers page with
+online access, Walk-in guards). Reports: `backups/nic/stageN/REPORT.md`.
+Stages 7-8 wait for the user's "Proceed to Stage N".
+
+**Stage 6 finding (no change made):** the sale EDIT screen only changes
+quantities of existing lines (minimum 1); it cannot add or remove lines. So
+"adding / removing a prescription item on edit" cannot happen, and building it
+would change stock logic (forbidden in Stage 6). A sale's counter_prescriptions
+row therefore cannot go out of step through edit; cancel keeps the row.
 
 This file has four parts: the agreed design (D1-D13), what the real code
 and schema look like today, the conflicts and questions that must be

@@ -23,7 +23,13 @@
     <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px;">
         <div class="card" style="background: #ffffff; padding: 16px; border-radius: 8px; border: 1px solid #e2e8f0;">
             <span style="font-size: 11px; font-weight: 700; color: #64748b; display: block; margin-bottom: 4px;">CUSTOMER NAME</span>
-            <strong style="font-size: 14px; color: #1e293b;"><?= e($order['customer_name'] ?? 'Walk-in Customer') ?></strong>
+            <strong style="font-size: 14px; color: #1e293b;"><?= e($order['customer_label']) ?></strong>
+            <?php if ($order['customer_nic_masked']): ?>
+                <span style="font-size: 11px; color: #64748b; display: block;">NIC <?= e($order['customer_nic_masked']) ?></span>
+            <?php endif; ?>
+            <?php if ($order['customer_given_name']): ?>
+                <span style="font-size: 11px; color: #64748b; display: block;">Name given: <?= e($order['customer_given_name']) ?></span>
+            <?php endif; ?>
         </div>
         <div class="card" style="background: #ffffff; padding: 16px; border-radius: 8px; border: 1px solid #e2e8f0;">
             <span style="font-size: 11px; font-weight: 700; color: #64748b; display: block; margin-bottom: 4px;">PROCESSED BY</span>
@@ -92,6 +98,14 @@
             </div>
         </div>
     </div>
+
+    <?php if ($order['patient_name'] !== null): ?>
+    <!-- Counter prescription (decision C5) -->
+    <div class="card" style="background: #f8fafc; padding: 16px; border-radius: 8px; border: 1px solid #e2e8f0;">
+        <span style="font-size: 11px; font-weight: 700; color: #64748b; display: block; margin-bottom: 4px;">PRESCRIPTION</span>
+        <p style="font-size: 13px; color: #334155; margin: 0;">Patient <?= e($order['patient_name']) ?>, Dr. <?= e($order['doctor_name']) ?>, dated <?= e(dt($order['prescription_date'], 'd M Y')) ?></p>
+    </div>
+    <?php endif; ?>
 
     <?php if (!empty($order['notes'])): ?>
     <!-- Notes Card -->

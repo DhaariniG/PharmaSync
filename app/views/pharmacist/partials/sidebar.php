@@ -31,6 +31,9 @@ $active_page = $active_page ?? '';
         <a href="<?= url('/pharmacist/sales') ?>" class="nav-item <?= $active_page === 'sales' ? 'active' : '' ?>">
             <i data-lucide="shopping-cart"></i> Physical Sale
         </a>
+        <a href="<?= url('/pharmacist/customers') ?>" class="nav-item <?= $active_page === 'customers' ? 'active' : '' ?>">
+            <i data-lucide="users"></i> Customers
+        </a>
         <a href="<?= url('/pharmacist/history') ?>" class="nav-item <?= $active_page === 'history' ? 'active' : '' ?>">
             <i data-lucide="history"></i> Order History
         </a>

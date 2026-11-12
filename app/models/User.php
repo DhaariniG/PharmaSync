@@ -257,6 +257,18 @@ class User extends Model
         ];
     }
 
+    /**
+     * The user_id of the one "Walk-in Customer" row (migration 022), or null
+     * if it is missing. Always found by its flag, never by a typed number:
+     * the id differs from one database to another.
+     */
+    public function walkInId(): ?int
+    {
+        $id = $this->fetchValue('SELECT user_id FROM users WHERE is_walk_in = 1 ORDER BY user_id LIMIT 1');
+
+        return $id === null ? null : (int) $id;
+    }
+
     /** True if this user has an email address (PayHere needs one, decision C3). */
     public function hasEmail(int $userId): bool
     {

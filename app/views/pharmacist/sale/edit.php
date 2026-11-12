@@ -14,7 +14,7 @@
         <div class="edit-header">
             <div>
                 <h2 class="edit-title">Edit Order Quantities</h2>
-                <p class="edit-subtitle">Order #POS-<?= e($order['order_id']) ?> | Customer: <?= e($order['customer_name']) ?></p>
+                <p class="edit-subtitle">Order #POS-<?= e($order['order_id']) ?> | Customer: <?= e($order['customer_label']) ?></p>
             </div>
             <a href="<?= url('/pharmacist/history') ?>" class="cancel-link">Cancel</a>
         </div>

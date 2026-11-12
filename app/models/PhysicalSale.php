@@ -11,6 +11,18 @@ class PhysicalSale extends Model
     public const LABEL_CANCELLED = 'Cancelled';
     public const LABEL_REFUNDED  = 'Refunded';
 
+    /** What a sale with no customer record (or the Walk-in row) shows as its customer. */
+    public const WALK_IN_LABEL = 'Walk-in Customer';
+
+    /*
+     * The customer of a sale (NIC change, D5/D11): physical_orders.customer_id
+     * points at the customer record, or at the Walk-in row. Old sales (before
+     * the change) have NULL there and are shown as Walk-in too. The typed
+     * customer_name is kept as an optional extra ("name given").
+     */
+    private const CUSTOMER_JOIN = ' LEFT JOIN users c ON c.user_id = po.customer_id ';
+    private const CUSTOMER_COLUMNS = 'c.full_name AS customer_record_name, c.nic AS customer_nic, c.is_walk_in AS customer_is_walk_in';
+
     /*
      * The sale's label for the screens. A refunded payment means the sale
      * was undone; cancelSale() writes "[Refunded: ..." or "[Cancelled: ..."
@@ -43,17 +55,20 @@ class PhysicalSale extends Model
 
     public function getAllPhysicalSales(): array
     {
-        return $this->fetchAll(
+        $rows = $this->fetchAll(
             "SELECT po.order_id, po.customer_name, po.total_amount, po.notes, po.sale_date,
                     " . self::STATUS_SQL . " AS status,
                     u.full_name AS pharmacist_name,
-                    p.payment_method
+                    p.payment_method, " . self::CUSTOMER_COLUMNS . "
                FROM physical_orders po
                JOIN users u ON po.pharmacist_id = u.user_id
                LEFT JOIN payments p ON po.order_id = p.physical_order_id
+               " . self::CUSTOMER_JOIN . "
               ORDER BY po.order_id DESC",
             ['refunded_status' => Status::PAYMENT_REFUNDED]
         );
+
+        return array_map(fn(array $row) => self::withCustomerLabel($row), $rows);
     }
 
     public function getOrderDetails(int $orderId): ?array
@@ -62,10 +77,13 @@ class PhysicalSale extends Model
             "SELECT po.*,
                     " . self::STATUS_SQL . " AS status,
                     u.full_name AS pharmacist_name,
-                    p.payment_method
+                    p.payment_method, " . self::CUSTOMER_COLUMNS . ",
+                    cp.patient_name, cp.doctor_name, cp.prescription_date
                FROM physical_orders po
                JOIN users u ON po.pharmacist_id = u.user_id
                LEFT JOIN payments p ON po.order_id = p.physical_order_id
+               " . self::CUSTOMER_JOIN . "
+               LEFT JOIN counter_prescriptions cp ON cp.physical_order_id = po.order_id
               WHERE po.order_id = :order_id",
             ['order_id' => $orderId, 'refunded_status' => Status::PAYMENT_REFUNDED]
         );
@@ -73,6 +91,7 @@ class PhysicalSale extends Model
         if ($order === null) {
             return null;
         }
+        $order = self::withCustomerLabel($order);
 
         $order['items'] = $this->fetchAll(
             "SELECT poi.*, m.name AS medicine_name, sb.batch_number
@@ -87,7 +106,20 @@ class PhysicalSale extends Model
         return $order;
     }
 
-    public function createSale(int $pharmacistId, string $customerName, array $items, string $paymentMethod, string $notes): ?int
+    /**
+     * Save a counter sale in ONE transaction.
+     *
+     * NIC change (Stage 6), only two things are new; stock (FEFO), items and
+     * payment are exactly as before:
+     *   $customerId  the customer record, or the Walk-in row (the controller
+     *                always passes one; it is never typed as a number)
+     *   $rx          ['patient_name', 'doctor_name', 'prescription_date'] for
+     *                a sale with a prescription-only item (decision C5): all
+     *                three are REQUIRED then, and saved in counter_prescriptions
+     *                in the same transaction. Ignored for an OTC-only sale.
+     */
+    public function createSale(int $pharmacistId, string $customerName, array $items, string $paymentMethod, string $notes,
+                               int $customerId, array $rx): ?int
     {
         $db = $this->db();
 
@@ -128,6 +160,13 @@ class PhysicalSale extends Model
                 $plan[] = ['item' => $item, 'medicine' => $medicine, 'batches' => $batches];
             }
 
+            // A prescription item needs the patient, the doctor and the date,
+            // checked here on the server for every such sale (decision C5).
+            if ($seen && (trim($rx['patient_name'] ?? '') === '' || trim($rx['doctor_name'] ?? '') === ''
+                          || trim($rx['prescription_date'] ?? '') === '')) {
+                throw new RuntimeException('This sale has a prescription item: enter the patient name, doctor name and prescription date.');
+            }
+
             // The tick is saved in the sale's notes: the table has no column for it.
             if ($seen) {
                 $notes = trim($notes . ' Prescription seen: ' . implode(', ', $seen) . '.');
@@ -135,10 +174,20 @@ class PhysicalSale extends Model
 
             $orderId = $this->insertRow([
                 'pharmacist_id' => $pharmacistId,
-                'customer_name' => $customerName !== '' ? $customerName : 'Walk-in Customer',
+                'customer_id'   => $customerId,
+                'customer_name' => $customerName !== '' ? $customerName : self::WALK_IN_LABEL,
                 'total_amount'  => $total,
                 'notes'         => $notes !== '' ? $notes : null,
             ], 'physical_orders');
+
+            if ($seen) {
+                $this->insertRow([
+                    'physical_order_id' => $orderId,
+                    'patient_name'      => trim($rx['patient_name']),
+                    'doctor_name'       => trim($rx['doctor_name']),
+                    'prescription_date' => $rx['prescription_date'],
+                ], 'counter_prescriptions');
+            }
 
             // 2. Take the stock, earliest expiry first: one item row per batch.
             foreach ($plan as $step) {
@@ -310,6 +359,27 @@ class PhysicalSale extends Model
             error_log('PhysicalSale::updateQuantities - ' . $e->getMessage());
             return false;
         }
+    }
+
+    /**
+     * Add the customer fields every sale screen prints (NIC change, D11):
+     *   customer_label       the record's name, or "Walk-in Customer" (also for
+     *                        old sales with no customer_id)
+     *   customer_nic_masked  ********1234, or null for Walk-in
+     *   customer_given_name  the optional typed name, when it adds something
+     */
+    private static function withCustomerLabel(array $row): array
+    {
+        $isWalkIn = $row['customer_record_name'] === null || (int) $row['customer_is_walk_in'] === 1;
+
+        $row['customer_label']      = $isWalkIn ? self::WALK_IN_LABEL : $row['customer_record_name'];
+        $row['customer_nic_masked'] = (!$isWalkIn && $row['customer_nic'] !== null) ? Nic::mask($row['customer_nic']) : null;
+
+        $typed = trim((string) $row['customer_name']);
+        $row['customer_given_name'] = ($typed !== '' && $typed !== $row['customer_label'] && $typed !== self::WALK_IN_LABEL)
+            ? $typed : null;
+
+        return $row;
     }
 
     /**

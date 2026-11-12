@@ -14,9 +14,15 @@ class PharmacistHistoryController extends PharmacistBaseController
         $history = [];
 
         foreach ((new PhysicalSale())->getAllPhysicalSales() as $sale) {
+            // "Walk-in Customer" for a sale with no record (also the old sales with
+            // no customer_id), the record's name otherwise, plus the masked NIC.
+            $customer = $sale['customer_label']
+                . ($sale['customer_nic_masked'] ? ' (' . $sale['customer_nic_masked'] . ')' : '')
+                . ($sale['customer_given_name'] ? ', name given: ' . $sale['customer_given_name'] : '');
+
             $history[] = [
                 'type'           => 'Physical',
-                'customer_name'  => $sale['customer_name'],
+                'customer_name'  => $customer,
                 'order_id'       => '#POS-' . $sale['order_id'],
                 'raw_id'         => (int) $sale['order_id'],
                 'total_amount'   => money($sale['total_amount']),
