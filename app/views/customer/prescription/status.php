@@ -1,7 +1,8 @@
 <?php
 /*
  * One prescription. Expects: $prescription (CustomerPrescription::find),
- * $items (what the pharmacist read off it), $orders (orders that used it).
+ * $items (CustomerPrescription::items: what the pharmacist read off it,
+ * with price and sellable stock), $orders (orders that used it).
  */
 $p      = $prescription;
 $isPdf  = strtolower(pathinfo((string) $p['image_path'], PATHINFO_EXTENSION)) === 'pdf';
@@ -72,19 +73,35 @@ $fileUrl = url('/customer/prescription/file/' . (int) $p['prescription_id']);
       <?php else: ?>
         <div class="table-wrap">
           <table class="table mb-0">
-            <thead><tr><th>Medicine</th><th>Quantity</th><th>Dosage</th><th>Status</th></tr></thead>
+            <thead><tr><th>Medicine</th><th>Quantity</th><th>Dosage</th><th>Price</th><th>Availability</th><th>Status</th></tr></thead>
             <tbody>
               <?php foreach ($items as $item): ?>
                 <tr>
-                  <td><?= e($item['name']) ?><?php if ($item['substitute_name'] !== null): ?><span class="block muted small">Pharmacist's substitute: <?= e($item['substitute_name']) ?></span><?php endif; ?></td>
+                  <td>
+                    <?= e($item['name']) ?>
+                    <?php if ($item['substitute_name'] !== null): ?><span class="block muted small">Pharmacist's substitute: <?= e($item['substitute_name']) ?></span><?php endif; ?>
+                    <?php if ($item['fulfillment_status'] === Status::RX_ITEM_AWAITING_RESTOCK): ?>
+                      <span class="block muted small">Waiting for stock. Use Notify me when available on <a href="<?= e(url('/customer/product/' . (int) $item['medicine_id'])) ?>">the medicine page</a>.</span>
+                    <?php endif; ?>
+                  </td>
                   <td><?= (int) $item['prescribed_quantity'] ?></td>
                   <td><?= e($item['prescribed_dosage'] ?? '—') ?></td>
-                  <td class="small"><?= e(str_replace('_', ' ', $item['fulfillment_status'])) ?></td>
+                  <td class="small"><?= e(money($item['unit_price'])) ?></td>
+                  <td class="small"><?= e(CustomerPrescription::availability($item)) ?></td>
+                  <td><?= status_badge($item['fulfillment_status']) ?></td>
                 </tr>
               <?php endforeach; ?>
             </tbody>
           </table>
         </div>
+      <?php endif; ?>
+
+      <?php if ($p['status'] === Status::RX_APPROVED && !CustomerPrescription::isExpired($p) && !empty($items)): ?>
+        <form method="POST" action="<?= e(url('/customer/prescription/order/' . (int) $p['prescription_id'])) ?>" class="mt-3">
+          <?= csrf_field() ?>
+          <button type="submit" class="btn btn-ps-primary w-100"><?= icon('shopping-cart', 'me-1') ?>Order these medicines</button>
+          <p class="muted small mt-2 mb-0">Adds the available medicines (and the pharmacist's substitutes) to your cart at the prescribed quantity. Medicines waiting for stock are skipped.</p>
+        </form>
       <?php endif; ?>
     </div>
 

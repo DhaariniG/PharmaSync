@@ -39,6 +39,10 @@ $pageUrl = fn(int $p) => url('/customer/notifications' . ($p > 1 ? '?page=' . $p
           <?php if ($n['medicine_id'] !== null): ?>
             <a href="<?= e(url('/customer/product/' . (int) $n['medicine_id'])) ?>" class="small semibold">View the medicine</a>
           <?php endif; ?>
+          <?php if (!empty($n['link'])): ?>
+            <?php /* link is a path our own code wrote (migration 018), e.g. a prescription page */ ?>
+            <a href="<?= e(url($n['link'])) ?>" class="small semibold">View details</a>
+          <?php endif; ?>
         </div>
         <?php if ($unreadRow): ?>
           <form method="POST" action="<?= e(url('/customer/notifications/read/' . (int) $n['notification_id'])) ?>">

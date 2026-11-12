@@ -2,18 +2,19 @@
 /*
  * Checkout. Expects: $lines (CustomerCart::lines), $totals, $problems,
  * $rxNames (cart medicines that need a prescription), $prescriptions
- * (usable ones), $members, $addresses, $onlineReady (PayHere configured),
- * $old (choices kept after an error).
+ * (usable ones for the chosen person), $plan (CustomerPrescription::checkoutPlan,
+ * null when there is no Rx line), $members, $selectedMember, $addresses,
+ * $onlineReady (PayHere configured), $old (choices kept after an error).
  *
  * The page only collects choices. CustomerOrder::place() checks every
  * rule again on the server when "Place order" is pressed.
  */
-$oldMember  = (int) ($old['member_id'] ?? 0);
 $oldMethod  = $old['delivery_method'] ?? Status::METHOD_PICKUP;
 $oldAddress = (int) ($old['address_id'] ?? 0);
-$oldRx      = (int) ($old['prescription_id'] ?? 0);
+$selectedRx = (int) ($plan['selected'] ?? 0);
 $oldPay     = $onlineReady ? ($old['payment_method'] ?? Status::PAY_CASH) : Status::PAY_CASH;
-$blocked    = !empty($problems) || (!empty($rxNames) && empty($prescriptions));
+$noFullRx   = !empty($rxNames) && !empty($prescriptions) && !$plan['anyCoversAll'];
+$blocked    = !empty($problems) || (!empty($rxNames) && empty($prescriptions)) || $noFullRx;
 ?>
 <nav aria-label="breadcrumb">
   <ol class="crumbs small">
@@ -43,9 +44,10 @@ $blocked    = !empty($problems) || (!empty($rxNames) && empty($prescriptions));
       <!-- 1. Who the order is for -->
       <div class="ps-card p-4 mb-3">
         <h6 class="bold mb-3">1. Who is this order for?</h6>
-        <select name="member_id" class="field" required>
+        <?php /* Changing the person reloads the page, so the server lists that person's prescriptions. */ ?>
+        <select name="member_id" class="field" required data-url="<?= e(url('/customer/checkout') . '?member_id=') ?>" onchange="location.href = this.dataset.url + this.value;">
           <?php foreach ($members as $m): ?>
-            <option value="<?= (int) $m['id'] ?>" <?= (int) $m['id'] === $oldMember ? 'selected' : '' ?>>
+            <option value="<?= (int) $m['id'] ?>" <?= (int) $m['id'] === $selectedMember ? 'selected' : '' ?>>
               <?= e($m['relationship'] === Status::RELATIONSHIP_SELF ? 'Myself (' . $m['name'] . ')' : $m['name'] . ' (' . $m['relationship'] . ')') ?>
             </option>
           <?php endforeach; ?>
@@ -92,12 +94,12 @@ $blocked    = !empty($problems) || (!empty($rxNames) && empty($prescriptions));
 
           <?php if (empty($prescriptions)): ?>
             <div class="note note-warn mb-0">
-              You have no approved prescription that can be used right now (it must be approved, still valid, and not used by another order).
+              There is no approved prescription for this person that can be used right now (it must be approved, still valid, and not used by another order).
               <a href="<?= e(url('/customer/prescription/upload')) ?>">Upload a prescription</a> or remove these medicines from your cart.
             </div>
           <?php else: ?>
             <?php foreach ($prescriptions as $i => $rx): ?>
-              <?php $checked = $oldRx > 0 ? (int) $rx['prescription_id'] === $oldRx : $i === 0; ?>
+              <?php $checked = (int) $rx['prescription_id'] === $selectedRx; ?>
               <div class="check-row mb-2">
                 <input class="check-box" type="radio" name="prescription_id" id="rx<?= (int) $rx['prescription_id'] ?>" value="<?= (int) $rx['prescription_id'] ?>" <?= $checked ? 'checked' : '' ?>>
                 <label class="check-text" for="rx<?= (int) $rx['prescription_id'] ?>">
@@ -119,11 +121,40 @@ $blocked    = !empty($problems) || (!empty($rxNames) && empty($prescriptions));
                 </label>
               </div>
             <?php endforeach; ?>
-            <p class="muted small mb-0">
+            <p class="muted small mb-3">
               The prescription must be for the person chosen in step 1, and every
               prescription medicine in your cart must be on it, in at most the
               quantity the pharmacist approved.
             </p>
+
+            <!-- What the ticked prescription covers. One table per prescription;
+                 the small script below shows the one that is ticked. -->
+            <?php foreach ($plan['coverage'] as $rxId => $rows): ?>
+              <div data-coverage-for="<?= (int) $rxId ?>" <?= $rxId === $selectedRx ? '' : 'hidden' ?>>
+                <div class="table-wrap">
+                  <table class="table mb-0">
+                    <thead><tr><th>Prescription medicine in your cart</th><th>In cart</th><th>Prescription #<?= (int) $rxId ?></th></tr></thead>
+                    <tbody>
+                      <?php foreach ($rows as $row): ?>
+                        <tr>
+                          <td><?= e($row['name']) ?></td>
+                          <td><?= (int) $row['quantity'] ?></td>
+                          <td class="small <?= $row['state'] === CustomerPrescription::COVER_OK ? '' : 'text-danger' ?>"><?= e(CustomerPrescription::coverageLabel($row)) ?></td>
+                        </tr>
+                      <?php endforeach; ?>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            <?php endforeach; ?>
+
+            <?php if ($noFullRx): ?>
+              <div class="note note-danger mt-3 mb-0">
+                No single prescription covers every prescription medicine in your cart.
+                Not covered: <strong><?= e(implode(', ', $plan['uncovered'])) ?></strong>.
+                One order can use one prescription. Remove the uncovered items or place a separate order.
+              </div>
+            <?php endif; ?>
           <?php endif; ?>
         </div>
       <?php endif; ?>
@@ -203,3 +234,16 @@ $blocked    = !empty($problems) || (!empty($rxNames) && empty($prescriptions));
     </div>
   </div>
 </div>
+
+<?php if (!empty($plan['coverage'])): ?>
+<script>
+  // Show the coverage table of the prescription that is ticked.
+  document.querySelectorAll('input[name="prescription_id"]').forEach(function (radio) {
+    radio.addEventListener('change', function () {
+      document.querySelectorAll('[data-coverage-for]').forEach(function (box) {
+        box.hidden = box.getAttribute('data-coverage-for') !== radio.value;
+      });
+    });
+  });
+</script>
+<?php endif; ?>

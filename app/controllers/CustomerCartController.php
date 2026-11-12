@@ -28,11 +28,13 @@ class CustomerCartController extends Controller
         $totals     = $cart->totals($customerId);
 
         $this->render('cart.index', [
-            'lines'     => $lines,
-            'subtotal'  => $totals['subtotal'],
-            'tax'       => $totals['tax'],
-            'cartTotal' => $totals['total'],
-            'hasRxItem' => $cart->hasRxItem($customerId),
+            'lines'      => $lines,
+            'subtotal'   => $totals['subtotal'],
+            'tax'        => $totals['tax'],
+            'cartTotal'  => $totals['total'],
+            'hasRxItem'  => $cart->hasRxItem($customerId),
+            // [medicine_id => usable prescription that covers it, or null]
+            'rxCoverage' => (new CustomerPrescription())->cartCoverage($customerId, $cart->rxLines($customerId)),
         ]);
     }
 

@@ -3,7 +3,7 @@
  * Notification - the ONE shared way to write an in-app message
  * (table notifications). Used by every module.
  *
- *   send($userId, $title, $message)          one person
+ *   send($userId, $title, $message)          one person (optional medicine id and link)
  *   sendToRole($role, $title, $message)      every Active user with that role
  *   sendToCustomer($id, $setting, $t, $m)    a customer, unless they switched
  *                                            that kind off in Settings
@@ -23,12 +23,18 @@ class Notification extends Model
     /** notifications.title is VARCHAR(150). */
     private const TITLE_MAX = 150;
 
-    /** Write one notification for one user, optionally about one medicine. */
-    public function send(int $userId, string $title, string $message, ?int $medicineId = null): void
+    /**
+     * Write one notification for one user, optionally about one medicine,
+     * optionally with a link: a path inside the site such as
+     * '/customer/prescription/status/109' (migration 018). Both default to
+     * null, so every older caller works unchanged.
+     */
+    public function send(int $userId, string $title, string $message, ?int $medicineId = null, ?string $link = null): void
     {
         $this->insertRow([
             'user_id'     => $userId,
             'medicine_id' => $medicineId,
+            'link'        => $link,
             'title'       => mb_substr($title, 0, self::TITLE_MAX),
             'message'     => $message,
         ]);
@@ -59,14 +65,14 @@ class Notification extends Model
      * A message for a customer about their orders or prescriptions.
      * $setting is 'notify_orders' or 'notify_prescriptions'
      * (customer_settings). If the customer switched it off, nothing is
-     * written. Returns true if a row was written.
+     * written. Returns true if a row was written. $link: see send().
      */
-    public function sendToCustomer(int $customerId, string $setting, string $title, string $message, ?int $medicineId = null): bool
+    public function sendToCustomer(int $customerId, string $setting, string $title, string $message, ?int $medicineId = null, ?string $link = null): bool
     {
         if (empty((new CustomerSettings())->get($customerId)[$setting])) {
             return false;
         }
-        $this->send($customerId, $title, $message, $medicineId);
+        $this->send($customerId, $title, $message, $medicineId, $link);
         return true;
     }
 }

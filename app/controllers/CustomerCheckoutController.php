@@ -40,21 +40,68 @@ class CustomerCheckoutController extends Controller
                 $rxNames[] = $line['medicine']['name'];
             }
         }
-        // Prescriptions that can be used now, and what each one covers.
-        $usable = $rxNames ? (new CustomerPrescription())->usableForCustomer($customerId) : [];
+
+        $rxModel    = new CustomerPrescription();
+        $members    = (new CustomerFamilyMember())->forUser($customerId);
+        $old        = Session::takeOld();
+        $remembered = (int) ($_SESSION[CustomerPrescription::CHECKOUT_SESSION_KEY] ?? 0);
+
+        // Who the order is for decides which prescriptions can be used.
+        $member   = $this->chosenMember($customerId, $members, $old, $remembered);
+        $memberId = $member['relationship'] === Status::RELATIONSHIP_SELF ? null : (int) $member['id'];
+
+        // That person's usable prescriptions, how each covers the cart,
+        // and which one to pre-select (the customer's own choice first).
+        $plan = null;
+        if ($rxNames) {
+            $preferred = (int) ($old['prescription_id'] ?? 0);
+            if ($preferred === 0) {
+                $preferred = $remembered;
+            }
+            $plan = $rxModel->checkoutPlan($customerId, $memberId, $lines, $preferred);
+        }
+        $usable = $plan['prescriptions'] ?? [];
 
         $this->render('checkout.index', [
-            'lines'         => $lines,
-            'totals'        => $cart->totals($customerId),
-            'problems'      => $cart->problems($customerId),
-            'rxNames'       => $rxNames,
-            'prescriptions' => $usable,
-            'coverage'      => (new CustomerPrescription())->coverage($customerId, array_column($usable, 'prescription_id')),
-            'members'       => (new CustomerFamilyMember())->forUser($customerId),
-            'addresses'     => (new CustomerAddress())->forUser($customerId),
-            'onlineReady'   => PayHere::isConfigured(PayHere::config()),
-            'old'           => Session::takeOld(),
+            'lines'          => $lines,
+            'totals'         => $cart->totals($customerId),
+            'problems'       => $cart->problems($customerId),
+            'rxNames'        => $rxNames,
+            'prescriptions'  => $usable,
+            'coverage'       => $rxModel->coverage($customerId, array_column($usable, 'prescription_id')),
+            'plan'           => $plan,
+            'members'        => $members,
+            'selectedMember' => (int) $member['id'],
+            'addresses'      => (new CustomerAddress())->forUser($customerId),
+            'onlineReady'    => PayHere::isConfigured(PayHere::config()),
+            'old'            => $old,
         ]);
+    }
+
+    /**
+     * The family member the checkout page is for, in this order:
+     * ?member_id= in the URL (the customer changed the person), the choice
+     * kept after an error, the person of the prescription the customer
+     * came from ("Order these medicines"), otherwise the account holder.
+     * Only THIS customer's members are accepted.
+     */
+    private function chosenMember(int $customerId, array $members, array $old, int $rememberedRx): array
+    {
+        $wantedId = (int) $this->input('member_id', $old['member_id'] ?? 0);
+
+        if ($wantedId === 0 && $rememberedRx > 0) {
+            $prescription = (new CustomerPrescription())->find($customerId, $rememberedRx);
+            if ($prescription !== null && CustomerPrescription::personKey($prescription) !== null) {
+                $wantedId = CustomerPrescription::personKey($prescription);
+            }
+        }
+
+        foreach ($members as $member) {
+            if ((int) $member['id'] === $wantedId) {
+                return $member;
+            }
+        }
+        return $members[0];   // forUser() lists the account holder ('Self') first
     }
 
     public function placeOrder(): void
@@ -119,6 +166,7 @@ class CustomerCheckoutController extends Controller
         }
 
         Session::takeOld();   // success: forget the saved choices
+        unset($_SESSION[CustomerPrescription::CHECKOUT_SESSION_KEY]);
         $isOnline = $paymentMethod === Status::PAY_ONLINE_GATEWAY;
         (new AuditLog())->record(Status::ACTION_CREATE, Status::MODULE_ORDER,
             'Placed order ' . CustomerOrder::reference($orderId) . ' (' . $method . ', ' . ($isOnline ? 'PayHere' : 'cash') . ')');

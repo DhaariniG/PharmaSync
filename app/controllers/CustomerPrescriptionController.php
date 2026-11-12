@@ -7,6 +7,7 @@
  *   upload()      POST /customer/prescription/upload       save file + row (Pending)
  *   show()        GET  /customer/prescription/status/{id}  one prescription
  *   file()        GET  /customer/prescription/file/{id}    the image/PDF, owner only
+ *   orderItems()  POST /customer/prescription/order/{id}   "Order these medicines" -> cart
  *
  * Every id from the URL is looked up WITH the logged-in customer's id
  * (CustomerPrescription::find), so nobody can open someone else's.
@@ -122,6 +123,61 @@ class CustomerPrescriptionController extends Controller
             'items'        => $model->items($customerId, (int) $id),
             'orders'       => $model->ordersUsing($customerId, (int) $id),
         ]);
+    }
+
+    /**
+     * "Order these medicines": put the approved lines of this prescription
+     * into the cart (CustomerCart::setFromPrescription), remember the
+     * prescription for checkout, and go to the cart with a message.
+     */
+    public function orderItems($id): void
+    {
+        $this->requireRole(Status::ROLE_CUSTOMER);
+        $this->verifyCsrf();
+
+        $model        = new CustomerPrescription();
+        $customerId   = (int) Session::id();
+        $prescription = $model->find($customerId, (int) $id);
+
+        // Not this customer's prescription (or no such id): 404.
+        if ($prescription === null) {
+            $this->notFound();
+        }
+
+        // Pending, rejected, expired or already used: say exactly why.
+        $problem = $model->orderProblem($prescription);
+        if ($problem !== null) {
+            $this->flash('error', $problem);
+            $this->redirect('/customer/prescription/status/' . (int) $id);
+        }
+
+        $result = (new CustomerCart())->setFromPrescription($customerId, $model->items($customerId, (int) $id));
+
+        // Checkout pre-selects this prescription.
+        $_SESSION[CustomerPrescription::CHECKOUT_SESSION_KEY] = (int) $id;
+
+        if (empty($result['added']) && empty($result['reduced'])) {
+            $this->flash('error', 'Nothing was added to your cart. ' . $this->orderMessage($result));
+        } else {
+            $this->flash('success', $this->orderMessage($result));
+        }
+        $this->redirect('/customer/cart');
+    }
+
+    /** "Added to your cart: ... Added fewer because of stock: ... Skipped: ..." */
+    private function orderMessage(array $result): string
+    {
+        $parts = [];
+        if (!empty($result['added'])) {
+            $parts[] = 'Added to your cart: ' . implode(', ', $result['added']) . '.';
+        }
+        if (!empty($result['reduced'])) {
+            $parts[] = 'Added fewer because of stock: ' . implode(', ', $result['reduced']) . '.';
+        }
+        if (!empty($result['skipped'])) {
+            $parts[] = 'Skipped: ' . implode(', ', $result['skipped']) . '.';
+        }
+        return implode(' ', $parts);
     }
 
     /** Serve the file, only to its owner. */

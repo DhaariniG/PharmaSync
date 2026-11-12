@@ -522,7 +522,9 @@ class PharmacistPrescription extends Model
                 (int) $prescription['customer_id'],
                 'notify_prescriptions',
                 'Prescription #' . $prescriptionId . ' approved, valid until ' . dt($validUntil),
-                $message
+                $message,
+                null,
+                '/customer/prescription/status/' . $prescriptionId   // link to the customer's page
             );
 
             $db->commit();
@@ -565,7 +567,9 @@ class PharmacistPrescription extends Model
                 (int) $prescription['customer_id'],
                 'notify_prescriptions',
                 'Prescription #' . $prescriptionId . ' was not approved',
-                'Reason: ' . $reason
+                'Reason: ' . $reason,
+                null,
+                '/customer/prescription/status/' . $prescriptionId   // link to the customer's page
             );
 
             $db->commit();

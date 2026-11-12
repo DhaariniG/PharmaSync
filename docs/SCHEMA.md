@@ -3,7 +3,8 @@
 Generated from the **live database** (MariaDB 10.4, XAMPP) on 2026-10-06,
 after migrations up to `015`; migration `016` (Step 7A) added
 `payments.notes`; migration `017` added the `min_shelf_life_days` setting row
-(data only). The live database is the truth:
+(data only); migration `018` added `notifications.link`. The live database
+is the truth:
 if this file and the database disagree, the database wins. Regenerate
 this file after every new migration.
 
@@ -18,7 +19,7 @@ Built from these files, in this order:
 `011_step1b_followup.sql`, `012_fix_demo_data.sql`,
 `013_system_settings.sql`, `014_deliveries_nullable_partner.sql`,
 `015_prescription_customer_notes.sql`, `016_payment_notes.sql`,
-`017_min_shelf_life_setting.sql`.
+`017_min_shelf_life_setting.sql`, `018_notification_link.sql`.
 
 Placeholder prescription images: run
 `C:
@@ -448,10 +449,15 @@ In-app messages for a user.
 | `notification_id` | int(10) unsigned | no |  | PK auto |
 | `user_id` | int(10) unsigned | no |  | index |
 | `medicine_id` | int(10) unsigned | yes |  | index |
+| `link` | varchar(255) | yes |  |  |
 | `title` | varchar(150) | no |  |  |
 | `message` | text | no |  |  |
 | `is_read` | tinyint(1) | no | 0 |  |
 | `created_at` | datetime | no | current_timestamp() |  |
+
+`link` (migration 018): a path inside the site the message points to,
+e.g. `/customer/prescription/status/109`; NULL = no link. Written only
+by the app's own code.
 
 Foreign keys:
 - `medicine_id` -> `medicines.medicine_id` (on delete set null)

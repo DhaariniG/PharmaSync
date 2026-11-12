@@ -67,6 +67,7 @@ return [
     'POST /prescription/upload'      => ['CustomerPrescriptionController', 'upload'],
     'GET  /prescription/status/{id}' => ['CustomerPrescriptionController', 'show'],
     'GET  /prescription/file/{id}'   => ['CustomerPrescriptionController', 'file'],
+    'POST /prescription/order/{id}'  => ['CustomerPrescriptionController', 'orderItems'],
 
     // --- Profile ---
     'GET  /profile'                => ['CustomerProfileController', 'show'],

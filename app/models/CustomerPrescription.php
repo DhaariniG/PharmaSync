@@ -6,7 +6,8 @@
  *
  * Tables: prescriptions, prescription_items (read only here),
  *         family_members (who the prescription is for), online_orders
- *         (to see if a prescription is already used).
+ *         (to see if a prescription is already used), medicines and
+ *         stock_batches (price and sellable stock, read only).
  *
  * SECURITY RULE: every method takes the logged-in customer's id and puts
  * "customer_id = :customer" in the WHERE clause. An id from the URL or a
@@ -22,6 +23,17 @@ class CustomerPrescription extends Model
 
     /** Prescriptions per page on the history list. */
     public const PER_PAGE = 10;
+
+    /**
+     * Session key: the prescription whose "Order these medicines" button
+     * was used last, so checkout can pre-select it.
+     */
+    public const CHECKOUT_SESSION_KEY = 'checkout_prescription_id';
+
+    /** How one prescription medicine in the cart compares with a prescription. */
+    public const COVER_OK        = 'covered';     // on it, quantity within the limit
+    public const COVER_MISSING   = 'missing';     // not on it
+    public const COVER_TOO_MANY  = 'too_many';    // on it, but more packs than prescribed
 
     /** Words the customer sees for each status. */
     public const LABELS = [
@@ -81,20 +93,111 @@ class CustomerPrescription extends Model
         );
     }
 
-    /** The medicines the pharmacist read off it (empty until reviewed). */
+    /**
+     * The medicines the pharmacist read off it (empty until reviewed).
+     * "name" is the prescribed medicine. The price, status and sellable
+     * stock are of the medicine the customer would actually buy: the
+     * pharmacist's substitute if there is one, otherwise the prescribed
+     * one (alias m, so the shared stock rule can be used).
+     */
     public function items(int $customerId, int $prescriptionId): array
     {
         return $this->fetchAll(
             'SELECT pi.prescribed_quantity, pi.prescribed_dosage, pi.instructions, pi.fulfillment_status,
-                    m.name, s.name AS substitute_name
+                    pi.medicine_id, pi.substitute_medicine_id,
+                    pm.name, s.name AS substitute_name,
+                    m.unit_price, m.reorder_level, m.status AS medicine_status,
+                    ' . InventoryBatch::medicineStockSql() . ' AS stock
                FROM prescription_items pi
                JOIN prescriptions p ON p.prescription_id = pi.prescription_id
-               JOIN medicines m     ON m.medicine_id = pi.medicine_id
+               JOIN medicines pm    ON pm.medicine_id = pi.medicine_id
           LEFT JOIN medicines s     ON s.medicine_id = pi.substitute_medicine_id
+               JOIN medicines m     ON m.medicine_id = COALESCE(pi.substitute_medicine_id, pi.medicine_id)
               WHERE pi.prescription_id = :id AND p.customer_id = :customer
-              ORDER BY m.name',
+              ORDER BY pm.name',
             ['id' => $prescriptionId, 'customer' => $customerId]
         );
+    }
+
+    /**
+     * The order (reference) that already uses this prescription and is
+     * still alive (not Cancelled or Rejected), or null if there is none.
+     */
+    public function liveOrderReference(int $prescriptionId): ?string
+    {
+        $reference = $this->fetchValue(
+            'SELECT order_reference FROM online_orders
+              WHERE prescription_id = :id AND status NOT IN (:cancelled, :rejected)
+              LIMIT 1',
+            [
+                'id'        => $prescriptionId,
+                'cancelled' => Status::ORDER_CANCELLED,
+                'rejected'  => Status::ORDER_REJECTED,
+            ]
+        );
+        return $reference === null ? null : (string) $reference;
+    }
+
+    /**
+     * Why this prescription cannot be used for an order right now, or null
+     * if it can. One clear sentence per case, shown to the customer.
+     * (Who it is for is checked separately, at checkout.)
+     */
+    public function orderProblem(array $prescription): ?string
+    {
+        $name = 'Prescription #' . (int) $prescription['prescription_id'];
+
+        if ($prescription['status'] === Status::RX_PENDING) {
+            return $name . ' is still waiting for a pharmacist to review it. You can order once it is approved.';
+        }
+        if ($prescription['status'] === Status::RX_REJECTED) {
+            return $name . ' was rejected, so it cannot be used for an order.';
+        }
+        if ($prescription['status'] === Status::RX_PREPARED) {
+            return $name . ' has already been used for an order that was prepared.';
+        }
+        if (self::isExpired($prescription)) {
+            return $name . ' expired on ' . dt($prescription['valid_until']) . '. Please upload the prescription again.';
+        }
+
+        $reference = $this->liveOrderReference((int) $prescription['prescription_id']);
+        if ($reference !== null) {
+            return $name . ' is already used by order ' . $reference . '. One prescription can be used for one order.';
+        }
+        return null;
+    }
+
+    /**
+     * The message for place() when the chosen prescription is not usable
+     * for this order. Finds the exact reason; the general sentence is only
+     * a last fallback (for example if something changed a moment ago).
+     * $memberId NULL = the order is for the account holder.
+     */
+    public function refusalReason(int $customerId, int $prescriptionId, ?int $memberId): string
+    {
+        if ($prescriptionId < 1) {
+            return 'Please choose a prescription for the prescription medicines in your cart.';
+        }
+
+        $prescription = $this->find($customerId, $prescriptionId);
+        if ($prescription === null) {
+            return 'That prescription was not found in your account.';
+        }
+
+        $problem = $this->orderProblem($prescription);
+        if ($problem !== null) {
+            return $problem;
+        }
+
+        if (self::personKey($prescription) !== $memberId) {
+            if (self::personKey($prescription) === null) {
+                return 'Prescription #' . $prescriptionId . ' is for you, not for the family member this order is for.';
+            }
+            return 'Prescription #' . $prescriptionId . ' is for ' . self::whoFor($prescription)
+                . ', not for the person this order is for.';
+        }
+
+        return 'Please choose an approved, still valid prescription for the same person. It cannot be one that another order already uses.';
     }
 
     /** Orders that used this prescription (reference, status). */
@@ -157,6 +260,18 @@ class CustomerPrescription extends Model
               ORDER BY p.valid_until',
             ['customer' => $customerId] + $this->usableParams()
         );
+    }
+
+    /** The usable prescriptions of ONE person ($memberId NULL = the account holder). */
+    public function usableForPerson(int $customerId, ?int $memberId): array
+    {
+        $list = [];
+        foreach ($this->usableForCustomer($customerId) as $prescription) {
+            if (self::personKey($prescription) === $memberId) {
+                $list[] = $prescription;
+            }
+        }
+        return $list;
     }
 
     /**
@@ -229,6 +344,169 @@ class CustomerPrescription extends Model
             );
         }
         return $coverage;
+    }
+
+    /**
+     * Compare the prescription medicines in the cart with what one
+     * prescription allows ($allowed from allowedQuantities()).
+     * One row per Rx cart line: name, quantity, allows, state (COVER_*).
+     * This is the same rule CustomerOrder::place() uses, so the checkout
+     * page can show the result BEFORE "Place order" is pressed.
+     */
+    public static function coverageRows(array $cartLines, array $allowed): array
+    {
+        $rows = [];
+        foreach ($cartLines as $line) {
+            $medicine = $line['medicine'];
+            if ((int) $medicine['requires_prescription'] !== 1) {
+                continue;
+            }
+
+            $medicineId = (int) $medicine['medicine_id'];
+            $allows     = $allowed[$medicineId] ?? 0;
+
+            if (!isset($allowed[$medicineId])) {
+                $state = self::COVER_MISSING;
+            } elseif ($line['quantity'] > $allows) {
+                $state = self::COVER_TOO_MANY;
+            } else {
+                $state = self::COVER_OK;
+            }
+
+            $rows[] = [
+                'name'     => $medicine['name'],
+                'quantity' => (int) $line['quantity'],
+                'allows'   => $allows,
+                'state'    => $state,
+            ];
+        }
+        return $rows;
+    }
+
+    /** The words for one coverage row on the checkout page. */
+    public static function coverageLabel(array $row): string
+    {
+        if ($row['state'] === self::COVER_OK) {
+            return 'Covered, allows ' . $row['allows'];
+        }
+        if ($row['state'] === self::COVER_TOO_MANY) {
+            return 'Cart quantity above prescribed (allows ' . $row['allows'] . ')';
+        }
+        return 'Not on this prescription';
+    }
+
+    /**
+     * Everything the checkout page needs about prescriptions, for the
+     * person the order is for ($memberId NULL = the account holder):
+     *   'prescriptions' usable ones for that person, soonest to expire first
+     *   'coverage'      [prescription_id => coverageRows()]
+     *   'selected'      the prescription to pre-select (0 = none)
+     *   'anyCoversAll'  true if at least one prescription covers every Rx line
+     *   'uncovered'     names of the Rx lines the selected one does not cover
+     *
+     * Pre-selection order: $preferredId (the prescription the customer came
+     * from, or chose before an error) if it is in the list; otherwise the
+     * first one that covers every line; otherwise the one that covers the
+     * most lines (on a tie, the one that expires first).
+     */
+    public function checkoutPlan(int $customerId, ?int $memberId, array $cartLines, int $preferredId): array
+    {
+        $prescriptions = $this->usableForPerson($customerId, $memberId);
+
+        // How many Rx lines are in the cart.
+        $rxCount = count(self::coverageRows($cartLines, []));
+
+        // Check the cart against each prescription.
+        $coverage     = [];
+        $coveredCount = [];
+        foreach ($prescriptions as $prescription) {
+            $id   = (int) $prescription['prescription_id'];
+            $rows = self::coverageRows($cartLines, $this->allowedQuantities($customerId, $id));
+
+            $covered = 0;
+            foreach ($rows as $row) {
+                if ($row['state'] === self::COVER_OK) {
+                    $covered++;
+                }
+            }
+            $coverage[$id]     = $rows;
+            $coveredCount[$id] = $covered;
+        }
+
+        // Is there one prescription that covers everything?
+        $anyCoversAll = false;
+        $firstFull    = 0;
+        foreach ($coveredCount as $id => $covered) {
+            if ($covered === $rxCount) {
+                $anyCoversAll = true;
+                $firstFull    = $id;
+                break;   // the list is soonest-to-expire first
+            }
+        }
+
+        // Which one to pre-select.
+        $selected = 0;
+        if (isset($coverage[$preferredId])) {
+            $selected = $preferredId;
+        } elseif ($firstFull > 0) {
+            $selected = $firstFull;
+        } else {
+            $best = -1;
+            foreach ($coveredCount as $id => $covered) {
+                if ($covered > $best) {   // ">" keeps the earlier (sooner to expire) one on a tie
+                    $best     = $covered;
+                    $selected = $id;
+                }
+            }
+        }
+
+        // The lines the selected one does not cover (all of them if none).
+        $uncovered = [];
+        $rows = $selected > 0 ? $coverage[$selected] : self::coverageRows($cartLines, []);
+        foreach ($rows as $row) {
+            if ($row['state'] !== self::COVER_OK) {
+                $uncovered[] = $row['name'];
+            }
+        }
+
+        return [
+            'prescriptions' => $prescriptions,
+            'coverage'      => $coverage,
+            'selected'      => $selected,
+            'anyCoversAll'  => $anyCoversAll,
+            'uncovered'     => $uncovered,
+        ];
+    }
+
+    /**
+     * For the cart page: [medicine_id => the usable prescription that
+     * covers this line, or null]. "Covers" means the medicine is on it and
+     * the cart quantity is within the prescribed quantity. Any person's
+     * prescription counts here; the person is chosen at checkout.
+     * $rxLines is CustomerCart::rxLines() ([medicine_id => quantity]).
+     */
+    public function cartCoverage(int $customerId, array $rxLines): array
+    {
+        $usable = $this->usableForCustomer($customerId);   // soonest to expire first
+
+        $allowedById = [];
+        foreach ($usable as $prescription) {
+            $id = (int) $prescription['prescription_id'];
+            $allowedById[$id] = $this->allowedQuantities($customerId, $id);
+        }
+
+        $result = [];
+        foreach ($rxLines as $medicineId => $quantity) {
+            $result[$medicineId] = null;
+            foreach ($usable as $prescription) {
+                $allowed = $allowedById[(int) $prescription['prescription_id']];
+                if (isset($allowed[$medicineId]) && $quantity <= $allowed[$medicineId]) {
+                    $result[$medicineId] = $prescription;
+                    break;
+                }
+            }
+        }
+        return $result;
     }
 
     /**
@@ -311,6 +589,23 @@ class CustomerPrescription extends Model
             return 'You';
         }
         return $prescription['member_name'] . ' (' . $prescription['member_relationship'] . ')';
+    }
+
+    /**
+     * Live availability of one items() row, using the shared sellable
+     * stock rule: "In stock (N)", "Low stock (N)" (below the medicine's
+     * reorder level, as on the Inventory screens) or "Out of stock".
+     */
+    public static function availability(array $item): string
+    {
+        $stock = (int) $item['stock'];
+        if ($stock < 1 || $item['medicine_status'] !== Status::MEDICINE_ACTIVE) {
+            return 'Out of stock';
+        }
+        if ($stock < (int) $item['reorder_level']) {
+            return 'Low stock (' . $stock . ')';
+        }
+        return 'In stock (' . $stock . ')';
     }
 
     /** An Approved prescription whose 24 hours have run out. */

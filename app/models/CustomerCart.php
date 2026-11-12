@@ -205,6 +205,95 @@ class CustomerCart extends Model
         return null;
     }
 
+    /**
+     * "Order these medicines" on an approved prescription: put every line
+     * that can be bought now into the cart at the prescribed quantity.
+     *   Available           -> the prescribed medicine
+     *   Substitute_approved -> the pharmacist's substitute
+     *   anything else       -> skipped (Awaiting_restock: no stock yet)
+     * The quantity is SET, not added: the cart has one row per medicine
+     * (UNIQUE cart_id + medicine_id), so ON DUPLICATE KEY UPDATE changes
+     * that row instead of inserting a second one. It is capped at today's
+     * sellable stock. $items is CustomerPrescription::items().
+     * Returns three lists of text for the message: added, reduced, skipped.
+     */
+    public function setFromPrescription(int $customerId, array $items): array
+    {
+        $result = ['added' => [], 'reduced' => [], 'skipped' => []];
+
+        // 1. What to buy: [medicine_id => packs]. Two lines for the same
+        //    medicine (e.g. a substitute that is also prescribed) add up.
+        $wanted = [];
+        $names  = [];
+        foreach ($items as $item) {
+            $status = $item['fulfillment_status'];
+
+            if ($status === Status::RX_ITEM_AVAILABLE) {
+                $medicineId = (int) $item['medicine_id'];
+                $names[$medicineId] = $item['name'];
+            } elseif ($status === Status::RX_ITEM_SUBSTITUTE_APPROVED && $item['substitute_medicine_id'] !== null) {
+                $medicineId = (int) $item['substitute_medicine_id'];
+                $names[$medicineId] = $item['substitute_name'];
+            } elseif ($status === Status::RX_ITEM_AWAITING_RESTOCK) {
+                $result['skipped'][] = $item['name'] . ' (waiting for new stock)';
+                continue;
+            } else {
+                $result['skipped'][] = $item['name'] . ' (not approved by the pharmacist)';
+                continue;
+            }
+
+            $wanted[$medicineId] = ($wanted[$medicineId] ?? 0) + (int) $item['prescribed_quantity'];
+        }
+
+        if (empty($wanted)) {
+            return $result;
+        }
+
+        // 2. Write the lines. Two tables (carts + cart_items), so one transaction.
+        $db = $this->db();
+        $db->beginTransaction();
+        try {
+            $cartId    = $this->cartIdOrCreate($customerId);
+            $medicines = new CustomerMedicine();
+
+            foreach ($wanted as $medicineId => $quantity) {
+                // find() only returns Active medicines, with their sellable stock.
+                $medicine = $medicines->find($medicineId);
+                if ($medicine === null) {
+                    $result['skipped'][] = $names[$medicineId] . ' (no longer sold)';
+                    continue;
+                }
+
+                $stock = (int) $medicine['stock'];
+                if ($stock < 1) {
+                    $result['skipped'][] = $names[$medicineId] . ' (out of stock right now)';
+                    continue;
+                }
+                if ($quantity > $stock) {
+                    $result['reduced'][] = $names[$medicineId] . ' x ' . $stock . ' (prescribed ' . $quantity . ', only ' . $stock . ' in stock)';
+                    $quantity = $stock;
+                } else {
+                    $result['added'][] = $names[$medicineId] . ' x ' . $quantity;
+                }
+
+                $this->exec(
+                    'INSERT INTO cart_items (cart_id, medicine_id, quantity)
+                     VALUES (:cart, :medicine, :quantity)
+                     ON DUPLICATE KEY UPDATE quantity = VALUES(quantity)',
+                    ['cart' => $cartId, 'medicine' => $medicineId, 'quantity' => $quantity]
+                );
+            }
+
+            $this->touch($cartId);
+            $db->commit();
+        } catch (Throwable $e) {
+            $db->rollBack();
+            throw $e;
+        }
+
+        return $result;
+    }
+
     public function remove(int $customerId, int $medicineId): void
     {
         $cartId = $this->cartId($customerId);

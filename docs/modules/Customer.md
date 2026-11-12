@@ -46,6 +46,7 @@ browser -> public/index.php -> app/core/Router.php (config/routes/customer.php)
 | Upload prescription | GET/POST `/prescription/upload` | CustomerPrescription::uploadForm / upload | CustomerPrescription, CustomerFamilyMember, CustomerNotification, AuditLog | prescriptions, family_members, notifications, audit_log |
 | Prescription detail | GET `/prescription/status/{id}` | CustomerPrescription::show | CustomerPrescription | prescriptions, prescription_items, medicines, online_orders |
 | Prescription file | GET `/prescription/file/{id}` | CustomerPrescription::file | CustomerPrescription | prescriptions (+ file in storage/prescriptions/) |
+| Order these medicines | POST `/prescription/order/{id}` | CustomerPrescription::orderItems | CustomerPrescription, CustomerCart, CustomerMedicine | prescriptions, prescription_items, online_orders, carts, cart_items, medicines, stock_batches |
 | Checkout | GET `/checkout`, POST `/checkout/place-order`, POST `/checkout/add-address` | CustomerCheckout::index / placeOrder / addAddress | CustomerCart, CustomerOrder, CustomerPrescription, CustomerFamilyMember, CustomerAddress, CustomerNotification, AuditLog | carts, cart_items, online_orders, online_order_items, payments, prescriptions, addresses, notifications |
 | Confirmation | GET `/order/confirmation/{id}` | CustomerOrder::confirmation | CustomerOrder | online_orders, online_order_items |
 | My orders | GET `/orders?status=&page=` | CustomerOrder::index | CustomerOrder | online_orders, payments, family_members |
@@ -503,3 +504,96 @@ reference and the paid time (with the sandbox note if any).
 40. **What happens to a paid order that is cancelled or rejected?** The
     payment becomes `Refunded` and the customer is told the refund is
     handled manually: the sandbox has no refund call in this project.
+
+---
+
+## 7. From an approved prescription to an order (decision 33)
+
+**What the customer sees, step by step**
+
+1. The pharmacist approves the prescription. The customer gets a
+   notification "Prescription #N approved, valid until ..." with a
+   **View details** link to the prescription page (`notifications.link`,
+   migration 018). A rejection notification links there too.
+2. The prescription page lists every medicine with the quantity, dosage,
+   **price** (the substitute's price if the pharmacist chose one), live
+   **availability** ("In stock (N)", "Low stock (N)" below the reorder
+   level, "Out of stock", from the shared sellable-stock rule) and a
+   coloured status badge (`status_badge()`). An `Awaiting_restock` line
+   says "Waiting for stock. Use Notify me when available on the medicine
+   page." with a link to that medicine.
+3. While the prescription is Approved and not expired there is an
+   **Order these medicines** button (POST + CSRF).
+4. Pressing it (`CustomerPrescriptionController::orderItems`):
+   404 if it is not this customer's prescription; otherwise
+   `CustomerPrescription::orderProblem()` refuses a Pending, Rejected,
+   Prepared, expired or already-used prescription with its own message.
+   Then `CustomerCart::setFromPrescription()` SETS the cart quantity of
+   every Available medicine and every approved substitute to the
+   prescribed amount (one transaction, `ON DUPLICATE KEY UPDATE quantity =
+   VALUES(quantity)`, so no duplicate row), capped at sellable stock.
+   Awaiting_restock lines are skipped. The prescription id is remembered
+   in the session for checkout.
+5. The cart page opens with a message: what was added, what was added in
+   a smaller quantity because of stock, and what was skipped and why.
+   Each Rx line says "Covered by prescription #N, valid until ..." or
+   "No valid approved prescription covers this item" with an upload link.
+   Nothing is removed from the cart automatically.
+6. Checkout: step 1 picks the person (changing it reloads the page). Step
+   4 lists only that person's usable prescriptions, pre-selected in this
+   order: the one the customer came from (or chose before an error), the
+   first that covers every Rx line, otherwise the one that covers the most
+   (the soonest to expire on a tie). Under the list a **coverage table**
+   shows each Rx line: "Covered, allows Q", "Not on this prescription" or
+   "Cart quantity above prescribed (allows Q)" (a few lines of plain
+   JavaScript show the table of the ticked prescription).
+7. If no single prescription covers every Rx line, a red note lists the
+   uncovered lines, says "One order can use one prescription. Remove the
+   uncovered items or place a separate order." and "Place order" is
+   disabled.
+8. "Place order" still runs every rule again in `CustomerOrder::place()`.
+   A refusal now gives the exact reason (`refusalReason()`): expired,
+   already used by order ORD-..., rejected, still pending, for another
+   person, not on the prescription, or above the prescribed quantity.
+   The old general sentence is only a last fallback.
+
+**Where the code is**
+
+| Piece | File |
+|---|---|
+| Price, stock, availability text | `CustomerPrescription::items()`, `availability()` |
+| Why a prescription cannot be used | `CustomerPrescription::orderProblem()`, `refusalReason()`, `liveOrderReference()` |
+| Coverage per Rx line, pre-selection | `CustomerPrescription::coverageRows()`, `checkoutPlan()`, `usableForPerson()` |
+| Cart notice | `CustomerPrescription::cartCoverage()` |
+| Fill the cart | `CustomerCart::setFromPrescription()` |
+| Notification link | `Notification::send(..., $link)`, migration `018_notification_link.sql` |
+
+### More viva questions (prescription to order)
+
+41. **Why can one order use only one prescription?** `online_orders` has one
+    `prescription_id` column, and the pharmacist checks the order against
+    that one prescription. Several would need a link table and a harder
+    review. So the page says it plainly and asks for a separate order.
+42. **Why does the coverage check run when the page loads AND again in
+    `place()`?** The page check is for the customer: they see the problem
+    before pressing the button. The page can be old or the form can be
+    changed by hand, so the server decides again inside the transaction,
+    with the prescription row locked `FOR UPDATE`.
+43. **Why is the cart never cleaned automatically when a prescription
+    expires?** The cart is the customer's own list. Silently removing
+    lines would confuse them and lose their work. We show why the line is
+    not covered and let them upload a new prescription or remove it.
+44. **Why does "Order these medicines" SET the quantity and not add it?**
+    The prescription allows at most the prescribed quantity. Adding to what
+    is already in the cart could go over that limit and checkout would
+    refuse it. The UNIQUE `(cart_id, medicine_id)` key plus
+    `ON DUPLICATE KEY UPDATE quantity = VALUES(quantity)` changes the one row.
+45. **Why are Awaiting_restock lines skipped instead of added?** There is
+    no sellable stock, so the cart would refuse the line anyway. The page
+    sends the customer to "Notify me when available" instead.
+46. **Why a new `link` column on notifications instead of using
+    `medicine_id`?** `medicine_id` is a foreign key to medicines and can
+    only point at a medicine. A plain nullable path works for any page,
+    older rows stay NULL, and the new argument defaults to null, so no
+    existing caller had to change. The path is written by our code, never
+    by a user, and printed through `url()` and `e()`.

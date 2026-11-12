@@ -30,7 +30,7 @@ class CustomerNotification extends Model
     public function listForUser(int $userId, int $limit, int $offset): array
     {
         return $this->fetchAll(
-            'SELECT notification_id, medicine_id, title, message, is_read, created_at
+            'SELECT notification_id, medicine_id, link, title, message, is_read, created_at
                FROM notifications
               WHERE user_id = :user
               ORDER BY created_at DESC, notification_id DESC

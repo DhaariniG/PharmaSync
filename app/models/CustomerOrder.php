@@ -239,7 +239,10 @@ class CustomerOrder extends Model
                 $prescription = (new CustomerPrescription())
                     ->findUsableForOrder($customerId, $chosen, $choice['member_id']);
                 if ($prescription === null) {
-                    throw new RuntimeException('Please choose an approved, still valid prescription for the same person. It cannot be one that another order already uses.');
+                    // Not usable: tell the customer exactly why (expired,
+                    // used by another order, rejected, pending, other person).
+                    throw new RuntimeException((new CustomerPrescription())
+                        ->refusalReason($customerId, $chosen, $choice['member_id']));
                 }
                 $prescriptionId = (int) $prescription['prescription_id'];
 

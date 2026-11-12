@@ -161,6 +161,23 @@ NOT an actor: Sales Representative (removed).
     customer and writes an audit row. The amount is old total - new total, so it
     includes the tax on the removed quantity. No money moves and the payment
     stays Successful. The line shows on the Pharmacist and Admin order details.
+33. **Prescription-to-order journey [DONE]:** the customer's approved
+    prescription page shows each medicine's price and live availability
+    (sellable stock: In stock / Low stock / Out of stock) and a coloured
+    `status_badge()`; Awaiting_restock lines point to "Notify me when
+    available". "Order these medicines" (POST, CSRF) SETS the cart to the
+    prescribed quantity of every Available line and every approved
+    substitute, capped at sellable stock, skipping Awaiting_restock, and
+    checkout pre-selects that prescription. Checkout lists only the chosen
+    person's usable prescriptions and shows, before "Place order", a
+    coverage table per Rx line; if no single prescription covers every Rx
+    line, "Place order" stays disabled ("One order can use one
+    prescription"). `CustomerOrder::place()` keeps every rule but gives a
+    specific reason (expired, used by order X, rejected, pending, other
+    person, not on it, above prescribed). The cart says per Rx line which
+    prescription covers it; nothing is removed from the cart
+    automatically. Approval and rejection notifications link to the
+    prescription page (`notifications.link`, migration 018).
 
 ---
 
@@ -295,6 +312,10 @@ State checked against the code in Step 7B (Oct 2026).
   with `payments.notes = "Sandbox: confirmed on return"` (migration 016).
   Must be off on a real server. A paid order that is cancelled or
   rejected becomes Refunded (refund handled manually).
+- [DONE, decision 33] Prescription to order: price and availability on
+  the prescription page, "Order these medicines" fills the cart, checkout
+  coverage table and person filter, one clear reason for every refusal,
+  cart shows which prescription covers each Rx line, notification links.
 - [DONE 4B] Orders: list (status filter, 10 per page), detail with
   progress line, cancel (Pending_review / Approved only), confirm
   receipt (Delivered -> Completed), printable receipt, reorder.
@@ -448,7 +469,9 @@ label it, or remove it.
 3. A prescription medicine is ordered online only with an Approved,
    unexpired prescription for the same person, that lists it (or its
    approved substitute), in at most the prescribed quantity, and that no
-   other live order uses.
+   other live order uses. One order uses ONE prescription. Checkout shows
+   this check per line before "Place order"; `CustomerOrder::place()`
+   checks it again on the server (decision 33).
 4. Purchase order: Inventory Manager raises (Pending) -> Admin approves
    or rejects -> Inventory Manager receives stock against it (Received).
 5. Delivery: Pharmacist prepares the order -> order Ready_for_dispatch

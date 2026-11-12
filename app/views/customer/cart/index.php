@@ -1,7 +1,9 @@
 <?php
 /*
  * Cart page. Expects: $lines (CustomerCart::lines), $subtotal, $tax,
- * $cartTotal, $hasRxItem. Prices are today's medicines.unit_price.
+ * $cartTotal, $hasRxItem, $rxCoverage ([medicine_id => covering prescription
+ * or null], CustomerPrescription::cartCoverage). Prices are today's
+ * medicines.unit_price. Nothing is ever removed from the cart automatically.
  */
 ?>
 <h4 class="bold mb-1">Shopping Cart</h4>
@@ -37,7 +39,13 @@
                 <a href="<?= e(url('/customer/product/' . (int) $m['medicine_id'])) ?>" class="semibold text-dark"><?= e($m['name']) ?></a>
                 <div class="muted small"><?= e($m['category_name']) ?> &middot; <?= e(money($m['unit_price'])) ?> each</div>
                 <?php if ((int) $m['requires_prescription'] === 1): ?>
-                  <span class="tag ps-badge-rx mt-1">Needs an approved prescription at checkout</span>
+                  <?php $coveredBy = $rxCoverage[(int) $m['medicine_id']] ?? null; ?>
+                  <?php if ($coveredBy !== null): ?>
+                    <span class="tag ps-badge-rx mt-1">Covered by prescription #<?= (int) $coveredBy['prescription_id'] ?>, valid until <?= e(dt($coveredBy['valid_until'])) ?></span>
+                  <?php else: ?>
+                    <span class="tag ps-badge-rx mt-1">No valid approved prescription covers this item.</span>
+                    <div class="small muted mt-1"><a href="<?= e(url('/customer/prescription/upload')) ?>">Upload a prescription</a>; an earlier approval may have expired.</div>
+                  <?php endif; ?>
                 <?php endif; ?>
               </div>
 
