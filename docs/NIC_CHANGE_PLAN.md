@@ -1,0 +1,473 @@
+# NIC Login Change – Plan (branch `fix/nic-login`)
+
+Status: **Stage 1 done (inspection only).** Nothing in the code or the
+`pharmasync` database has been changed. Stages 2-8 wait for the user's
+"Proceed to Stage N".
+
+This file has four parts: the agreed design (D1-D13), what the real code
+and schema look like today, the conflicts and questions that must be
+answered before Stage 2, and the stage plan (files and SQL).
+
+---
+
+## Part A – The design (agreed with the supervisor)
+
+**D1. NIC is the login ID for ALL five roles.** Stored as 12 digits,
+unique. Accepted input: 12 digits, or the old format 9 digits + V or X
+(any case). Old converts to 12 digits: `19` + the first 2 digits, then the
+next 3 (day) digits, then `0`, then the last 4 digits:
+`912345678V` -> `199123405678`. Trim spaces. Validation: format, year 1900
+to the current year, day digits 001-366 (male) or 501-866 (female).
+Nothing else is claimed (NIC authenticity cannot be verified online;
+documented limitation).
+
+**D2. One person = one record** in the existing `users` table (extended;
+no separate customers table). A record has NIC, name, mobile. An ACCOUNT
+is a record with a password: `users.password_hash` becomes nullable. A
+record without a password can never log in.
+
+**D3. New `users` columns** (ADD/ALTER only): `nic CHAR(12) NULL UNIQUE`,
+`mobile VARCHAR(15) NULL` (stored as `07XXXXXXXX`; accept `+947XXXXXXXX`,
+`947XXXXXXXX`, `07XXXXXXXX`; not unique, a family can share a phone),
+`must_change_password TINYINT(1) NOT NULL DEFAULT 0`,
+`is_walk_in TINYINT(1) NOT NULL DEFAULT 0`, and `email` becomes nullable
+(optional, never used for login or reset). Mobile is required by the
+application on registration and upgrade, not by a NOT NULL constraint
+(Walk-in has none). *See conflict C1: `users.phone` already exists.*
+
+**D4. One default "Walk-in Customer" row** (role Customer, nic NULL,
+mobile NULL, password NULL, is_walk_in = 1). It cannot log in, be edited,
+deactivated, or given a password, and it is hidden from Admin account
+lists and registration checks.
+
+**D5. Counter sale (POS):** NIC is asked for but NEVER forced.
+NIC given and found: sale links to that record (show name and masked
+mobile to confirm). NIC given and not found: the pharmacist may create a
+record (name and mobile required) or continue as Walk-in. NIC blank or
+refused: Walk-in. An invalid NIC shows a message but never blocks the
+sale (clear it to continue as Walk-in). Prescription-only items CAN be
+sold under Walk-in: keep the existing "I have seen the prescription" tick
+and ALSO require patient name, doctor name and prescription date (not in
+the future), stored in a new small table linked to the physical sale (not
+in the online `prescriptions` table, so the pharmacist queue and reports
+are not affected). Shown on the bill.
+
+**D6. Online access for an existing record:**
+(a) the pharmacist upgrades it on a new Pharmacist "Customers" page (find
+by NIC, create record, upgrade): the system generates a temporary
+password, shows it once, sets `must_change_password = 1`; the pharmacist
+must tick that they checked the physical NIC; audited.
+(b) the customer self-registers with NIC, name, mobile, password; if the
+NIC already exists WITHOUT a password, a 6-digit OTP is sent to the mobile
+ON FILE (not the typed one) and only after it is verified is the password
+set (no duplicates, no direct takeover). If the NIC already has an
+account, one neutral message: log in or use Forgot password.
+
+**D7. Forced change:** while `must_change_password = 1` every route except
+the change-password page and logout redirects there. Enforced in ONE
+central place, not page by page.
+
+**D8. Login failure message is always exactly:** `Invalid NIC or password.`
+Same for bad format, unknown NIC, no password, wrong password and
+deactivated accounts. A dummy `password_verify` runs when the user is not
+found, so timing does not reveal it.
+
+**D9. Forgot password:** NIC + mobile, then 6-digit OTP, then new
+password. The OTP table stores only a hash (`password_hash`), 10 minute
+expiry, maximum 5 wrong attempts (then the code is dead), one active code
+per user and purpose (a new request replaces the old), 60 second cooldown
+between requests, `random_int` to generate. The first step always shows
+the same message whether or not the details match. Wrong, expired or used
+codes show one message: `Invalid or expired code.`
+
+**D10. SMS is simulated:** `sms_outbox` table (id, to_mobile, message,
+purpose, created_at) and an Admin-only read-only "SMS inbox (demo)" page
+with a visible "Demo only, no real SMS is sent" note. The message text
+contains the OTP; documented as a demo limitation. Non-admin roles get 403.
+
+**D11. Customer history:** a customer account also sees counter purchases
+linked to their record (read-only, ownership enforced, 404 for other
+people's). Pharmacist and Admin lists show the customer name (Walk-in
+Customer) and a masked NIC (last 4 digits only).
+
+**D12. Existing data is never deleted:** existing hashes stay. A one-time
+backfill gives every existing user without a NIC a unique, VALID-looking
+fake NIC (it must pass the validator so the demo accounts can still log
+in) and a valid fake mobile if none exists, then prints and saves a table
+old email -> new NIC -> mobile to `backups/nic/backfill_table.txt`. Safe to
+run twice (only rows with NIC NULL).
+
+**D13.** Changing a mobile number in a profile needs the current password.
+A customer cannot change their own NIC; Admin can change staff NICs
+(uniqueness enforced, audited). Passwords and OTP codes are never logged
+in audit rows.
+
+---
+
+## Part B – What the real code and schema look like (Stage 1 findings)
+
+### B1. Database
+- **MariaDB 10.4.32** (XAMPP), PHP 8.2.12. Server `sql_mode` is NOT strict;
+  the app's PDO connection turns strict mode on per connection
+  (`Database.php`). 35 tables.
+- **`users` today:**
+
+  | Column | Type | Null | Notes |
+  |---|---|---|---|
+  | user_id | int unsigned | no | PK, auto (AUTO_INCREMENT = 16) |
+  | full_name | varchar(150) | no | |
+  | email | varchar(150) | **no** | **UNIQUE** (`email`) |
+  | phone | varchar(20) | **no** | **already exists** |
+  | address | varchar(255) | yes | |
+  | password_hash | varchar(255) | **no** | bcrypt `$2y$10$` |
+  | role | enum(Customer, Pharmacist, Admin, Inventory_Manager, Delivery_Partner) | no | index |
+  | last_login | datetime | yes | |
+  | status | enum(Active, Inactive, Suspended) | no | index |
+  | created_at / updated_at | datetime | no | |
+
+  Indexes: PRIMARY (user_id), UNIQUE `email`, `idx_users_role`,
+  `idx_users_status`. **No `nic` and no `mobile` column. There IS a
+  `phone` column (NOT NULL)**, used in about 60 places (profiles, Admin
+  accounts, deliveries.contact_number is copied from it, PayHere checkout,
+  pharmacist/admin order screens).
+- **Live rows (8):** user 1 Customer customer@pharmasync.com, 2 Pharmacist,
+  3 Admin, 4 Inventory_Manager, 5 Delivery_Partner, 10/11/12 Customers
+  (gmail). All Active, all share the `Demo@1234` hash, all phones are
+  already in `07XXXXXXXX` form and all different.
+- **Roles and customers:** one `users` table for all five roles
+  (`users.role`). Extras: `customer_profiles` (DOB, allergies),
+  `pharmacist_profiles` (licence), `delivery_partner_profiles` (vehicle).
+  There is no separate customers table, which matches D2.
+- **"Person" tables (Self/Father...):** `family_members` (id, user_id ->
+  users ON DELETE CASCADE, name, relationship ENUM Self/Father/Mother/
+  Spouse/Child/Sibling/Other, DOB, notes) and `family_member_health_flags`.
+  They are sub-records OWNED by one account and have no NIC.
+  `online_orders.family_member_id` and `prescriptions.family_member_id`
+  point at them (NULL = the account holder). The NIC change does not touch
+  them (see note N3).
+- **How the POS stores a customer today:** `physical_orders.customer_id`
+  (nullable FK -> users, ON DELETE SET NULL) and `customer_name`
+  (free text). `PhysicalSale::createSale()` NEVER sets `customer_id`; it
+  stores only the typed name, default `'Walk-in Customer'`. Live data:
+  order 4 has customer_id 1 (seed data); orders 14, 15, 16 have
+  customer_id NULL with names "Ms.D", "Ms.D", "amal". The Rx tick is saved
+  as text in `physical_orders.notes` ("Prescription seen: ...").
+- **Password reset:** table `password_resets` (id, email, token UNIQUE,
+  expires_at, created_at; 11 old rows). Routes
+  `GET/POST /authentication/forgot-password`,
+  `GET/POST /authentication/reset-password` (token in the link, sent by
+  PHPMailer through `app/core/Mailer.php`; `MAIL_ENABLED` is false in dev).
+- **`audit_log.user_id` is NOT NULL**, so a failed login for an unknown
+  login ID cannot be audited (this is already the case today).
+  `audit_log.module` has no Customer/SMS value: use `Authentication` and
+  `User_management`.
+- **26 foreign keys point at `users.user_id`**; none at `users.email`.
+  Making email nullable breaks no foreign key.
+
+### B2. Code
+- **Login:** `AuthenticationController::login()` -> `User::findByEmail()`
+  -> `password_verify()` against the row hash or `DUMMY_HASH` (the dummy
+  verify for D8 already exists) -> status check (today a DIFFERENT message
+  for Inactive: "Your account is suspended or inactive...") ->
+  `Session::login(User::toSessionUser($row))` -> `recordLogin` -> audit.
+  Today's failure message: `Invalid email or password.`
+- **Register:** `AuthenticationController::register()` ->
+  `User::emailExists()` / `User::registerCustomer()` (users +
+  customer_profiles in one transaction). Customer only.
+- **Session:** `app/core/Session.php`, one array in `$_SESSION['user']`
+  with keys id, role, name, email, phone, address, dob (built by
+  `User::toSessionUser()`).
+- **Guards:** `Controller::requireRole()` -> `requireAuth()` ->
+  `requireActiveAccount()` (one query per request: `User::currentStatus()`;
+  signs out a deactivated user). All in `app/core/Controller.php`.
+  **Guest pages do NOT call requireRole:** `CustomerHomeController`,
+  `CustomerCatalogController`, `CustomerProductController` use
+  `CustomerGuestAccess::allowGuest()`, and `HomeController` /
+  `AuthenticationController` have no guard. No controller defines a
+  constructor. (Important for D7, see C4.)
+- **Every file that reads or writes users.email / password_hash / logs in:**
+  - Auth: `AuthenticationController.php`, `User.php` (findByEmail,
+    emailExists, update, registerCustomer, emailTakenByOther,
+    updateProfile, changePassword, toSessionUser, createPasswordResetToken,
+    findPasswordResetToken, updatePasswordByEmail), `Mailer.php`,
+    views `authentication/login.php`, `forgot-password.php`,
+    `reset-password.php`.
+  - Admin accounts: `AdminAccountController.php` (checkContactDetails:
+    email required + unique), `AdminAccount.php` (list/search by email,
+    find, emailTaken, createStaff writes password_hash, updateDetails),
+    views `admin/accounts/index.php`, `create.php`, `detail.php`.
+  - Own profile (5 roles, all through `User::updateProfile()` /
+    `changePassword()`, all REQUIRE a valid unique email today):
+    `CustomerProfileController` + `customer/profile/index.php`;
+    `PharmacistSettingsController` + `pharmacist/settings/index.php`;
+    `AdminProfileController` + `admin/profile/index.php`;
+    `InventoryManagerProfileController` + `InventoryManager/profile/index.php`;
+    `DeliveryPartnerProfileController` + `deliveryPartner/profile/index.php`,
+    `deliveryPartner/edit-profile/index.php`.
+  - Read-only display of a customer's email: `AdminOrder.php` +
+    `admin/orders/detail.php`; `AdminPrescription.php` +
+    `admin/prescriptions/show.php`; `AdminDelivery.php` +
+    `admin/deliveries/detail.php`; `AdminFeedback.php` +
+    `admin/feedback/index.php`; `PharmacistOrder.php`,
+    `PharmacistPrescription.php` (selected, shown on details).
+  - PayHere: `CustomerPayment::forCheckout()` selects `u.email`;
+    `PayHere::checkoutFields()` sends it to PayHere (see C3).
+- **Demo accounts were seeded** by `database/001a_seed_demo_users.sql`
+  (users 1-5, plus their profile rows), repeated with INSERT IGNORE in
+  `003_add_customer_profile_tables.sql`, and `008_online_prescriptions_insertions.sql`
+  (users 10-12). All use one bcrypt hash of `Demo@1234`.
+
+---
+
+## Part C – Conflicts and questions (answer before Stage 2)
+
+**C1. `users.phone` already exists (conflicts with D3 "add mobile").**
+`phone VARCHAR(20) NOT NULL` is the person's contact number today and is
+used in about 60 places. Adding a second `mobile` column would give every
+person two numbers that can disagree, and the Walk-in row would still need
+a fake `phone` value because `phone` is NOT NULL.
+**Recommendation:** treat the design's "mobile" as the existing
+`users.phone`: ALTER it to NULL (Walk-in has none), keep VARCHAR(20), and
+have the app store it normalised as `07XXXXXXXX` (the 8 live values
+already are). No new column, no copy, nothing to keep in sync. The SQL in
+Part D uses this. If you prefer D3 literally, 019 instead does
+`ADD COLUMN IF NOT EXISTS mobile VARCHAR(15) NULL AFTER phone`, `phone`
+stays NOT NULL, the Walk-in row gets `phone = ''`, and the backfill copies
+`phone` into `mobile`.
+
+**C2. SPEC decision 13 and section 4.1 say "Reset-password email keeps
+using PHPMailer".** D9 replaces the email reset with NIC + mobile + OTP.
+After Stage 5, `Mailer::sendPasswordReset()` has no caller (kept on
+purpose: PHPMailer files, config and `password_resets` stay untouched).
+SPEC.md must be updated in Stage 8 to record this new decision.
+
+**C3. PayHere needs the customer's email.** `CustomerPayment::forCheckout()`
+sends `users.email` to PayHere, and PayHere's checkout requires an email.
+Once email is optional, a customer without one cannot pay online.
+**Recommendation:** no fake address (CLAUDE.md forbids fake fallbacks):
+if the customer has no email, the "Pay online" option is shown disabled
+with "Add an email address on your Profile to pay online"; cash still
+works.
+
+**C4. D7 "one central place": `requireRole` alone is not enough.**
+The shop pages (home, catalog, product) and `HomeController` never call
+`requireRole`, so a customer who must change their password could still
+browse them. **Recommendation:** one check in a new
+`Controller::__construct()` (the base class every controller extends; no
+controller has its own constructor today): if a user is signed in and the
+session says `must_change_password`, redirect to
+`/authentication/change-password`, except inside
+`AuthenticationController` (change-password page and logout live there).
+`Session::login()` stores the flag; a successful change clears it in the
+database and the session.
+
+**C5. D5 wording: are the doctor / patient / date details needed only
+under Walk-in, or on every counter sale with a prescription item?**
+The text says "under Walk-in". **Recommendation:** one rule for every
+counter sale with a prescription item (tick + the three details). It is
+simpler to explain and does not depend on whether a NIC was given.
+I will do exactly what the design says unless you choose the
+recommendation.
+
+**C6. Old counter sales with `customer_id` NULL (orders 14, 15, 16).**
+They are not changed (no data change). Screens show them as
+"Walk-in Customer" with the typed name kept. Only NEW sales always get a
+`customer_id` (the record or the Walk-in row). Order 4 (customer_id 1)
+will appear in Nadeesha's counter-purchase history (D11). No answer needed
+unless you disagree.
+
+**C7. Not in the design, so not planned (tell me if you want them):**
+- Admin-created staff accounts: should they also get
+  `must_change_password = 1` (the Admin types a temporary password)?
+  Planned: NO (unchanged behaviour) unless you say so.
+- Correcting a mistyped customer NIC: the customer cannot (D13) and the
+  Admin can change only staff NICs. Planned: documented limitation.
+- `family_members` (Father, Child...) get no NIC. If a family member comes
+  to the counter with their own NIC they become a separate record with no
+  link to the family_members row. Planned: documented limitation.
+
+**C8. Small notes (no decision needed):**
+- `email` stays UNIQUE; MariaDB allows many NULLs in a UNIQUE index, so
+  the code must save an empty email as NULL, never `''`.
+- Your brief says "six demo accounts"; the database has **8**
+  (5 roles + 3 extra customers). The baseline tested all 8.
+- D8 means a deactivated user gets "Invalid NIC or password." at login.
+  The separate message "Your account is no longer active" for an
+  ALREADY signed-in user who is deactivated (Controller) is kept.
+- D12 mobile part: every existing user already has a valid `07` phone,
+  so the backfill gives NICs only (with C1's recommendation).
+
+---
+
+## Part D – Stage plan
+
+Every stage that changes the database starts with
+`C:\xampp\mysql\bin\mysqldump.exe -u root --result-file=backups\nic\<stage>_before.sql pharmasync`.
+Each stage ends with a report in `backups/nic/stageN/REPORT.md`.
+
+### Stage 2 – Migrations 019-022 (applied and verified)
+Files: `database/019_nic_users_columns.sql`,
+`database/020_otp_codes_and_sms_outbox.sql`,
+`database/021_counter_prescriptions.sql`,
+`database/022_walk_in_customer.sql` (all new);
+`app/core/Status.php` (constants for the new ENUM values `Reset_password`,
+`Claim_account`); `docs/SCHEMA.md`; `README.md` (import list + command).
+Login still works by email after this stage.
+
+Proposed SQL (C1 recommendation). Tested on a throwaway copy of the schema
+on MariaDB 10.4: runs twice without error, one Walk-in row after two runs.
+
+```sql
+-- 019_nic_users_columns.sql
+USE pharmasync;
+ALTER TABLE users
+    ADD COLUMN IF NOT EXISTS nic CHAR(12) NULL DEFAULT NULL AFTER user_id,
+    ADD COLUMN IF NOT EXISTS must_change_password TINYINT(1) NOT NULL DEFAULT 0 AFTER password_hash,
+    ADD COLUMN IF NOT EXISTS is_walk_in TINYINT(1) NOT NULL DEFAULT 0 AFTER status;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_users_nic ON users (nic);
+ALTER TABLE users
+    MODIFY email         VARCHAR(150) NULL DEFAULT NULL,
+    MODIFY phone         VARCHAR(20)  NULL DEFAULT NULL,
+    MODIFY password_hash VARCHAR(255) NULL DEFAULT NULL;
+
+-- 020_otp_codes_and_sms_outbox.sql
+USE pharmasync;
+CREATE TABLE IF NOT EXISTS otp_codes (
+    otp_id      INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    user_id     INT UNSIGNED NOT NULL,
+    purpose     ENUM('Reset_password','Claim_account') NOT NULL,
+    code_hash   VARCHAR(255) NOT NULL,          -- password_hash() of the 6 digits
+    attempts    TINYINT UNSIGNED NOT NULL DEFAULT 0,
+    expires_at  DATETIME NOT NULL,              -- created + 10 minutes
+    used_at     DATETIME NULL DEFAULT NULL,
+    created_at  DATETIME NOT NULL DEFAULT current_timestamp(),   -- 60 s cooldown
+    PRIMARY KEY (otp_id),
+    UNIQUE KEY uq_otp_codes_user_purpose (user_id, purpose),     -- one active code
+    CONSTRAINT fk_otp_codes_user FOREIGN KEY (user_id) REFERENCES users (user_id)
+        ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+CREATE TABLE IF NOT EXISTS sms_outbox (
+    id          INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    to_mobile   VARCHAR(15)  NOT NULL,
+    message     VARCHAR(500) NOT NULL,
+    purpose     ENUM('Reset_password','Claim_account') NOT NULL,
+    created_at  DATETIME NOT NULL DEFAULT current_timestamp(),
+    PRIMARY KEY (id),
+    KEY idx_sms_outbox_created_at (created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- 021_counter_prescriptions.sql
+USE pharmasync;
+CREATE TABLE IF NOT EXISTS counter_prescriptions (
+    counter_prescription_id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    physical_order_id       INT UNSIGNED NOT NULL,
+    patient_name            VARCHAR(150) NOT NULL,
+    doctor_name             VARCHAR(150) NOT NULL,
+    prescription_date       DATE NOT NULL,
+    created_at              DATETIME NOT NULL DEFAULT current_timestamp(),
+    PRIMARY KEY (counter_prescription_id),
+    UNIQUE KEY uq_counter_prescriptions_order (physical_order_id),
+    CONSTRAINT fk_counter_prescriptions_order FOREIGN KEY (physical_order_id)
+        REFERENCES physical_orders (order_id) ON DELETE RESTRICT ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- 022_walk_in_customer.sql
+USE pharmasync;
+INSERT INTO users (full_name, nic, email, phone, password_hash, role, status, is_walk_in)
+SELECT 'Walk-in Customer', NULL, NULL, NULL, NULL, 'Customer', 'Active', 1
+  FROM DUAL
+ WHERE NOT EXISTS (SELECT 1 FROM users WHERE is_walk_in = 1);
+```
+
+Why each piece: one row per (user, purpose) in `otp_codes` makes "a new
+request replaces the old" a single `INSERT ... ON DUPLICATE KEY UPDATE`;
+`created_at` gives the 60 s cooldown; `attempts` gives the 5-try limit.
+`sms_outbox.id` follows the design's column name (like `addresses.id`).
+`counter_prescriptions` is UNIQUE per sale; RESTRICT because counter sales
+are never deleted (cancel only marks them).
+
+### Stage 3 – Helpers (tested by a script outside the project)
+New: `app/core/Nic.php` (normalise old/new to 12 digits, validate year and
+day, `mask()` = last 4 digits), `app/core/Mobile.php` (normalise
+`+947…`/`947…`/`07…` to `07XXXXXXXX`, validate, mask),
+`app/models/Otp.php` (create with `random_int` + `password_hash`, cooldown,
+verify with attempts/expiry/used), `app/models/SmsOutbox.php` (send =
+insert, list for Admin). Test script in the scratchpad: old -> new
+conversion, lowercase v, spaces, days 000/367/400/500/867, wrong length,
+letters, mobile formats, OTP expiry, 5 attempts, cooldown.
+
+### Stage 4 – Backfill (run once, printed table)
+New: `database/backfill_nic.php` (CLI, same style as
+`make_placeholder_prescriptions.php`). For every row with `nic IS NULL`
+and `is_walk_in = 0`: a unique fake NIC that passes `Nic::isValid()`,
+e.g. `2000` + day `001` + `0` + 4-digit user_id (user 3 ->
+`200000100003`); a valid fake `07` mobile only where none exists.
+Writes `backups/nic/backfill_table.txt` (old email -> new NIC -> mobile).
+Second run changes nothing.
+
+### Stage 5 – Auth
+Changed: `AuthenticationController.php` (NIC login with the one message,
+register + claim with OTP, forgot with NIC + mobile + OTP, set new
+password, forced change page), `User.php` (findByNic, claim/set password,
+clear must_change flag, email NULL when empty, toSessionUser adds nic +
+must_change_password), `app/core/Controller.php` (C4 constructor check),
+`app/core/Session.php` (docblock only), `config/routes/authentication.php`,
+views `authentication/login.php`, `forgot-password.php`,
+`reset-password.php` + new `verify-code.php`, `change-password.php`
+(reusing `login.css` classes). Admin: `AdminAccountController.php`,
+`AdminAccount.php`, `admin/accounts/index.php`, `create.php`, `detail.php`
+(NIC + mobile, email optional, NIC change audited); new
+`AdminSmsController.php` + `admin/sms/index.php` + route in
+`config/routes/admin.php` + link in `admin/partials/sidebar.php`.
+Profiles (email optional, NIC read-only, mobile change needs the current
+password): the 5 profile controllers and their views listed in B2.
+Read-only email displays (B2) show `-` when empty. PayHere: per C3
+(`CustomerPayment.php`, `CustomerPaymentController.php`, checkout view).
+`Mailer.php`, PHPMailer files, mail config and `password_resets` stay.
+
+### Stage 6 – Counter flow, Pharmacist Customers page, Walk-in protections
+Changed: `PharmacistSaleController.php`, `PhysicalSale.php` (customer_id
+always set, counter_prescriptions row in the same transaction), views
+`pharmacist/sale/create.php`, `completed.php`, `bill.php`, `details.php`.
+New: `PharmacistCustomerController.php`, `app/models/PharmacistCustomer.php`,
+views `pharmacist/customers/index.php` (find by NIC, create record,
+upgrade with "I checked the physical NIC" tick, temporary password shown
+once), routes in `config/routes/pharmacist.php`, link in
+`pharmacist/partials/sidebar.php`. Walk-in guards in `User.php`,
+`AdminAccount.php` (hidden from list, summary, activeByRole),
+`AdminAccountController.php` (404/refuse edit, deactivate, password).
+
+### Stage 7 – History and report regression
+Customer: counter purchases list + detail (ownership, 404) in
+`CustomerOrderController.php`, `CustomerOrder.php` (or a new
+`CustomerCounterPurchase.php` model), `customer/orders/` views, route in
+`config/routes/customer.php`. Pharmacist and Admin lists: name + masked NIC
+in `PhysicalSale.php`, `pharmacist/history/index.php`, `AdminOrder.php`,
+`admin/orders/*`. Regression: sales and payment totals before/after must
+equal `backups/nic/stage1/totals_baseline.txt` plus only the test sales.
+
+### Stage 8 – Full tests, screenshots, docs
+Tests listed in the brief; screenshots before/after with a contact sheet;
+`SPEC.md` (new decision, C2, limitations), `docs/modules/*.md`,
+`README.md` demo-account table by NIC, 8 viva Q&A.
+
+---
+
+## Part E – Stage 1 baseline (proof for later stages)
+
+Saved in `backups/nic/stage1/`:
+- `php_lint.txt`: `php -l` on 278 project PHP files (app, config, public,
+  database): **0 errors**.
+- `route_check.txt`: **222 routes, 0 problems** (every controller class
+  and public method exists); every GET route without `{id}` requested
+  anonymously: public pages 200, protected pages 302 to login, no PHP
+  warnings.
+- `login_baseline.txt`: **8 of 8 demo accounts log in by email**
+  (302 to their own dashboard, dashboard 200, no PHP warnings). Wrong
+  password and unknown email both show `Invalid email or password.`
+  The database was backed up first (`backups/nic/stage1_before.sql`) and
+  restored afterwards (audit_log back to 386 rows, last_login values
+  identical).
+- `totals_baseline.txt`: physical orders 4 / LKR 3004.00, online orders
+  16 / LKR 5660.12, and payments per kind, method and status, for the
+  Stage 7 regression.
