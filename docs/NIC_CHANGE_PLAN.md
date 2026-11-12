@@ -1,8 +1,8 @@
 # NIC Login Change – Plan (branch `fix/nic-login`)
 
-Status: **Stage 3 done** (helpers Nic, Mobile, OtpCode, SmsOutbox written
-and tested; nothing uses them yet; login still by email). Reports:
-`backups/nic/stageN/REPORT.md`. Stages 4-8 wait for the user's
+Status: **Stage 5A done** (login by NIC, one failure message, forced
+password change). Register and forgot-password still use email until 5B.
+Reports: `backups/nic/stageN/REPORT.md`. Stages 5B-8 wait for the user's
 "Proceed to Stage N".
 
 This file has four parts: the agreed design (D1-D13), what the real code
@@ -385,13 +385,32 @@ letters, mobile formats, OTP expiry, 5 attempts, cooldown.
 ### Stage 4 – Backfill (run once, printed table)
 New: `database/backfill_nic.php` (CLI, same style as
 `make_placeholder_prescriptions.php`). For every row with `nic IS NULL`
-and `is_walk_in = 0`: a unique fake NIC that passes `Nic::isValid()`,
-e.g. `2000` + day `001` + `0` + 4-digit user_id (user 3 ->
-`200000100003`); a valid fake `07` mobile only where none exists.
-Writes `backups/nic/backfill_table.txt` (old email -> new NIC -> mobile).
-Second run changes nothing.
+and `is_walk_in = 0`: a unique placeholder NIC that passes
+`Nic::normalize()`, deterministic from user_id: year `1980 + id % 20`, day
+`100 + id % 200` (male), ending = id as 5 digits (user 3 ->
+`198310300003`); on a clash the day moves up by one. The existing phone is
+kept (normalised to `07XXXXXXXX`); a placeholder `0700` + id only where it
+is empty or unusable. Writes `backups/nic/backfill_table.txt` and ONE audit
+row without personal data. Second run: "0 users updated".
+**DONE (Stage 4):** 8 users updated, no phone needed changing; see
+`backups/nic/stage4/REPORT.md`.
 
 ### Stage 5 – Auth
+
+**Stage 5 is split in three (decided before 5A):**
+- **5A** = NIC login (`Invalid NIC or password.` for every failure, dummy
+  verify), `must_change_password` in the session, the forced password change
+  (check in `Controller::__construct()`, change-password page).
+- **5B** = register and claim (OTP to the mobile on file), forgot password
+  with NIC + mobile + OTP, Admin "SMS inbox (demo)".
+- **5C** = Admin staff create and edit (new staff get
+  `must_change_password = 1`, Admin-only audited NIC correction), profile
+  rules (mobile change needs the current password), email optional
+  everywhere including the C3 PayHere rule.
+Until 5B the old register page (email based) and the email forgot-password
+flow are still the old ones: do not register new users between 5A and 5B.
+
+The list below is the whole of Stage 5 (5A + 5B + 5C):
 Changed: `AuthenticationController.php` (NIC login with the one message,
 register + claim with OTP, forgot with NIC + mobile + OTP, set new
 password, forced change page), `User.php` (findByNic, claim/set password,

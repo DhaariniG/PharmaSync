@@ -69,14 +69,15 @@ $auth  = '/' . AUTH_SLUG;
                 <?= csrf_field() ?>
                 <div class="form-header">
                     <h2>Welcome Back!</h2>
-                    <p>Log in with the email you registered with.</p>
+                    <p>Log in with your NIC number. Old (e.g. 912345678V) and new (12-digit) NICs both work.</p>
                 </div>
 
+                <?php // The NIC is never re-filled after a failed login, so the failure page looks the same whatever was typed (D8). ?>
                 <div class="form-group">
-                    <label for="login-email">Email</label>
+                    <label for="login-nic">NIC</label>
                     <div class="input-icon-wrapper">
-                        <?= icon('user', 'input-icon') ?>
-                        <input type="email" id="login-email" name="email" value="<?= old('email', $old) ?>" placeholder="e.g. name@pharmasync.com" class="form-control padded-input" autocomplete="email" required>
+                        <?= icon('id-card', 'input-icon') ?>
+                        <input type="text" id="login-nic" name="nic" placeholder="e.g. 199123405678 or 912345678V" class="form-control padded-input" autocomplete="username" maxlength="20" required>
                     </div>
                 </div>
 

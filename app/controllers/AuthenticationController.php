@@ -7,6 +7,11 @@
  * App, _csrf on every POST, rows as arrays, and the one-array session user
  * that every module already reads.
  *
+ * NIC login change (docs/NIC_CHANGE_PLAN.md, Stage 5A): log in with the NIC
+ * (old or new form) + password; every failure says "Invalid NIC or
+ * password."; a temporary password is changed on /change-password first.
+ * (Registration and forgot-password still use email until Stage 5B.)
+ *
  * The rest of the project depends on exactly two things from this file:
  *   1. Session::login($user) receives an array with at least id, role, name.
  *   2. Session::logout() is called on the way out.
@@ -16,11 +21,23 @@ class AuthenticationController extends Controller
     protected string $viewBase = 'authentication';
 
     /**
-     * A real bcrypt hash of a random string. Checked when the email is not
-     * found, so a wrong email takes as long as a wrong password and the
-     * response time does not reveal which emails have accounts.
+     * A real bcrypt hash of a random string. Checked when the NIC is not
+     * found (or has no password), so every failed login takes as long as a
+     * wrong password and the response time does not reveal which NICs have
+     * accounts.
      */
     private const DUMMY_HASH = '$2y$10$MMVvXYQtL5DE.cfYikzJ4OwMQcYnbTakR8t/6wKPwNNC37HztbxIW';
+
+    /**
+     * The ONE message for every failed login (D8): bad NIC format, unknown
+     * NIC, a record without a password, wrong password, deactivated account
+     * or the Walk-in row. One message means the page never tells a stranger
+     * which NICs exist or which part was wrong.
+     */
+    private const LOGIN_FAILED = 'Invalid NIC or password.';
+
+    /** The same minimum as registration ('min:8' in register()). */
+    private const PASSWORD_MIN = 8;
 
     /* ==================================================================
      * Login
@@ -35,43 +52,62 @@ class AuthenticationController extends Controller
         $this->showAuthPage('login');
     }
 
+    /**
+     * POST /authentication/login - log in with NIC + password (D1, D8).
+     *
+     * Every failure ends in loginFailed(): the same message, the same
+     * redirect, and the typed NIC is NOT put back in the form, so the
+     * failure page is the same whatever went wrong.
+     */
     public function login(): void
     {
         $this->verifyCsrf();
 
-        $errors = $this->validate($_POST, [
-            'email'    => 'required|email',
-            'password' => 'required',
-        ]);
-
-        if ($errors) {
-            $this->backTo('login', reset($errors));
-        }
-
         $userModel = new User();
-        $user      = $userModel->findByEmail($this->text('email'));
         $password  = (string) ($_POST['password'] ?? '');   // never trim a password
 
-        $valid = password_verify($password, $user['password_hash'] ?? self::DUMMY_HASH);
+        // 1. Old (9 digits + V/X) or new (12 digits) form -> 12 digits.
+        //    null = not a valid NIC; we still carry on to the dummy check.
+        $nic  = Nic::normalize($this->text('nic'));
+        $user = $nic !== null ? $userModel->findByNic($nic) : null;
 
-        if (!$user || !$valid) {
-            // Only a known email can be logged: audit_log.user_id is required.
-            if ($user) {
+        // 2. ALWAYS run password_verify exactly once. With no user, or a
+        //    record without a password (NULL hash), check against the dummy
+        //    hash, so the time taken never shows which case it was.
+        $hash  = $user['password_hash'] ?? null;
+        $valid = password_verify($password, $hash ?? self::DUMMY_HASH);
+
+        // 3. Every condition for a successful login, in one place.
+        $isWalkIn = $user !== null && (int) $user['is_walk_in'] === 1;
+        $isActive = $user !== null && $user['status'] === Status::USER_ACTIVE;
+        $canLogIn = $user !== null && $hash !== null && $valid && !$isWalkIn && $isActive;
+
+        if (!$canLogIn) {
+            // Only a known, real person can be audited (audit_log.user_id is
+            // required). The reason goes to the audit log for the Admin, never
+            // to the screen, and the typed NIC is never written down.
+            if ($user !== null && !$isWalkIn) {
+                if ($hash === null) {
+                    $reason = 'no password set';
+                } elseif (!$valid) {
+                    $reason = 'wrong password';
+                } else {
+                    $reason = 'account is ' . $user['status'];
+                }
                 (new AuditLog())->record(Status::ACTION_OTHER, Status::MODULE_AUTHENTICATION,
-                    'Failed login: wrong password', (int) $user['user_id']);
+                    'Failed login: ' . $reason, (int) $user['user_id']);
             }
-            $this->backTo('login', 'Invalid email or password.');
-        }
-
-        if (($user['status'] ?? Status::USER_ACTIVE) !== Status::USER_ACTIVE) {
-            (new AuditLog())->record(Status::ACTION_OTHER, Status::MODULE_AUTHENTICATION,
-                'Failed login: account is ' . $user['status'], (int) $user['user_id']);
-            $this->backTo('login', 'Your account is suspended or inactive. Please contact the pharmacy.');
+            $this->loginFailed();
         }
 
         Session::login(User::toSessionUser($user));
         $userModel->recordLogin((int) $user['user_id']);
         (new AuditLog())->record(Status::ACTION_LOGIN, Status::MODULE_AUTHENTICATION, 'Logged in');
+
+        // A temporary password must be changed before anything else (D7).
+        if (Session::mustChangePassword()) {
+            $this->redirect('/' . AUTH_SLUG . '/change-password');
+        }
 
         // Send them back to the page they originally asked for, if it was
         // one of their own pages. requireAuth() stores it.
@@ -249,6 +285,71 @@ class AuthenticationController extends Controller
     }
 
     /* ==================================================================
+     * Forced password change (D7)
+     *
+     * A user whose password is temporary (must_change_password = 1) is sent
+     * here by Controller::__construct() from every other page. This page
+     * itself is reachable because AuthenticationController is exempt.
+     * ================================================================== */
+
+    /** GET /authentication/change-password */
+    public function changePasswordForm(): void
+    {
+        $this->requireAuth();
+
+        // Nothing to force: an ordinary password change is on the Profile page.
+        if (!Session::mustChangePassword()) {
+            $this->redirectToDashboard();
+        }
+
+        $this->renderBare('change-password', ['flash' => Session::takeFlash()]);
+    }
+
+    /** POST /authentication/change-password */
+    public function changePassword(): void
+    {
+        $this->verifyCsrf();
+        $this->requireAuth();
+
+        if (!Session::mustChangePassword()) {
+            $this->redirectToDashboard();
+        }
+
+        // Never trim passwords: spaces can be part of them.
+        $new     = (string) ($_POST['password'] ?? '');
+        $confirm = (string) ($_POST['password_confirm'] ?? '');
+        $userId  = (int) Session::id();
+        $users   = new User();
+
+        // The same rules as registration: at least 8 characters, typed twice.
+        $error = null;
+        if (mb_strlen($new) < self::PASSWORD_MIN) {
+            $error = 'The new password must be at least ' . self::PASSWORD_MIN . ' characters.';
+        } elseif ($new !== $confirm) {
+            $error = 'The two passwords do not match.';
+        } elseif ($users->isCurrentPassword($userId, $new)) {
+            // The temporary password was seen by someone else (the pharmacist
+            // or the Admin), so keeping it would defeat the point.
+            $error = 'Choose a new password that is different from the temporary one.';
+        }
+
+        if ($error !== null) {
+            Session::flash('error', $error);
+            $this->redirect('/' . AUTH_SLUG . '/change-password');
+        }
+
+        $users->setNewPasswordAndClearFlag($userId, $new);
+        Session::set('must_change_password', false);
+
+        // The audit row says what happened, never the password.
+        (new AuditLog())->record(Status::ACTION_UPDATE, Status::MODULE_AUTHENTICATION,
+            'Changed temporary password (forced change)');
+
+        Session::flash('success', 'Your password has been changed.');
+        $this->redirectToDashboard();
+    }
+
+    /* ==================================================================
      * Logout
      * ================================================================== */
 
@@ -281,6 +382,17 @@ class AuthenticationController extends Controller
             'flash' => Session::takeFlash(),
             'old'   => Session::takeOld(),
         ]);
+    }
+
+    /**
+     * Every failed login ends here: the ONE message (D8) and back to the
+     * login page. Unlike backTo(), the typed NIC is NOT kept: the page that
+     * follows must look exactly the same whatever was typed.
+     */
+    private function loginFailed(): void
+    {
+        Session::flash('error', self::LOGIN_FAILED);
+        $this->redirect('/' . AUTH_SLUG . '/login');
     }
 
     /** Flash an error, keep what they typed (minus passwords) and go back. */

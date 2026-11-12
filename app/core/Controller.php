@@ -18,6 +18,41 @@ class Controller
     protected string $viewBase = '';
 
     /* ==================================================================
+     * Forced password change (NIC login change, D7 / decision C4)
+     * ================================================================== */
+
+    /**
+     * Runs for EVERY request: the Router creates exactly one controller per
+     * request, and every controller extends this class.
+     *
+     * WHY here and not in requireRole(): the shop pages (home, catalog,
+     * product) let guests in and never call requireRole(). Putting the check
+     * in the constructor covers every page in ONE place.
+     *
+     * A signed-in user with a temporary password is sent to the
+     * change-password page until they choose a new one. Guests have no
+     * session user, so they (and PayHere's notify call, which has no
+     * session) are never affected.
+     *
+     * AuthenticationController is exempt: the change-password page and
+     * logout live there, and they must stay reachable.
+     *
+     * A child controller that ever adds its own __construct() MUST call
+     * parent::__construct() first, or this check is skipped for it.
+     */
+    public function __construct()
+    {
+        if ($this instanceof AuthenticationController) {
+            return;
+        }
+
+        if (Session::isLoggedIn() && Session::mustChangePassword()) {
+            header('Location: ' . url('/' . AUTH_SLUG . '/change-password'));
+            exit;
+        }
+    }
+
+    /* ==================================================================
      * Views
      * ================================================================== */
 

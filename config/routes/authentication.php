@@ -25,4 +25,8 @@ return [
     'POST /reset-password'  => ['AuthenticationController', 'resetPassword'],
     'POST /logout'          => ['AuthenticationController', 'logout'],
 
+    // Forced change of a temporary password (NIC login change, D7).
+    'GET  /change-password' => ['AuthenticationController', 'changePasswordForm'],
+    'POST /change-password' => ['AuthenticationController', 'changePassword'],
+
 ];

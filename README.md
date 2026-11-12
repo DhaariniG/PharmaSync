@@ -102,6 +102,16 @@ Full list: `docs/SCHEMA.md` section 1.
    019-022 (NIC login change) add the NIC columns, the one-time-code and demo
    SMS tables, the counter prescription table and the one "Walk-in Customer"
    row; each is safe to run twice.
+   Then give every existing user a NIC (one-time backfill, safe to run twice:
+   a second run reports "0 users updated"):
+   ```
+   C:\xampp\php\php.exe database\backfill_nic.php
+   ```
+   The NICs it makes are **demo placeholders** built from the user id (they
+   only pass the format, year and day checks); any match with a real
+   person's NIC is pure chance. It keeps every password, email and phone and
+   saves the table user -> NIC to `backups/nic/backfill_table.txt`
+   (git-ignored).
    The Admin's Settings screen holds "Minimum shelf life (days)" (default 7):
    a batch with fewer days left before expiry cannot be sold.
 5. Make the demo prescription images (they are git-ignored), from the

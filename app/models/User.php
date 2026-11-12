@@ -30,6 +30,23 @@ class User extends Model
         );
     }
 
+    /**
+     * The user with this NIC, or null. The NIC is the login ID
+     * (docs/NIC_CHANGE_PLAN.md, D1). Pass it through Nic::normalize()
+     * first: the table only holds the 12-digit form.
+     */
+    public function findByNic(string $nic): ?array
+    {
+        return $this->fetchOne(
+            'SELECT u.*, cp.date_of_birth
+               FROM users u
+               LEFT JOIN customer_profiles cp ON cp.user_id = u.user_id
+              WHERE u.nic = :nic
+              LIMIT 1',
+            ['nic' => $nic]
+        );
+    }
+
     public function findById(int $id): ?array
     {
         return $this->fetchOne(
@@ -180,6 +197,27 @@ class User extends Model
         return true;
     }
 
+    /** True if $password is this user's CURRENT password (the new one must differ). */
+    public function isCurrentPassword(int $userId, string $password): bool
+    {
+        $hash = $this->fetchValue('SELECT password_hash FROM users WHERE user_id = :id', ['id' => $userId]);
+
+        return $hash !== null && password_verify($password, $hash);
+    }
+
+    /**
+     * The forced change (D7): save the new password AND switch the
+     * "must change" flag off, in one UPDATE, so one can never happen
+     * without the other.
+     */
+    public function setNewPasswordAndClearFlag(int $userId, string $newPassword): void
+    {
+        $this->exec(
+            'UPDATE users SET password_hash = :hash, must_change_password = 0 WHERE user_id = :id',
+            ['hash' => password_hash($newPassword, PASSWORD_BCRYPT), 'id' => $userId]
+        );
+    }
+
     public function recordLogin(int $userId): void
     {
         $this->exec('UPDATE users SET last_login = NOW() WHERE user_id = :id', ['id' => $userId]);
@@ -206,6 +244,9 @@ class User extends Model
             'phone'   => $row['phone'] ?? '',
             'address' => $row['address'] ?? '',
             'dob'     => $row['date_of_birth'] ?? null,
+            // 1 = temporary password: every page sends them to "Change
+            // password" first (Controller::__construct, D7).
+            'must_change_password' => (int) ($row['must_change_password'] ?? 0) === 1,
         ];
     }
 

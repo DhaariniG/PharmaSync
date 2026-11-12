@@ -9,6 +9,7 @@
  *     'role'  => 'Customer',    // users.role - the DATABASE spelling
  *     'name'  => 'Nadeesha Perera',
  *     'email' => 'customer@example.com',
+ *     'must_change_password' => false,   // true = temporary password (NIC change, D7)
  *     ...    // anything else your module needs about the signed-in person
  *   ]
  *
@@ -78,6 +79,15 @@ class Session
     public static function name(): ?string
     {
         return $_SESSION['user']['name'] ?? null;
+    }
+
+    /**
+     * True while the signed-in user still has a temporary password and must
+     * choose a new one before using any page (D7, Controller::__construct).
+     */
+    public static function mustChangePassword(): bool
+    {
+        return !empty($_SESSION['user']['must_change_password']);
     }
 
     /** Update one field on the signed-in user (after a profile edit). */
