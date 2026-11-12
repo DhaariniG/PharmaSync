@@ -89,12 +89,19 @@ Full list: `docs/SCHEMA.md` section 1.
    17. `016_payment_notes.sql`
    18. `017_min_shelf_life_setting.sql`
    19. `018_notification_link.sql`
+   20. `019_nic_users_columns.sql`
+   21. `020_otp_codes_and_sms_outbox.sql`
+   22. `021_counter_prescriptions.sql`
+   23. `022_walk_in_customer.sql`
 
    From the `database` folder in a terminal:
    ```
-   for %f in (001_schema 001a_seed_demo_users 002_add_cart_tables 003_add_customer_profile_tables 004_link_prescriptions_to_family_members 005_demo_data 006_add_password_resets_table 007_add_customer_settings_table 008_online_prescriptions_insertions 009_step1a_schema_additions 010_seed_step1a_demo_data 011_step1b_followup 012_fix_demo_data 013_system_settings 014_deliveries_nullable_partner 015_prescription_customer_notes 016_payment_notes 017_min_shelf_life_setting 018_notification_link) do "C:\xampp\mysql\bin\mysql.exe" -u root < %f.sql
+   for %f in (001_schema 001a_seed_demo_users 002_add_cart_tables 003_add_customer_profile_tables 004_link_prescriptions_to_family_members 005_demo_data 006_add_password_resets_table 007_add_customer_settings_table 008_online_prescriptions_insertions 009_step1a_schema_additions 010_seed_step1a_demo_data 011_step1b_followup 012_fix_demo_data 013_system_settings 014_deliveries_nullable_partner 015_prescription_customer_notes 016_payment_notes 017_min_shelf_life_setting 018_notification_link 019_nic_users_columns 020_otp_codes_and_sms_outbox 021_counter_prescriptions 022_walk_in_customer) do "C:\xampp\mysql\bin\mysql.exe" -u root < %f.sql
    ```
    To reset the demo data later, import again from `001_schema.sql`.
+   019-022 (NIC login change) add the NIC columns, the one-time-code and demo
+   SMS tables, the counter prescription table and the one "Walk-in Customer"
+   row; each is safe to run twice.
    The Admin's Settings screen holds "Minimum shelf life (days)" (default 7):
    a batch with fewer days left before expiry cannot be sold.
 5. Make the demo prescription images (they are git-ignored), from the

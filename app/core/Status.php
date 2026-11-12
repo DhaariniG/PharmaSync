@@ -189,6 +189,11 @@ class Status
     public const FLAG_CONDITION = 'condition';
     public const FLAG_TYPES    = ['allergy', 'condition'];   // lowercase in the schema
 
+    /* ---------- otp_codes.purpose / sms_outbox.purpose (migration 020) ---------- */
+    public const OTP_RESET_PASSWORD = 'Reset_password';   // forgot password
+    public const OTP_CLAIM_ACCOUNT  = 'Claim_account';    // register for a NIC that has a record but no password
+    public const OTP_PURPOSES       = ['Reset_password', 'Claim_account'];
+
     /* ---------- audit_log.action ---------- */
     public const ACTION_CREATE          = 'Create';
     public const ACTION_UPDATE          = 'Update';

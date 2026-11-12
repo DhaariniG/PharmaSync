@@ -3,12 +3,17 @@
 Generated from the **live database** (MariaDB 10.4, XAMPP) on 2026-10-06,
 after migrations up to `015`; migration `016` (Step 7A) added
 `payments.notes`; migration `017` added the `min_shelf_life_days` setting row
-(data only); migration `018` added `notifications.link`. The live database
+(data only); migration `018` added `notifications.link`. Migrations
+`019`-`022` (NIC login change, 2026-11-12, `docs/NIC_CHANGE_PLAN.md`) added
+`users.nic`, `users.must_change_password`, `users.is_walk_in`, made
+`users.email`, `users.phone` and `users.password_hash` nullable, added the
+tables `otp_codes`, `sms_outbox` and `counter_prescriptions`, and the one
+"Walk-in Customer" row. The live database
 is the truth:
 if this file and the database disagree, the database wins. Regenerate
 this file after every new migration.
 
-**35 tables, 60 foreign keys.**
+**38 tables, 62 foreign keys.**
 
 Built from these files, in this order:
 `001_schema.sql`, `001a_seed_demo_users.sql`, `002_add_cart_tables.sql`,
@@ -19,7 +24,9 @@ Built from these files, in this order:
 `011_step1b_followup.sql`, `012_fix_demo_data.sql`,
 `013_system_settings.sql`, `014_deliveries_nullable_partner.sql`,
 `015_prescription_customer_notes.sql`, `016_payment_notes.sql`,
-`017_min_shelf_life_setting.sql`, `018_notification_link.sql`.
+`017_min_shelf_life_setting.sql`, `018_notification_link.sql`,
+`019_nic_users_columns.sql`, `020_otp_codes_and_sms_outbox.sql`,
+`021_counter_prescriptions.sql`, `022_walk_in_customer.sql`.
 
 Placeholder prescription images: run
 `C:
@@ -48,13 +55,28 @@ Change or delete these before any real deployment.
 All are `Active`. User 5 has a `delivery_partner_profiles` row; user 2
 has a `pharmacist_profiles` row.
 
+Until the NIC backfill (Stage 4 of `docs/NIC_CHANGE_PLAN.md`) these
+accounts have `nic` NULL and still log in by email.
+
+User 16 (id may differ on a fresh import) is the **Walk-in Customer** row
+(migration 022): role `Customer`, `is_walk_in = 1`, no NIC, no email, no
+phone and NO password, so it can never log in. Anonymous counter sales are
+linked to it. It is not a demo account.
+
 ---
 
 ## 2. Rules to remember when writing queries
 
 - **Primary keys** are `<table>_id` (e.g. `medicines.medicine_id`),
   except `family_members.id`, `addresses.id` and
-  `family_member_health_flags.id` (from migration 003).
+  `family_member_health_flags.id` (from migration 003) and `sms_outbox.id`
+  (migration 020).
+- **Mobile = `users.phone`** (no separate mobile column, migration 019).
+  It may be NULL (only the Walk-in row has none), so always print it with
+  `e()` or cast it with `(string)`.
+- **Walk-in Customer:** exactly one `users` row has `is_walk_in = 1`
+  (migration 022). Counter sales without a NIC link to it. It has no
+  password and must never be edited, deactivated or shown in account lists.
 - **Stock is not a column on `medicines`.** Sellable stock =
   `SUM(stock_batches.quantity)` over batches with `status = 'Available'`,
   `quantity > 0` and `expiry_date >= CURDATE() + N days`, N = setting
@@ -113,10 +135,10 @@ has a `pharmacist_profiles` row.
 
 | Area | Tables |
 |---|---|
-| Users | `users`, `customer_profiles`, `pharmacist_profiles`, `delivery_partner_profiles`, `password_resets`, `customer_settings`, `family_members`, `family_member_health_flags`, `addresses` |
+| Users | `users`, `customer_profiles`, `pharmacist_profiles`, `delivery_partner_profiles`, `password_resets`, `otp_codes`, `sms_outbox`, `customer_settings`, `family_members`, `family_member_health_flags`, `addresses` |
 | Inventory | `medicine_categories`, `medicines`, `stock_batches`, `stock_changes`, `suppliers`, `purchase_orders`, `purchase_order_items`, `supplier_returns`, `stock_requests`, `drug_interactions`, `demand_forecasts` |
 | Prescriptions | `prescriptions`, `prescription_items` |
-| Orders and payment | `carts`, `cart_items`, `online_orders`, `online_order_items`, `physical_orders`, `physical_order_items`, `payments` |
+| Orders and payment | `carts`, `cart_items`, `online_orders`, `online_order_items`, `physical_orders`, `physical_order_items`, `counter_prescriptions`, `payments` |
 | Delivery | `deliveries`, `delivery_issues` |
 | System | `notifications`, `audit_log`, `system_settings`, `feedback` |
 
@@ -138,6 +160,7 @@ has a `pharmacist_profiles` row.
 | `feedback.type` | `Feedback`, `Complaint` |
 | `feedback.status` | `Pending`, `Resolved` |
 | `medicines.status` | `Active`, `Inactive`, `Discontinued` |
+| `otp_codes.purpose`, `sms_outbox.purpose` | `Reset_password`, `Claim_account` |
 | `online_orders.delivery_method` | `Pickup`, `Delivery` |
 | `online_orders.status` | `Pending_review`, `Approved`, `Preparing`, `Ready_for_dispatch`, `Ready_for_pickup`, `Dispatched`, `Delivered`, `Rejected`, `Cancelled`, `Completed` |
 | `payments.payment_method` | `Cash`, `Card`, `Online_Gateway` |
@@ -230,6 +253,27 @@ Foreign keys:
 - `medicine_id` -> `medicines.medicine_id` (on delete cascade)
 
 Unique: `(cart_id,medicine_id)`
+
+### `counter_prescriptions`
+
+Prescription details of a counter (POS) sale that has a prescription-only
+medicine: patient, doctor, prescription date (migration 021). Kept apart from
+`prescriptions` (online uploads), so the pharmacist queue and reports do not
+change. One row per sale at most.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| `counter_prescription_id` | int(10) unsigned | no |  | PK auto |
+| `physical_order_id` | int(10) unsigned | no |  | UNIQUE |
+| `patient_name` | varchar(150) | no |  |  |
+| `doctor_name` | varchar(150) | no |  |  |
+| `prescription_date` | date | no |  |  |
+| `created_at` | datetime | no | current_timestamp() |  |
+
+Foreign keys:
+- `physical_order_id` -> `physical_orders.order_id` (on delete restrict)
+
+Unique: `(physical_order_id)`
 
 ### `customer_profiles`
 
@@ -511,6 +555,31 @@ Foreign keys:
 - `medicine_id` -> `medicines.medicine_id` (on delete restrict)
 - `order_id` -> `online_orders.order_id` (on delete cascade)
 
+### `otp_codes`
+
+One-time 6-digit codes for "Forgot password" and "claim my counter record"
+(migration 020). Only the HASH of the code is stored (`password_hash`), never
+the code. One row per user and purpose: a new request replaces the old code.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| `otp_id` | int(10) unsigned | no |  | PK auto |
+| `user_id` | int(10) unsigned | no |  | UNIQUE (with purpose) |
+| `purpose` | enum('Reset_password','Claim_account') | no |  | UNIQUE (with user_id) |
+| `code_hash` | varchar(255) | no |  |  |
+| `attempts` | tinyint(3) unsigned | no | 0 |  |
+| `expires_at` | datetime | no |  |  |
+| `used_at` | datetime | yes |  |  |
+| `created_at` | datetime | no | current_timestamp() |  |
+
+`expires_at` = created + 10 minutes; at 5 `attempts` the code is dead;
+`created_at` also gives the 60-second cooldown between requests.
+
+Foreign keys:
+- `user_id` -> `users.user_id` (on delete cascade)
+
+Unique: `(user_id,purpose)`
+
 ### `password_resets`
 
 One-time tokens for the forgot / reset password flow.
@@ -688,6 +757,21 @@ Foreign keys:
 - `medicine_id` -> `medicines.medicine_id` (on delete restrict)
 - `purchase_id` -> `purchase_orders.purchase_id` (on delete cascade)
 
+### `sms_outbox`
+
+The demo "SMS" messages (migration 020). No real SMS is sent: every message is
+a row here, read by the Admin on the "SMS inbox (demo)" page. The text contains
+the one-time code (documented demo limitation). Primary key named `id` as
+agreed in the design.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| `id` | int(10) unsigned | no |  | PK auto |
+| `to_mobile` | varchar(15) | no |  |  |
+| `message` | varchar(500) | no |  |  |
+| `purpose` | enum('Reset_password','Claim_account') | no |  |  |
+| `created_at` | datetime | no | current_timestamp() | index |
+
 ### `stock_batches`
 
 Physical stock: one row per received batch with its quantity, expiry and prices. FEFO uses expiry_date.
@@ -808,20 +892,37 @@ Rows: `near_expiry_days` = 30, `prescription_valid_hours` = 24 (seeded by 013);
 
 ### `users`
 
-Every account (all 5 roles). `role` says which kind; staff/customer extras live in the *_profiles tables.
+Every person (all 5 roles). `role` says which kind; staff/customer extras live in the *_profiles tables.
+One person = one row. A row WITH a `password_hash` is an account; a row without one
+(e.g. a counter customer) can never log in (NIC login change, migration 019).
 
 | Column | Type | Null | Default | Key |
 |---|---|---|---|---|
 | `user_id` | int(10) unsigned | no |  | PK auto |
+| `nic` | char(12) | yes |  | UNIQUE |
 | `full_name` | varchar(150) | no |  |  |
-| `email` | varchar(150) | no |  | UNIQUE |
-| `phone` | varchar(20) | no |  |  |
+| `email` | varchar(150) | yes |  | UNIQUE |
+| `phone` | varchar(20) | yes |  |  |
 | `address` | varchar(255) | yes |  |  |
-| `password_hash` | varchar(255) | no |  |  |
+| `password_hash` | varchar(255) | yes |  |  |
+| `must_change_password` | tinyint(1) | no | 0 |  |
 | `role` | enum('Customer','Pharmacist','Admin','Inventory_Manager','Delivery_Partner') | no |  | index |
 | `last_login` | datetime | yes |  |  |
 | `status` | enum('Active','Inactive','Suspended') | no | 'Active' | index |
+| `is_walk_in` | tinyint(1) | no | 0 |  |
 | `created_at` | datetime | no | current_timestamp() |  |
 | `updated_at` | datetime | no | current_timestamp() |  |
 
-Unique: `(email)`
+Unique: `(email)`, `(nic)` (index `uq_users_nic`). A UNIQUE index allows many NULLs,
+so save an empty email or NIC as NULL, never `''`.
+
+Migration 019 (NIC login change):
+- `nic`: the 12-digit National Identity Card number, the login ID once the
+  NIC login is switched on. NULL until set (and always NULL on the Walk-in row).
+- `phone` IS the person's **mobile** (no separate mobile column). Stored as
+  `07XXXXXXXX`. Not unique (a family can share a phone). NULL only on the
+  Walk-in row; every read of it is NULL-safe (checked in Stage 2).
+- `email`: optional. `password_hash`: NULL = cannot log in.
+- `must_change_password`: 1 = temporary password; every page sends the user
+  to "Change password" first.
+- `is_walk_in`: 1 only on the single "Walk-in Customer" row (migration 022).

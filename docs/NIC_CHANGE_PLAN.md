@@ -1,7 +1,8 @@
 # NIC Login Change – Plan (branch `fix/nic-login`)
 
-Status: **Stage 1 done (inspection only).** Nothing in the code or the
-`pharmasync` database has been changed. Stages 2-8 wait for the user's
+Status: **Stage 3 done** (helpers Nic, Mobile, OtpCode, SmsOutbox written
+and tested; nothing uses them yet; login still by email). Reports:
+`backups/nic/stageN/REPORT.md`. Stages 4-8 wait for the user's
 "Proceed to Stage N".
 
 This file has four parts: the agreed design (D1-D13), what the real code
@@ -27,13 +28,15 @@ is a record with a password: `users.password_hash` becomes nullable. A
 record without a password can never log in.
 
 **D3. New `users` columns** (ADD/ALTER only): `nic CHAR(12) NULL UNIQUE`,
-`mobile VARCHAR(15) NULL` (stored as `07XXXXXXXX`; accept `+947XXXXXXXX`,
-`947XXXXXXXX`, `07XXXXXXXX`; not unique, a family can share a phone),
 `must_change_password TINYINT(1) NOT NULL DEFAULT 0`,
 `is_walk_in TINYINT(1) NOT NULL DEFAULT 0`, and `email` becomes nullable
-(optional, never used for login or reset). Mobile is required by the
+(optional, never used for login or reset). **"Mobile" is the EXISTING
+`users.phone` column (decision C1): no new mobile column.** `phone`
+becomes nullable (VARCHAR(20) kept) and the application stores it as
+`07XXXXXXXX`; accepted input `+947XXXXXXXX`, `947XXXXXXXX`, `07XXXXXXXX`;
+not unique, a family can share a phone. Mobile is required by the
 application on registration and upgrade, not by a NOT NULL constraint
-(Walk-in has none). *See conflict C1: `users.phone` already exists.*
+(Walk-in has none). In this file "mobile" always means `users.phone`.
 
 **D4. One default "Walk-in Customer" row** (role Customer, nic NULL,
 mobile NULL, password NULL, is_walk_in = 1). It cannot log in, be edited,
@@ -219,83 +222,65 @@ in audit rows.
 
 ---
 
-## Part C – Conflicts and questions (answer before Stage 2)
+## Part C – Decisions (DECIDED by the user before Stage 2)
 
-**C1. `users.phone` already exists (conflicts with D3 "add mobile").**
-`phone VARCHAR(20) NOT NULL` is the person's contact number today and is
-used in about 60 places. Adding a second `mobile` column would give every
-person two numbers that can disagree, and the Walk-in row would still need
-a fake `phone` value because `phone` is NOT NULL.
-**Recommendation:** treat the design's "mobile" as the existing
-`users.phone`: ALTER it to NULL (Walk-in has none), keep VARCHAR(20), and
-have the app store it normalised as `07XXXXXXXX` (the 8 live values
-already are). No new column, no copy, nothing to keep in sync. The SQL in
-Part D uses this. If you prefer D3 literally, 019 instead does
-`ADD COLUMN IF NOT EXISTS mobile VARCHAR(15) NULL AFTER phone`, `phone`
-stays NOT NULL, the Walk-in row gets `phone = ''`, and the backfill copies
-`phone` into `mobile`.
+**C1. DECIDED: "mobile" is the existing `users.phone`.** No new mobile
+column. Migration 019 makes `phone` nullable (VARCHAR(20) kept); the
+application stores it as `07XXXXXXXX`. Why: `phone` is already the
+person's contact number in about 60 places; a second column would give
+every person two numbers that can disagree. The 8 live values are
+already in `07XXXXXXXX` form. (Stage 2 checked every read of
+`users.phone` for NULL safety; see `backups/nic/stage2/REPORT.md`.)
 
-**C2. SPEC decision 13 and section 4.1 say "Reset-password email keeps
-using PHPMailer".** D9 replaces the email reset with NIC + mobile + OTP.
-After Stage 5, `Mailer::sendPasswordReset()` has no caller (kept on
-purpose: PHPMailer files, config and `password_resets` stay untouched).
-SPEC.md must be updated in Stage 8 to record this new decision.
+**C2. DECIDED: handled in Stage 8.** SPEC decision 13 and section 4.1
+("Reset-password email keeps using PHPMailer") are updated in Stage 8 to
+record that D9 (NIC + mobile + OTP) replaces the email reset.
+`app/core/Mailer.php` is NOT deleted (it simply has no caller after
+Stage 5); PHPMailer files, mail config and `password_resets` stay.
 
-**C3. PayHere needs the customer's email.** `CustomerPayment::forCheckout()`
-sends `users.email` to PayHere, and PayHere's checkout requires an email.
-Once email is optional, a customer without one cannot pay online.
-**Recommendation:** no fake address (CLAUDE.md forbids fake fallbacks):
-if the customer has no email, the "Pay online" option is shown disabled
-with "Add an email address on your Profile to pay online"; cash still
-works.
+**C3. DECIDED: "Pay online" is disabled for a customer with no email**,
+with a clear message and a link to the Profile page (no fake address).
+Cash still works. Built in Stage 5 (`CustomerPayment.php`,
+`CustomerPaymentController.php`, the checkout/order views).
 
-**C4. D7 "one central place": `requireRole` alone is not enough.**
-The shop pages (home, catalog, product) and `HomeController` never call
-`requireRole`, so a customer who must change their password could still
-browse them. **Recommendation:** one check in a new
-`Controller::__construct()` (the base class every controller extends; no
-controller has its own constructor today): if a user is signed in and the
-session says `must_change_password`, redirect to
-`/authentication/change-password`, except inside
-`AuthenticationController` (change-password page and logout live there).
-`Session::login()` stores the flag; a successful change clears it in the
-database and the session.
+**C4. DECIDED: the forced-password-change check goes in
+`Controller::__construct()`**, with `AuthenticationController` exempt
+(change-password page and logout live there). It covers the guest shop
+pages that never call `requireRole`. Built in Stage 5. Stage 5 must also
+list every controller that defines its own constructor and confirm it
+calls `parent::__construct()` (none exists in Stage 1).
 
-**C5. D5 wording: are the doctor / patient / date details needed only
-under Walk-in, or on every counter sale with a prescription item?**
-The text says "under Walk-in". **Recommendation:** one rule for every
-counter sale with a prescription item (tick + the three details). It is
-simpler to explain and does not depend on whether a NIC was given.
-I will do exactly what the design says unless you choose the
-recommendation.
+**C5. DECIDED: patient name, doctor name and prescription date are
+required for EVERY counter sale that has a prescription-only item**, not
+only Walk-in (together with the existing "I have seen the prescription"
+tick). Stored in `counter_prescriptions`. Built in Stage 6.
 
-**C6. Old counter sales with `customer_id` NULL (orders 14, 15, 16).**
-They are not changed (no data change). Screens show them as
-"Walk-in Customer" with the typed name kept. Only NEW sales always get a
-`customer_id` (the record or the Walk-in row). Order 4 (customer_id 1)
-will appear in Nadeesha's counter-purchase history (D11). No answer needed
-unless you disagree.
+**C6. DECIDED: old counter sales with no customer are left unchanged**
+(orders 14, 15, 16 keep `customer_id` NULL) and display as Walk-in. The
+typed customer name stays as an optional field on the sale form. New sales
+always get a `customer_id` (the record or the Walk-in row). Order 4
+(customer_id 1) appears in Nadeesha's counter-purchase history (D11).
 
-**C7. Not in the design, so not planned (tell me if you want them):**
-- Admin-created staff accounts: should they also get
-  `must_change_password = 1` (the Admin types a temporary password)?
-  Planned: NO (unchanged behaviour) unless you say so.
-- Correcting a mistyped customer NIC: the customer cannot (D13) and the
-  Admin can change only staff NICs. Planned: documented limitation.
-- `family_members` (Father, Child...) get no NIC. If a family member comes
-  to the counter with their own NIC they become a separate record with no
-  link to the family_members row. Planned: documented limitation.
+**C7. DECIDED:**
+- IN SCOPE: Admin-created staff accounts get `must_change_password = 1`
+  (the Admin's password is temporary). Stage 5.
+- IN SCOPE: Admin-only, audited correction of ANY user's NIC (customers
+  included), uniqueness enforced. Never on the Walk-in row. Stage 5.
+  (This extends D13, where the Admin could change staff NICs only.)
+- OUT OF SCOPE: NICs for `family_members` (Father, Child...). Listed as a
+  limitation: a family member who comes to the counter with their own NIC
+  becomes a separate record with no link to the family_members row.
 
 **C8. Small notes (no decision needed):**
 - `email` stays UNIQUE; MariaDB allows many NULLs in a UNIQUE index, so
   the code must save an empty email as NULL, never `''`.
-- Your brief says "six demo accounts"; the database has **8**
-  (5 roles + 3 extra customers). The baseline tested all 8.
+- The database has **8** demo accounts (5 roles + 3 extra customers);
+  every baseline check uses all 8.
 - D8 means a deactivated user gets "Invalid NIC or password." at login.
   The separate message "Your account is no longer active" for an
   ALREADY signed-in user who is deactivated (Controller) is kept.
 - D12 mobile part: every existing user already has a valid `07` phone,
-  so the backfill gives NICs only (with C1's recommendation).
+  so the backfill gives NICs only.
 
 ---
 
@@ -389,8 +374,9 @@ are never deleted (cancel only marks them).
 ### Stage 3 – Helpers (tested by a script outside the project)
 New: `app/core/Nic.php` (normalise old/new to 12 digits, validate year and
 day, `mask()` = last 4 digits), `app/core/Mobile.php` (normalise
-`+947…`/`947…`/`07…` to `07XXXXXXXX`, validate, mask),
-`app/models/Otp.php` (create with `random_int` + `password_hash`, cooldown,
+`07…`/`+947…`/`947…`/`00947…`, spaces and hyphens removed, to `07XXXXXXXX`;
+mask = first 3 + last 3 digits),
+`app/models/OtpCode.php` (issue with `random_int` + `password_hash`, cooldown,
 verify with attempts/expiry/used), `app/models/SmsOutbox.php` (send =
 insert, list for Admin). Test script in the scratchpad: old -> new
 conversion, lowercase v, spaces, days 000/367/400/500/867, wrong length,
@@ -436,6 +422,11 @@ once), routes in `config/routes/pharmacist.php`, link in
 `pharmacist/partials/sidebar.php`. Walk-in guards in `User.php`,
 `AdminAccount.php` (hidden from list, summary, activeByRole),
 `AdminAccountController.php` (404/refuse edit, deactivate, password).
+**Required (note added before Stage 3):** Stages 6 and 7 must HIDE the
+Walk-in row from every Admin account list and EXCLUDE it from EVERY customer
+count on dashboards and reports (e.g. `AdminAccount::summary()`,
+`activeByRole()`, Admin dashboard, user-activity report). Search all
+`role = Customer` counts and add `is_walk_in = 0`.
 
 ### Stage 7 – History and report regression
 Customer: counter purchases list + detail (ownership, 404) in
@@ -450,6 +441,11 @@ equal `backups/nic/stage1/totals_baseline.txt` plus only the test sales.
 Tests listed in the brief; screenshots before/after with a contact sheet;
 `SPEC.md` (new decision, C2, limitations), `docs/modules/*.md`,
 `README.md` demo-account table by NIC, 8 viva Q&A.
+**Required (note added before Stage 3):** test a FRESH import of migrations
+001 to 022 into a SCRATCH database: make a temporary copy of `001_schema.sql`
+(and any file with `USE pharmasync`) with the database name changed, import
+all files in README order into it, check it, then DROP the scratch database.
+Never touch `pharmasync` in this test.
 
 ---
 
