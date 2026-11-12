@@ -154,6 +154,7 @@ $conditions = array_filter($flags, fn($f) => $f['type'] === Status::FLAG_CONDITI
             <h3>Customer</h3>
             <div class="od-row"><span>Placed</span><span><?= e(dt($o['created_at'])) ?></span></div>
             <div class="od-row"><span>For</span><span><?= e(PharmacistOrder::patientLabel($o)) ?></span></div>
+            <div class="od-row"><span>NIC</span><span><?= e(masked_nic($o['customer_nic'] ?? null)) ?></span></div>
             <div class="od-row"><span>Phone</span><span><?= e($o['customer_phone']) ?></span></div>
             <div class="od-row"><span>Type</span><span><?= e($o['delivery_method']) ?></span></div>
             <?php if ($o['delivery_address'] !== null): ?>

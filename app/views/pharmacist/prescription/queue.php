@@ -56,7 +56,7 @@ $pageUrl = function (int $p) use ($filters): string {
                     <tr>
                         <td class="rx-code">#RX-<?= (int) $row['prescription_id'] ?></td>
                         <td><?= e($forMember ? $row['member_name'] . ' (' . $row['member_relationship'] . ')' : $row['customer_name']) ?></td>
-                        <td><?= e($row['customer_name']) ?></td>
+                        <td><?= e($row['customer_name']) ?> &middot; NIC <?= e(masked_nic($row['customer_nic'] ?? null)) ?></td>
                         <td><?= e(dt($row['uploaded_at'], 'M d, Y h:i A')) ?></td>
                         <td><span class="status-tag <?= e(strtolower($row['status'])) ?>"><?= e($row['status']) ?></span></td>
                         <td>

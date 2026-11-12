@@ -57,7 +57,7 @@ class PharmacistDeliveryIssue extends Model
             'SELECT di.delivery_issue_id, di.issue_type, di.description, di.reported_at,
                     d.delivery_id, d.status AS delivery_status,
                     o.order_id, o.order_reference, o.status AS order_status,
-                    c.full_name AS customer_name, partner.full_name AS partner_name'
+                    c.full_name AS customer_name, c.nic AS customer_nic, partner.full_name AS partner_name'
             . self::FROM . $where .
             ' ORDER BY di.reported_at DESC, di.delivery_issue_id DESC
               LIMIT ' . max(0, $limit) . ' OFFSET ' . max(0, $offset),

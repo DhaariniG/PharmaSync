@@ -37,7 +37,7 @@ class AdminFeedback extends Model
         [$where, $params] = $this->listWhere($filters);
 
         return $this->fetchAll(
-            'SELECT f.*, u.full_name AS customer_name, u.email AS customer_email, o.order_reference
+            'SELECT f.*, u.full_name AS customer_name, u.nic AS customer_nic, u.email AS customer_email, o.order_reference
                FROM feedback f
                JOIN users u ON u.user_id = f.customer_id
           LEFT JOIN online_orders o ON o.order_id = f.order_id' . $where . '

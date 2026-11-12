@@ -93,7 +93,7 @@ class AdminDelivery extends Model
         return $this->fetchAll(
             'SELECT d.delivery_id, d.status, d.assigned_at, d.delivered_at, d.created_at,
                     o.order_id, o.order_reference, o.delivery_address,
-                    c.full_name AS customer_name, p.full_name AS partner_name
+                    c.full_name AS customer_name, c.nic AS customer_nic, p.full_name AS partner_name
                FROM deliveries d
                JOIN online_orders o ON o.order_id = d.order_id
                JOIN users c ON c.user_id = o.customer_id
@@ -157,7 +157,7 @@ class AdminDelivery extends Model
         return $this->fetchOne(
             'SELECT d.*, o.order_reference, o.delivery_address, o.status AS order_status,
                     o.total_amount, o.created_at AS order_created_at,
-                    c.full_name AS customer_name, c.phone AS customer_phone, c.email AS customer_email,
+                    c.full_name AS customer_name, c.nic AS customer_nic, c.phone AS customer_phone, c.email AS customer_email,
                     p.full_name AS partner_name, p.phone AS partner_phone,
                     dp.vehicle_type, dp.vehicle_number,
                     a.full_name AS assigned_by_name
@@ -223,7 +223,7 @@ class AdminDelivery extends Model
     {
         return $this->fetchAll(
             'SELECT d.delivery_id, d.status, d.created_at, o.order_reference, o.delivery_address,
-                    c.full_name AS customer_name, p.full_name AS partner_name
+                    c.full_name AS customer_name, c.nic AS customer_nic, p.full_name AS partner_name
                FROM deliveries d
                JOIN online_orders o ON o.order_id = d.order_id
                JOIN users c ON c.user_id = o.customer_id
@@ -276,7 +276,7 @@ class AdminDelivery extends Model
     {
         return $this->fetchAll(
             'SELECT o.order_id, o.order_reference, o.delivery_address, o.updated_at,
-                    c.full_name AS customer_name, c.phone AS customer_phone
+                    c.full_name AS customer_name, c.nic AS customer_nic, c.phone AS customer_phone
                FROM online_orders o
                JOIN users c ON c.user_id = o.customer_id
               WHERE o.status = :ready AND o.delivery_method = :delivery

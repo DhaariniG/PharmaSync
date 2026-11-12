@@ -28,8 +28,10 @@ class PhysicalSale extends Model
      * was undone; cancelSale() writes "[Refunded: ..." or "[Cancelled: ..."
      * into the notes, which tells the two apart. Every query that uses this
      * must pass :refunded_status => Status::PAYMENT_REFUNDED.
+     * Public so the customer's own "Counter purchases" (CustomerCounterPurchase)
+     * uses the very same rule instead of a copy. It needs the aliases po and p.
      */
-    private const STATUS_SQL = "CASE
+    public const STATUS_SQL = "CASE
             WHEN p.payment_status = :refunded_status THEN
                 CASE WHEN po.notes LIKE '%[Refunded:%' THEN '" . self::LABEL_REFUNDED . "' ELSE '" . self::LABEL_CANCELLED . "' END
             ELSE '" . self::LABEL_COMPLETED . "'

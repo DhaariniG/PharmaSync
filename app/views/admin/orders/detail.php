@@ -125,6 +125,7 @@ require __DIR__ . '/../partials/layout_top.php';
             <div class="panel-header"><h2><i data-lucide="user"></i> Customer</h2></div>
             <div class="detail-section">
                 <div class="detail-row"><span class="k">Name</span><span class="v"><?= e($order['customer_name']) ?></span></div>
+                <div class="detail-row"><span class="k">NIC</span><span class="v"><?= e(masked_nic($order['customer_nic'] ?? null)) ?></span></div>
                 <div class="detail-row"><span class="k">Email</span><span class="v"><?= e($order['customer_email'] ?: 'Not provided') ?></span></div>
                 <div class="detail-row"><span class="k">Phone</span><span class="v"><?= e($order['customer_phone']) ?></span></div>
                 <div class="detail-row">

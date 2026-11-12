@@ -51,7 +51,7 @@ $cards = [
                     <?php foreach ($recentOrders as $o): ?>
                         <tr>
                             <td><a href="<?= e(url('/pharmacist/orders/' . (int) $o['order_id'])) ?>" class="db-ref"><?= e($o['order_reference']) ?></a></td>
-                            <td><?= e($o['customer_name']) ?></td>
+                            <td><?= e($o['customer_name']) ?> &middot; NIC <?= e(masked_nic($o['customer_nic'] ?? null)) ?></td>
                             <td><?= e($o['delivery_method']) ?></td>
                             <td><?= e(money($o['total_amount'])) ?></td>
                             <td><?= e(str_replace('_', ' ', $o['status'])) ?></td>

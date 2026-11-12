@@ -61,7 +61,7 @@ class PharmacistDashboard extends Model
     {
         return $this->fetchAll(
             'SELECT o.order_id, o.order_reference, o.delivery_method, o.status, o.total_amount, o.created_at,
-                    u.full_name AS customer_name
+                    u.full_name AS customer_name, u.nic AS customer_nic
                FROM online_orders o
                JOIN users u ON u.user_id = o.customer_id
               ORDER BY o.created_at DESC, o.order_id DESC

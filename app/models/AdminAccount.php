@@ -110,7 +110,8 @@ class AdminAccount extends Model
         $counts = array_fill_keys(Status::ROLES, 0);
 
         $rows = $this->fetchAll(
-            'SELECT role, COUNT(*) AS total FROM users WHERE status = :active GROUP BY role',
+            // The Walk-in row is not a person, so it is never counted (NIC change, Stage 7).
+            'SELECT role, COUNT(*) AS total FROM users WHERE status = :active AND is_walk_in = 0 GROUP BY role',
             ['active' => Status::USER_ACTIVE]
         );
         foreach ($rows as $row) {

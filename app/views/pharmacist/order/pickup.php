@@ -22,7 +22,7 @@
         <div class="pu-row">
             <div class="pu-info">
                 <a href="<?= e(url('/pharmacist/orders/' . (int) $o['order_id'])) ?>" class="pu-ref"><?= e($o['order_reference']) ?></a>
-                <div><?= e($o['customer_name']) ?><?= $forMember ? ' &middot; for ' . e($o['member_name']) : '' ?> &middot; <?= e($o['customer_phone']) ?></div>
+                <div><?= e($o['customer_name']) ?> &middot; NIC <?= e(masked_nic($o['customer_nic'] ?? null)) ?><?= $forMember ? ' &middot; for ' . e($o['member_name']) : '' ?> &middot; <?= e($o['customer_phone']) ?></div>
                 <div class="pu-muted">Ready since <?= e(dt($o['updated_at'])) ?> &middot; <?= e(($o['payment_method'] ?? 'No payment') . ' ' . ($o['payment_status'] ?? '')) ?></div>
                 <?php if ($o['payment_status'] === Status::PAYMENT_SUCCESSFUL): ?>
                     <div class="pu-muted"><strong>Paid online, nothing to collect</strong></div>

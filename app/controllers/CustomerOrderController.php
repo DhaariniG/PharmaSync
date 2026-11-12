@@ -6,6 +6,7 @@
  *   show()            GET  /customer/orders/{id}              order detail + progress line
  *   confirmation()    GET  /customer/order/confirmation/{id}  "thank you" page after checkout
  *   receipt()         GET  /customer/orders/receipt/{id}      printable receipt
+ *   counter()         GET  /customer/orders/counter/{id}      one of my counter (POS) purchases, read only
  *   cancel()          POST /customer/orders/cancel/{id}       only Pending_review / Approved
  *   confirmReceipt()  POST /customer/orders/confirm-receipt/{id}  Delivered -> Completed
  *   reorder()         POST /customer/orders/reorder/{id}      put the medicines back in the cart
@@ -40,7 +41,29 @@ class CustomerOrderController extends Controller
             'page'   => $page,
             'pages'  => $pages,
             'total'  => $total,
+            // Purchases made at the pharmacy counter and linked to this
+            // customer by NIC (NIC change, D11). Read only; own sales only.
+            'counterPurchases' => (new CustomerCounterPurchase())->listForCustomer($customerId),
         ]);
+    }
+
+    /**
+     * GET /customer/orders/counter/{id} - one counter purchase, read only.
+     * The model only finds THIS customer's own sale, so another customer's
+     * sale, a Walk-in sale, an online order id or a wrong id is a 404.
+     */
+    public function counter($id): void
+    {
+        $this->requireRole(Status::ROLE_CUSTOMER);
+
+        $orderId  = filter_var($id, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        $purchase = $orderId === false ? null : (new CustomerCounterPurchase())->find((int) Session::id(), $orderId);
+
+        if ($purchase === null) {
+            $this->notFound();
+        }
+
+        $this->render('order.counter', ['purchase' => $purchase]);
     }
 
     public function show($id): void

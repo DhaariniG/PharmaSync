@@ -107,7 +107,7 @@ require __DIR__ . '/../partials/layout_top.php';
                         <a class="order-ref" href="<?= url('/admin/orders/detail?id=' . (int) $order['order_id']) ?>"><?= e($order['order_reference']) ?></a>
                         <div class="u-sub"><?= e(dt($order['created_at'], 'M d, g:i a')) ?></div>
                     </td>
-                    <td><?= e($order['customer_name']) ?></td>
+                    <td><?= e($order['customer_name']) ?><div class="u-sub">NIC <?= e(masked_nic($order['customer_nic'] ?? null)) ?></div></td>
                     <td class="nowrap"><?= money($order['total_amount']) ?></td>
                     <td><span class="badge <?= $orderBadge[$order['status']] ?? 'badge-gray' ?>"><?= e($statusText($order['status'])) ?></span></td>
                 </tr>

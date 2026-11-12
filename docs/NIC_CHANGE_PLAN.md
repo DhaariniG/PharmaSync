@@ -1,6 +1,8 @@
 # NIC Login Change – Plan (branch `fix/nic-login`)
 
-Status: **Stage 6 done** (counter sale linked to a NIC record or the
+Status: **Stage 7 done** (customer counter-purchase history, masked NICs in
+staff lists, Walk-in left out of every count). Before that, **Stage 6 done**
+(counter sale linked to a NIC record or the
 Walk-in row, counter prescription details, Pharmacist Customers page with
 online access, Walk-in guards). Reports: `backups/nic/stageN/REPORT.md`.
 Stages 7-8 wait for the user's "Proceed to Stage N".
@@ -474,6 +476,23 @@ Customer: counter purchases list + detail (ownership, 404) in
 in `PhysicalSale.php`, `pharmacist/history/index.php`, `AdminOrder.php`,
 `admin/orders/*`. Regression: sales and payment totals before/after must
 equal `backups/nic/stage1/totals_baseline.txt` plus only the test sales.
+
+**DONE (Stage 7), what was built:**
+- Customer "Counter purchases" section on My Orders, and a read-only details
+  page `GET /customer/orders/counter/{id}` (items per medicine, total, payment
+  method; no patient, doctor, notes or batches). New model
+  `CustomerCounterPurchase`: every query has `WHERE po.customer_id = :customer`,
+  so another customer's sale, a Walk-in sale, an online order id or a wrong id
+  is a 404. Status uses the same rule as the Pharmacist screens
+  (`PhysicalSale::STATUS_SQL`, made public): Completed / Cancelled / Refunded.
+- Masked NIC (`masked_nic()` helper in `config/helpers.php`) next to the
+  customer on every Admin and Pharmacist list and detail that shows a customer
+  (orders, counter sales, prescriptions, deliveries, feedback, dashboards,
+  delivery issues, pickup, invoice, queue, review). Full NICs only on the Admin
+  account screens and on the owner's own profile.
+- Counts: the Admin dashboard "users by role" (`AdminAccount::activeByRole()`)
+  and the user-activity report exclude the Walk-in row (the Accounts screen
+  already did since 5C). Money totals were not touched.
 
 ### Stage 8 – Full tests, screenshots, docs
 Tests listed in the brief; screenshots before/after with a contact sheet;

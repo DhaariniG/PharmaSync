@@ -45,7 +45,7 @@ require __DIR__ . '/../partials/layout_top.php';
                 <td><input type="radio" name="delivery_id" value="<?= (int) $delivery['delivery_id'] ?>"
                            id="d<?= (int) $delivery['delivery_id'] ?>" <?= $checked ? 'checked' : '' ?> required></td>
                 <td><label for="d<?= (int) $delivery['delivery_id'] ?>" class="order-ref"><?= e($delivery['order_reference']) ?></label></td>
-                <td><?= e($delivery['customer_name']) ?></td>
+                <td><?= e($delivery['customer_name']) ?><div class="u-sub">NIC <?= e(masked_nic($delivery['customer_nic'] ?? null)) ?></div></td>
                 <td class="addr"><?= e($delivery['delivery_address'] ?? '-') ?></td>
                 <td><span class="badge <?= $deliveryBadge[$delivery['status']] ?? 'badge-gray' ?>"><?= e($statusText($delivery['status'])) ?></span></td>
                 <td><?= $delivery['partner_name'] ? e($delivery['partner_name']) : '<span class="u-sub">-</span>' ?></td>
@@ -102,7 +102,7 @@ require __DIR__ . '/../partials/layout_top.php';
             <?php foreach ($missing as $order): ?>
             <tr>
                 <td><a class="order-ref" href="<?= url('/admin/orders/detail?id=' . (int) $order['order_id']) ?>"><?= e($order['order_reference']) ?></a></td>
-                <td><?= e($order['customer_name']) ?></td>
+                <td><?= e($order['customer_name']) ?><div class="u-sub">NIC <?= e(masked_nic($order['customer_nic'] ?? null)) ?></div></td>
                 <td><?= e($order['customer_phone']) ?></td>
                 <td class="addr"><?= e($order['delivery_address'] ?? '-') ?></td>
                 <td class="nowrap"><?= e(dt($order['updated_at'], 'M d, Y g:i a')) ?></td>

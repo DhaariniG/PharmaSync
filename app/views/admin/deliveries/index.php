@@ -104,7 +104,7 @@ require __DIR__ . '/../partials/layout_top.php';
             <?php foreach ($deliveries as $delivery): ?>
             <tr>
                 <td><a class="order-ref" href="<?= url('/admin/orders/detail?id=' . (int) $delivery['order_id']) ?>"><?= e($delivery['order_reference']) ?></a></td>
-                <td><?= e($delivery['customer_name']) ?></td>
+                <td><?= e($delivery['customer_name']) ?><div class="u-sub">NIC <?= e(masked_nic($delivery['customer_nic'] ?? null)) ?></div></td>
                 <td class="addr"><?= e($delivery['delivery_address'] ?? '-') ?></td>
                 <td><?= $delivery['partner_name'] ? e($delivery['partner_name']) : '<span class="u-sub">Not assigned</span>' ?></td>
                 <td><span class="badge <?= $deliveryBadge[$delivery['status']] ?? 'badge-gray' ?>"><?= e($statusText($delivery['status'])) ?></span></td>

@@ -66,6 +66,19 @@ if (!function_exists('old')) {
     }
 }
 
+if (!function_exists('masked_nic')) {
+    /**
+     * A NIC with only the last 4 digits showing ("********1234"), or "-" when
+     * there is none (NIC change, D11). Staff lists use this, so a full NIC
+     * appears only on the Admin account screens and the owner's own profile.
+     * Print it with e().
+     */
+    function masked_nic(?string $nic): string
+    {
+        return ($nic === null || $nic === '') ? '-' : Nic::mask($nic);
+    }
+}
+
 /* ==========================================================================
    URLs
    ========================================================================== */

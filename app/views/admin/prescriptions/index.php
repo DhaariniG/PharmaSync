@@ -69,6 +69,7 @@ require __DIR__ . '/../partials/layout_top.php';
                 <td><span class="rx-ref">RX-<?= (int) $rx['prescription_id'] ?></span></td>
                 <td>
                     <div class="u-name"><?= e($rx['customer_name']) ?></div>
+                    <div class="u-sub">NIC <?= e(masked_nic($rx['customer_nic'] ?? null)) ?></div>
                     <?php if ($rx['member_name'] !== null && $rx['member_relationship'] !== Status::RELATIONSHIP_SELF): ?>
                         <div class="u-sub">for <?= e($rx['member_name'] . ' (' . $rx['member_relationship'] . ')') ?></div>
                     <?php endif; ?>

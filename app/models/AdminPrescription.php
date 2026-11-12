@@ -57,7 +57,7 @@ class AdminPrescription extends Model
         // LIMIT/OFFSET are cast to int, so gluing them into the SQL is safe.
         return $this->fetchAll(
             'SELECT p.prescription_id, p.status, p.uploaded_at, p.reviewed_at, p.valid_until,
-                    u.full_name AS customer_name,
+                    u.full_name AS customer_name, u.nic AS customer_nic,
                     fm.name AS member_name, fm.relationship AS member_relationship,
                     (SELECT COUNT(*) FROM prescription_items pi
                       WHERE pi.prescription_id = p.prescription_id) AS item_count'
@@ -91,7 +91,7 @@ class AdminPrescription extends Model
     public function find(int $id): ?array
     {
         return $this->fetchOne(
-            'SELECT p.*, u.full_name AS customer_name, u.email AS customer_email, u.phone AS customer_phone,
+            'SELECT p.*, u.full_name AS customer_name, u.nic AS customer_nic, u.email AS customer_email, u.phone AS customer_phone,
                     fm.name AS member_name, fm.relationship AS member_relationship,
                     reviewer.full_name AS pharmacist_name
                FROM prescriptions p

@@ -48,6 +48,7 @@ return [
     'GET  /order/confirmation/{id}'     => ['CustomerOrderController', 'confirmation'],
     'GET  /orders'                      => ['CustomerOrderController', 'index'],
     'GET  /orders/receipt/{id}'         => ['CustomerOrderController', 'receipt'],
+    'GET  /orders/counter/{id}'         => ['CustomerOrderController', 'counter'],   // own counter purchase (NIC change, D11)
     'GET  /orders/{id}'                 => ['CustomerOrderController', 'show'],
     'POST /orders/cancel/{id}'          => ['CustomerOrderController', 'cancel'],
     'POST /orders/confirm-receipt/{id}' => ['CustomerOrderController', 'confirmReceipt'],

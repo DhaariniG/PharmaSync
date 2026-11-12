@@ -70,3 +70,44 @@ $pageUrl = function (int $p) use ($status): string {
 
   <?php require __DIR__ . '/../partials/simple-pager.php'; ?>
 <?php endif; ?>
+
+<?php
+/*
+ * Counter purchases (NIC change, D11): sales made at the pharmacy counter
+ * and linked to this customer by NIC. $counterPurchases holds ONLY this
+ * customer's own sales (CustomerCounterPurchase). Read only.
+ */
+?>
+<div class="flex between middle mt-5 mb-3 wrap gap-2">
+  <div>
+    <h4 class="bold mb-1">Counter purchases</h4>
+    <p class="muted mb-0">Bought at the pharmacy counter with your NIC. Read only.</p>
+  </div>
+</div>
+
+<?php if (empty($counterPurchases)): ?>
+  <div class="ps-card p-4">
+    <p class="muted mb-0">No counter purchases yet. When you buy at our counter, give your NIC and they will show here.</p>
+  </div>
+<?php else: ?>
+  <div class="ps-card">
+    <div class="table-wrap">
+      <table class="table mb-0">
+        <thead>
+          <tr><th>Bill</th><th>Date</th><th>Payment</th><th>Total</th><th>Status</th></tr>
+        </thead>
+        <tbody>
+          <?php foreach ($counterPurchases as $cp): ?>
+            <tr>
+              <td class="semibold"><a href="<?= e(url('/customer/orders/counter/' . (int) $cp['order_id'])) ?>"><?= e(CustomerCounterPurchase::billNumber((int) $cp['order_id'])) ?></a></td>
+              <td><?= e(dt($cp['sale_date'], 'M j, Y')) ?></td>
+              <td><?= e($cp['payment_method'] ?? '-') ?></td>
+              <td><?= e(money($cp['total_amount'])) ?></td>
+              <td><span class="ps-status ps-status-<?= e(CustomerCounterPurchase::tone($cp['status'])) ?>"><?= e($cp['status']) ?></span></td>
+            </tr>
+          <?php endforeach; ?>
+        </tbody>
+      </table>
+    </div>
+  </div>
+<?php endif; ?>

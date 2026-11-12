@@ -72,7 +72,7 @@ class PharmacistPrescription extends Model
 
         return $this->fetchAll(
             'SELECT p.prescription_id, p.status, p.uploaded_at, p.valid_until,
-                    u.full_name AS customer_name, fm.name AS member_name,
+                    u.full_name AS customer_name, u.nic AS customer_nic, fm.name AS member_name,
                     fm.relationship AS member_relationship
                FROM prescriptions p
                JOIN users u ON u.user_id = p.customer_id
@@ -130,7 +130,7 @@ class PharmacistPrescription extends Model
     public function find(int $id): ?array
     {
         return $this->fetchOne(
-            'SELECT p.*, u.full_name AS customer_name, u.phone AS customer_phone,
+            'SELECT p.*, u.full_name AS customer_name, u.nic AS customer_nic, u.phone AS customer_phone,
                     u.email AS customer_email, fm.name AS member_name,
                     fm.relationship AS member_relationship, fm.date_of_birth AS member_dob,
                     reviewer.full_name AS pharmacist_name

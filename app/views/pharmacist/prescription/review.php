@@ -67,6 +67,10 @@ $conditions = array_filter($flags, fn($f) => $f['type'] === Status::FLAG_CONDITI
                     <label>Customer contact</label>
                     <div class="info-value"><?= e($p['customer_phone']) ?></div>
                 </div>
+                <div>
+                    <label>Customer NIC</label>
+                    <div class="info-value"><?= e(masked_nic($p['customer_nic'] ?? null)) ?></div>
+                </div>
             </div>
             <?php if (!empty($p['customer_notes'])): ?>
                 <div class="info-single">

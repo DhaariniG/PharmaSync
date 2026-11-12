@@ -37,7 +37,7 @@ $o = $order;
     </header>
 
     <table class="invoice-info">
-        <tr><th>Customer</th><td><?= e($o['customer_name']) ?>, <?= e($o['customer_phone']) ?></td></tr>
+        <tr><th>Customer</th><td><?= e($o['customer_name']) ?>, <?= e($o['customer_phone']) ?> &middot; NIC <?= e(masked_nic($o['customer_nic'] ?? null)) ?></td></tr>
         <tr><th>For</th><td><?= e(PharmacistOrder::patientLabel($o)) ?></td></tr>
         <tr><th>Type</th><td><?= e($o['delivery_method'] === Status::METHOD_DELIVERY ? 'Home delivery: ' . ($o['delivery_address'] ?? '') : 'Store pickup') ?></td></tr>
         <?php if ($o['prescription_id'] !== null): ?>

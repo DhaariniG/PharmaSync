@@ -95,6 +95,7 @@ require __DIR__ . '/../partials/layout_top.php';
                 <td><span class="order-ref"><?= e($order['order_reference']) ?></span></td>
                 <td>
                     <div class="u-name"><?= e($order['customer_name']) ?></div>
+                    <div class="u-sub">NIC <?= e(masked_nic($order['customer_nic'] ?? null)) ?></div>
                     <?php if ($order['family_member_name']): ?>
                         <div class="u-sub">for <?= e($order['family_member_name']) ?></div>
                     <?php endif; ?>
@@ -163,7 +164,13 @@ require __DIR__ . '/../partials/layout_top.php';
             <tr>
                 <td><span class="order-ref">POS-<?= (int) $sale['order_id'] ?></span></td>
                 <td>
-                    <div class="u-name"><?= e($sale['customer_name'] ?: 'Walk-in customer') ?></div>
+                    <div class="u-name"><?= e($sale['customer_label']) ?></div>
+                    <?php if ($sale['customer_nic']): ?>
+                        <div class="u-sub">NIC <?= e(masked_nic($sale['customer_nic'])) ?></div>
+                    <?php endif; ?>
+                    <?php if ($sale['customer_name'] && $sale['customer_name'] !== $sale['customer_label'] && $sale['customer_name'] !== PhysicalSale::WALK_IN_LABEL): ?>
+                        <div class="u-sub">Name given: <?= e($sale['customer_name']) ?></div>
+                    <?php endif; ?>
                     <?php if ($sale['notes']): ?>
                         <div class="u-sub"><?= e(trim($sale['notes'])) ?></div>
                     <?php endif; ?>

@@ -18,6 +18,17 @@ class AdminOrder extends Model
     public const PER_PAGE = 10;
 
     /*
+     * The customer of a counter sale (NIC change, D11): the linked record,
+     * or "Walk-in Customer" for the Walk-in row and for old sales with no
+     * customer_id. Only the NIC is selected here; the view shows it MASKED.
+     * (The SELECT needs the :walk_in_label parameter.)
+     */
+    private const COUNTER_CUSTOMER_JOIN = ' LEFT JOIN users c ON c.user_id = po.customer_id';
+    private const COUNTER_CUSTOMER_COLUMNS =
+        'CASE WHEN c.user_id IS NULL OR c.is_walk_in = 1 THEN :walk_in_label ELSE c.full_name END AS customer_label,
+         CASE WHEN c.is_walk_in = 1 THEN NULL ELSE c.nic END AS customer_nic';
+
+    /*
      * The latest payment row of an online order (an order can have more
      * than one, e.g. a failed card payment and then a successful one).
      * Pasted into SELECTs where the online order is aliased "o".
@@ -83,7 +94,7 @@ class AdminOrder extends Model
         // LIMIT/OFFSET are cast to int, so gluing them into the SQL is safe.
         return $this->fetchAll(
             'SELECT o.order_id, o.order_reference, o.delivery_method, o.status, o.total_amount, o.created_at,
-                    u.full_name AS customer_name, fm.name AS family_member_name,
+                    u.full_name AS customer_name, u.nic AS customer_nic, fm.name AS family_member_name,
                     ' . self::LATEST_PAYMENT_STATUS . ' AS payment_status'
             . self::LIST_FROM . $where .
             ' ORDER BY o.created_at DESC, o.order_id DESC
@@ -125,7 +136,7 @@ class AdminOrder extends Model
     public function find(int $orderId): ?array
     {
         return $this->fetchOne(
-            'SELECT o.*, u.full_name AS customer_name, u.email AS customer_email, u.phone AS customer_phone,
+            'SELECT o.*, u.full_name AS customer_name, u.nic AS customer_nic, u.email AS customer_email, u.phone AS customer_phone,
                     fm.name AS family_member_name, fm.relationship AS family_member_relationship
                FROM online_orders o
                JOIN users u ON u.user_id = o.customer_id
@@ -185,8 +196,10 @@ class AdminOrder extends Model
             $params['date_to'] = $filters['date_to'] . ' 23:59:59';
         }
         if (($filters['q'] ?? '') !== '') {
-            $where[] = 'po.customer_name LIKE :q';
-            $params['q'] = '%' . $filters['q'] . '%';
+            // The typed name on the sale, or the linked customer record's name.
+            $where[] = '(po.customer_name LIKE :q OR c.full_name LIKE :q2)';
+            $params['q']  = '%' . $filters['q'] . '%';
+            $params['q2'] = '%' . $filters['q'] . '%';
         }
 
         $sql = $where ? ' WHERE ' . implode(' AND ', $where) : '';
@@ -200,6 +213,7 @@ class AdminOrder extends Model
 
         return $this->fetchAll(
             'SELECT po.order_id, po.customer_name, po.total_amount, po.notes, po.sale_date,
+                    ' . self::COUNTER_CUSTOMER_COLUMNS . ',
                     ph.full_name AS pharmacist_name,
                     (SELECT COUNT(*) FROM physical_order_items i WHERE i.order_id = po.order_id) AS item_count,
                     (SELECT p.payment_method FROM payments p WHERE p.physical_order_id = po.order_id
@@ -207,10 +221,10 @@ class AdminOrder extends Model
                     (SELECT p.payment_status FROM payments p WHERE p.physical_order_id = po.order_id
                       ORDER BY p.payment_id DESC LIMIT 1) AS payment_status
                FROM physical_orders po
-               JOIN users ph ON ph.user_id = po.pharmacist_id' . $where . '
+               JOIN users ph ON ph.user_id = po.pharmacist_id' . self::COUNTER_CUSTOMER_JOIN . $where . '
               ORDER BY po.sale_date DESC, po.order_id DESC
               LIMIT ' . max(0, $limit) . ' OFFSET ' . max(0, $offset),
-            $params
+            $params + ['walk_in_label' => PhysicalSale::WALK_IN_LABEL]
         );
     }
 
@@ -218,6 +232,6 @@ class AdminOrder extends Model
     {
         [$where, $params] = $this->counterWhere($filters);
 
-        return (int) $this->fetchValue('SELECT COUNT(*) FROM physical_orders po' . $where, $params);
+        return (int) $this->fetchValue('SELECT COUNT(*) FROM physical_orders po' . self::COUNTER_CUSTOMER_JOIN . $where, $params);
     }
 }

@@ -162,6 +162,7 @@ class AdminReport extends Model
                FROM audit_log a
                JOIN users u ON u.user_id = a.user_id
               WHERE a.created_at >= :date_from AND a.created_at <= :date_to
+                AND u.is_walk_in = 0   -- never a person (it has no audit rows; a guard)
               GROUP BY a.user_id
               ORDER BY actions DESC, u.full_name',
             $params + ['login' => Status::ACTION_LOGIN]

@@ -100,7 +100,7 @@ class PharmacistOrder extends Model
 
         return $this->fetchAll(
             'SELECT o.order_id, o.order_reference, o.delivery_method, o.status, o.total_amount,
-                    o.created_at, u.full_name AS customer_name, fm.name AS member_name,
+                    o.created_at, u.full_name AS customer_name, u.nic AS customer_nic, fm.name AS member_name,
                     fm.relationship AS member_relationship,
                     (SELECT COUNT(DISTINCT i.medicine_id) FROM online_order_items i
                       WHERE i.order_id = o.order_id) AS item_count
@@ -139,7 +139,7 @@ class PharmacistOrder extends Model
 
         return $this->fetchAll(
             'SELECT o.order_id, o.order_reference, o.total_amount, o.updated_at,
-                    u.full_name AS customer_name, u.phone AS customer_phone,
+                    u.full_name AS customer_name, u.nic AS customer_nic, u.phone AS customer_phone,
                     fm.name AS member_name, fm.relationship AS member_relationship,
                     p.payment_method, p.payment_status
                FROM online_orders o
@@ -160,7 +160,7 @@ class PharmacistOrder extends Model
     public function find(int $orderId): ?array
     {
         return $this->fetchOne(
-            'SELECT o.*, u.full_name AS customer_name, u.phone AS customer_phone, u.email AS customer_email,
+            'SELECT o.*, u.full_name AS customer_name, u.nic AS customer_nic, u.phone AS customer_phone, u.email AS customer_email,
                     fm.name AS member_name, fm.relationship AS member_relationship,
                     p.payment_id, p.payment_method, p.payment_status, p.amount AS payment_amount,
                     p.notes AS payment_notes,

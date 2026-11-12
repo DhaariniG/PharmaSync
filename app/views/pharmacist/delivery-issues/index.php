@@ -58,7 +58,7 @@ $pageUrl = function (int $p) use ($filters): string {
                     <tr>
                         <td><?= e(dt($issue['reported_at'], 'M d, Y h:i A')) ?></td>
                         <td class="rx-code"><?= e($issue['order_reference']) ?></td>
-                        <td><?= e($issue['customer_name']) ?></td>
+                        <td><?= e($issue['customer_name']) ?> &middot; NIC <?= e(masked_nic($issue['customer_nic'] ?? null)) ?></td>
                         <td><span class="issue-type"><?= e(str_replace('_', ' ', $issue['issue_type'])) ?></span></td>
                         <td class="issue-text"><?= e($issue['description'] ?? '') ?></td>
                         <td><?= e($issue['partner_name']) ?></td>

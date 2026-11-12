@@ -66,7 +66,7 @@ $pageUrl = function (int $p) use ($filters): string {
                     <tr>
                         <td class="rx-code"><?= e($o['order_reference']) ?></td>
                         <td>
-                            <?= e($o['customer_name']) ?>
+                            <?= e($o['customer_name']) ?> &middot; NIC <?= e(masked_nic($o['customer_nic'] ?? null)) ?>
                             <?php if ($forMember): ?><div class="queue-count">for <?= e($o['member_name'] . ' (' . $o['member_relationship'] . ')') ?></div><?php endif; ?>
                         </td>
                         <td><?= e($o['delivery_method']) ?></td>
