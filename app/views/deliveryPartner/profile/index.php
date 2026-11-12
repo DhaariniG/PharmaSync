@@ -24,8 +24,9 @@
     <div class="card-header"><span class="card-title">Account Information</span></div>
     <div class="info-list">
       <div class="info-row"><span class="info-label">Full Name</span><span class="info-value"><?= e($account['full_name']) ?></span></div>
-      <div class="info-row"><span class="info-label">Email Address</span><span class="info-value"><?= e($account['email']) ?></span></div>
-      <div class="info-row"><span class="info-label">Phone Number</span><span class="info-value"><?= e($account['phone']) ?></span></div>
+      <div class="info-row"><span class="info-label">NIC</span><span class="info-value"><?= e($account['nic'] ?? '-') ?></span></div>
+      <div class="info-row"><span class="info-label">Email Address</span><span class="info-value"><?= e($account['email'] ?: 'Not provided') ?></span></div>
+      <div class="info-row"><span class="info-label">Mobile Number</span><span class="info-value"><?= e($account['phone']) ?></span></div>
       <div class="info-row"><span class="info-label">Joined</span><span class="info-value"><?= e(dt($account['created_at'], 'd M Y')) ?></span></div>
     </div>
   </div>

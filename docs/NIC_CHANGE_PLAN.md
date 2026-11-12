@@ -1,9 +1,10 @@
 # NIC Login Change – Plan (branch `fix/nic-login`)
 
-Status: **Stage 5A done** (login by NIC, one failure message, forced
-password change). Register and forgot-password still use email until 5B.
-Reports: `backups/nic/stageN/REPORT.md`. Stages 5B-8 wait for the user's
-"Proceed to Stage N".
+Status: **Stage 5C done** (Admin staff create/edit with NIC + mobile, new
+staff forced to change the password, Admin NIC correction, Walk-in hidden
+in Admin accounts, shared profile rules, email optional, PayHere needs an
+email). Reports: `backups/nic/stageN/REPORT.md`. Stages 6-8 wait for the
+user's "Proceed to Stage N".
 
 This file has four parts: the agreed design (D1-D13), what the real code
 and schema look like today, the conflicts and questions that must be
@@ -409,6 +410,19 @@ row without personal data. Second run: "0 users updated".
   everywhere including the C3 PayHere rule.
 Until 5B the old register page (email based) and the email forgot-password
 flow are still the old ones: do not register new users between 5A and 5B.
+
+**Known limitations after 5B (recorded before the stage, documented for the viva):**
+1. The one-time code is visible in the Admin "SMS inbox (demo)": there is no
+   real SMS gateway, so the message text (with the code) is stored in
+   `sms_outbox`. Only the Admin can open the page. A real system would hand
+   the text to an SMS provider and never store it.
+2. Register reveals that a NIC is taken: case b shows "This NIC cannot be
+   registered..." and case c goes to the code page. The forgot-password
+   step 1 does NOT reveal it (always the same message). Accepted, because a
+   NIC must be unique and the person needs to know to log in instead.
+3. There is no brute-force lockout on LOGIN (no attempt counter per NIC or
+   per IP). Only the one-time codes are limited (5 tries, 10 minutes, 60 s
+   cooldown). bcrypt makes each guess slow, but a lockout is future work.
 
 The list below is the whole of Stage 5 (5A + 5B + 5C):
 Changed: `AuthenticationController.php` (NIC login with the one message,

@@ -38,6 +38,12 @@ class CustomerPaymentController extends Controller
             $this->flash('error', 'This order does not need an online payment.');
             $this->redirect('/customer/orders/' . $orderId);
         }
+        // PayHere needs an email (decision C3). The checkout already disables
+        // "Pay online" without one; this stops a typed or old "Pay now" link.
+        if (trim((string) $order['email']) === '') {
+            $this->flash('error', CustomerPayment::NEED_EMAIL);
+            $this->redirect('/customer/orders/' . $orderId);
+        }
 
         $fields = PayHere::checkoutFields($config, $order, [
             'return' => url('/customer/payhere/return/' . $orderId),

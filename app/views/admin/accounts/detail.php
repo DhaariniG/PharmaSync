@@ -50,14 +50,19 @@ require __DIR__ . '/../partials/layout_top.php';
                         <span class="hint">An account's role cannot be changed.</span>
                     </div>
                     <div class="form-group">
-                        <label for="email">Email Address *</label>
-                        <input type="email" id="email" name="email" maxlength="150" value="<?= old('email', $account) ?>">
-                        <?= $fieldError('email') ?>
+                        <label>NIC</label>
+                        <input type="text" value="<?= e($account['nic'] ?? '') ?>" disabled>
+                        <span class="hint">Use "Correct NIC" on the right to change it.</span>
                     </div>
                     <div class="form-group">
-                        <label for="phone">Phone Number *</label>
+                        <label for="phone">Mobile Number *</label>
                         <input type="tel" id="phone" name="phone" maxlength="20" value="<?= old('phone', $account) ?>">
                         <?= $fieldError('phone') ?>
+                    </div>
+                    <div class="form-group">
+                        <label for="email">Email Address <span class="hint">(optional)</span></label>
+                        <input type="email" id="email" name="email" maxlength="150" value="<?= old('email', $account) ?>">
+                        <?= $fieldError('email') ?>
                     </div>
                     <div class="form-group full">
                         <label for="address">Address</label>
@@ -74,8 +79,9 @@ require __DIR__ . '/../partials/layout_top.php';
         <?php else: ?>
         <div class="detail-section">
             <h3>Contact</h3>
-            <div class="detail-row"><span class="k">Email</span><span class="v"><?= e($account['email']) ?></span></div>
-            <div class="detail-row"><span class="k">Phone</span><span class="v"><?= e($account['phone']) ?></span></div>
+            <div class="detail-row"><span class="k">NIC</span><span class="v"><?= e($account['nic'] ?? '-') ?></span></div>
+            <div class="detail-row"><span class="k">Mobile</span><span class="v"><?= e($account['phone'] ?: '-') ?></span></div>
+            <div class="detail-row"><span class="k">Email</span><span class="v"><?= e($account['email'] ?: 'Not provided') ?></span></div>
             <div class="detail-row"><span class="k">Address</span><span class="v"><?= e($account['address'] ?? '-') ?></span></div>
         </div>
 
@@ -134,10 +140,22 @@ require __DIR__ . '/../partials/layout_top.php';
                 <button type="submit" class="btn btn-primary"><i data-lucide="user-check"></i> Reactivate Account</button>
             </form>
             <?php endif; ?>
+
+            <?php // Correct a mistyped NIC (any account; the Walk-in row never gets here). Audited, masked. ?>
+            <form method="post" action="<?= url('/admin/accounts/nic') ?>"
+                  onsubmit="return confirm('Change this NIC? The person will log in with the new NIC only.');">
+                <?= csrf_field() ?>
+                <input type="hidden" name="id" value="<?= $id ?>">
+                <div class="form-group">
+                    <label for="new_nic">Correct NIC</label>
+                    <input type="text" id="new_nic" name="nic" maxlength="20" placeholder="New NIC (old or new form)" required>
+                </div>
+                <button type="submit" class="btn btn-outline"><i data-lucide="id-card"></i> Save Corrected NIC</button>
+            </form>
         </div>
         <p class="readonly-note">
             <?php if ($isCustomer): ?>
-                Customers manage their own details. You can only activate or deactivate the account.
+                Customers manage their own details. You can activate or deactivate the account, or correct a mistyped NIC.
             <?php else: ?>
                 Accounts are never deleted, so their orders and history stay intact. The role is fixed when the account is created.
             <?php endif; ?>

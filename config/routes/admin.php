@@ -14,6 +14,8 @@ return [
 
     'GET  /accounts/detail' => ['AdminAccountController', 'detail'],
     'POST /accounts/update' => ['AdminAccountController', 'update'],
+    // Correct a mistyped NIC (NIC change, decision C7), audited with masked values.
+    'POST /accounts/nic'    => ['AdminAccountController', 'correctNic'],
     // No delete route: accounts are deactivated (soft delete), never removed.
     'POST /accounts/deactivate' => ['AdminAccountController', 'deactivate'],
     'POST /accounts/reactivate' => ['AdminAccountController', 'reactivate'],
@@ -48,6 +50,9 @@ return [
 
     // Audit logs: read only - there is no edit or delete route on purpose.
     'GET  /audit-logs' => ['AdminAuditLogController', 'index'],
+
+    // SMS inbox (demo, read only): the "SMS" one-time codes (NIC change, D10)
+    'GET  /sms-inbox'  => ['AdminSmsController', 'index'],
 
     'GET  /suppliers/detail'    => ['AdminSupplierController', 'detail'],
     'GET  /suppliers'           => ['AdminSupplierController', 'index'],

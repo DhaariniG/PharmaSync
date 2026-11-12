@@ -53,7 +53,7 @@ require __DIR__ . '/../partials/layout_top.php';
     <!-- Search + filters: a GET form, so the choices stay in the URL -->
     <form class="filter-bar filter-form" method="get" action="<?= url('/admin/accounts') ?>">
         <span class="label">Filter by:</span>
-        <input type="text" name="q" value="<?= e($filters['q']) ?>" placeholder="Name, email or phone">
+        <input type="text" name="q" value="<?= e($filters['q']) ?>" placeholder="Name, NIC, email or phone">
         <select name="role" aria-label="Role">
             <option value="">All roles</option>
             <?php foreach ($roles as $role): ?>
@@ -75,6 +75,7 @@ require __DIR__ . '/../partials/layout_top.php';
         <thead>
             <tr>
                 <th>User</th>
+                <th>NIC</th>
                 <th>Contact</th>
                 <th>Role</th>
                 <th>Status</th>
@@ -84,7 +85,7 @@ require __DIR__ . '/../partials/layout_top.php';
         </thead>
         <tbody>
             <?php if (empty($accounts)): ?>
-            <tr><td colspan="6" class="empty-row">No accounts found.</td></tr>
+            <tr><td colspan="7" class="empty-row">No accounts found.</td></tr>
             <?php endif; ?>
 
             <?php foreach ($accounts as $account): ?>
@@ -103,9 +104,11 @@ require __DIR__ . '/../partials/layout_top.php';
                         </div>
                     </div>
                 </td>
+                <?php // The full NIC: the Admin needs it to spot and correct typos. ?>
+                <td><?= e($account['nic'] ?? '-') ?></td>
                 <td>
-                    <div><?= e($account['email']) ?></div>
-                    <div class="u-sub"><?= e($account['phone']) ?></div>
+                    <div><?= e($account['email'] ?: '-') ?></div>
+                    <div class="u-sub"><?= e($account['phone'] ?: '-') ?></div>
                 </td>
                 <td><span class="badge <?= $roleBadge[$account['role']] ?? 'badge-gray' ?>"><?= e(str_replace('_', ' ', $account['role'])) ?></span></td>
                 <td><span class="status-text <?= $statusCss[$account['status']] ?? 'inactive' ?>">● <?= e($account['status']) ?></span></td>

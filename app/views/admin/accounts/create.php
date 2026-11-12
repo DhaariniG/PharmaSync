@@ -48,14 +48,19 @@ require __DIR__ . '/../partials/layout_top.php';
                 <?= $fieldError('role') ?>
             </div>
             <div class="form-group">
-                <label for="email">Email Address *</label>
-                <input type="email" id="email" name="email" maxlength="150" value="<?= old('email', $old) ?>">
-                <?= $fieldError('email') ?>
+                <label for="nic">NIC * <span class="hint">(the login ID; old 9-digit + V/X or new 12-digit)</span></label>
+                <input type="text" id="nic" name="nic" maxlength="20" placeholder="e.g. 199123405678 or 912345678V" value="<?= old('nic', $old) ?>">
+                <?= $fieldError('nic') ?>
             </div>
             <div class="form-group">
-                <label for="phone">Phone Number *</label>
-                <input type="tel" id="phone" name="phone" maxlength="20" placeholder="+94 77 123 4567" value="<?= old('phone', $old) ?>">
+                <label for="phone">Mobile Number *</label>
+                <input type="tel" id="phone" name="phone" maxlength="20" placeholder="077 123 4567" value="<?= old('phone', $old) ?>">
                 <?= $fieldError('phone') ?>
+            </div>
+            <div class="form-group">
+                <label for="email">Email Address <span class="hint">(optional)</span></label>
+                <input type="email" id="email" name="email" maxlength="150" value="<?= old('email', $old) ?>">
+                <?= $fieldError('email') ?>
             </div>
             <div class="form-group full">
                 <label for="address">Address</label>
@@ -87,9 +92,9 @@ require __DIR__ . '/../partials/layout_top.php';
                 <?= $fieldError('vehicle_number') ?>
             </div>
 
-            <div class="form-section-title">Password</div>
+            <div class="form-section-title">Temporary password</div>
             <div class="form-group">
-                <label for="password">Password * <span class="hint">(at least 8 characters)</span></label>
+                <label for="password">Password * <span class="hint">(at least 8 characters; they must change it at the first login)</span></label>
                 <input type="password" id="password" name="password" minlength="8" autocomplete="new-password">
                 <?= $fieldError('password') ?>
             </div>

@@ -17,12 +17,22 @@ return [
 
     'GET  /login'           => ['AuthenticationController', 'loginForm'],
     'POST /login'           => ['AuthenticationController', 'login'],
+    // Register with NIC + mobile; /register/verify = claim a counter record
+    // with the one-time code sent to the mobile on file (NIC change, D6b).
+    'GET  /register/verify' => ['AuthenticationController', 'claimForm'],
+    'POST /register/verify' => ['AuthenticationController', 'claim'],
     'GET  /register'        => ['AuthenticationController', 'registerForm'],
     'POST /register'        => ['AuthenticationController', 'register'],
-    'GET  /forgot-password' => ['AuthenticationController', 'forgotForm'],
-    'POST /forgot-password' => ['AuthenticationController', 'forgot'],
-    'GET  /reset-password'  => ['AuthenticationController', 'resetForm'],
-    'POST /reset-password'  => ['AuthenticationController', 'resetPassword'],
+
+    // Forgot password: step 1 NIC + mobile, step 2 code + new password (D9).
+    'GET  /forgot-password/verify' => ['AuthenticationController', 'resetForm'],
+    'POST /forgot-password/verify' => ['AuthenticationController', 'resetPassword'],
+    'GET  /forgot-password'        => ['AuthenticationController', 'forgotForm'],
+    'POST /forgot-password'        => ['AuthenticationController', 'forgot'],
+
+    // The OLD email reset link: no longer used, sent to the new step 1.
+    'GET  /reset-password'  => ['AuthenticationController', 'oldResetLink'],
+    'POST /reset-password'  => ['AuthenticationController', 'oldResetLink'],
     'POST /logout'          => ['AuthenticationController', 'logout'],
 
     // Forced change of a temporary password (NIC login change, D7).

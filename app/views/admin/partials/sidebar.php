@@ -54,6 +54,9 @@ $unreadCount   = (int) ($unread_notifications ?? 0);
     <a href="<?= BASE_URL ?>/admin/audit-logs" data-nav="audit-logs">
       <i data-lucide="scroll-text"></i> Audit Logs
     </a>
+    <a href="<?= BASE_URL ?>/admin/sms-inbox" data-nav="sms-inbox">
+      <i data-lucide="messages-square"></i> SMS Inbox (demo)
+    </a>
     <a href="<?= BASE_URL ?>/admin/reports" data-nav="reports">
       <i data-lucide="bar-chart-2"></i> Reports
     </a>

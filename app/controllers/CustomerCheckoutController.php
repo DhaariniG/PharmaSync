@@ -74,6 +74,8 @@ class CustomerCheckoutController extends Controller
             'selectedMember' => (int) $member['id'],
             'addresses'      => (new CustomerAddress())->forUser($customerId),
             'onlineReady'    => PayHere::isConfigured(PayHere::config()),
+            // PayHere needs the customer's email (decision C3); email is optional.
+            'hasEmail'       => (new User())->hasEmail($customerId),
             'old'            => $old,
         ]);
     }
@@ -151,6 +153,11 @@ class CustomerCheckoutController extends Controller
         }
         if ($paymentMethod === Status::PAY_ONLINE_GATEWAY && !PayHere::isConfigured(PayHere::config())) {
             $this->back('Online payment is not configured. Please choose Cash on Delivery.');
+        }
+        // Checked here too, not only by the disabled radio button: a crafted
+        // POST must not start an online payment without an email (C3).
+        if ($paymentMethod === Status::PAY_ONLINE_GATEWAY && !(new User())->hasEmail($customerId)) {
+            $this->back(CustomerPayment::NEED_EMAIL);
         }
 
         try {

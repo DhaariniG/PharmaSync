@@ -26,14 +26,24 @@ require __DIR__ . '/../partials/layout_top.php';
                     <?php if (isset($profile_errors['full_name'])): ?><span class="field-error"><?= e($profile_errors['full_name']) ?></span><?php endif; ?>
                 </div>
                 <div class="form-group">
-                    <label for="email">Email</label>
-                    <input id="email" type="email" name="email" value="<?= e($profile['email']) ?>" maxlength="150" required>
+                    <label>NIC</label>
+                    <input type="text" value="<?= e($account['nic'] ?? '') ?>" disabled>
+                    <span class="hint">Your login ID. A NIC is corrected on the Accounts screen.</span>
+                </div>
+                <div class="form-group">
+                    <label for="email">Email <span class="hint">(optional)</span></label>
+                    <input id="email" type="email" name="email" value="<?= e($profile['email']) ?>" maxlength="150">
                     <?php if (isset($profile_errors['email'])): ?><span class="field-error"><?= e($profile_errors['email']) ?></span><?php endif; ?>
                 </div>
                 <div class="form-group">
-                    <label for="phone">Phone</label>
+                    <label for="phone">Mobile</label>
                     <input id="phone" type="text" name="phone" value="<?= e($profile['phone']) ?>" maxlength="20" required>
                     <?php if (isset($profile_errors['phone'])): ?><span class="field-error"><?= e($profile_errors['phone']) ?></span><?php endif; ?>
+                </div>
+                <div class="form-group">
+                    <label for="profile_current_password">Current password <span class="hint">(only to change the mobile)</span></label>
+                    <input id="profile_current_password" type="password" name="current_password" autocomplete="current-password">
+                    <?php if (isset($profile_errors['current_password'])): ?><span class="field-error"><?= e($profile_errors['current_password']) ?></span><?php endif; ?>
                 </div>
             </div>
             <div class="form-actions">

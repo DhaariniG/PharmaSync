@@ -82,46 +82,23 @@ class CustomerProfileController extends Controller
         $this->verifyCsrf();
         $this->requireRole(Status::ROLE_CUSTOMER);
 
-        $userId = (int) Session::id();
-        $users  = new User();
-        $data   = [
-            'full_name' => $this->text('full_name'),
-            'email'     => $this->text('email'),
-            'phone'     => $this->text('phone'),
-        ];
+        // The rules are shared by all five profile pages (User::saveOwnProfile).
+        // A customer can never change their own NIC: it is not read from the form.
+        $result = (new User())->saveOwnProfile((int) Session::id(), $this->text('full_name'), $this->text('phone'),
+            $this->text('email'), (string) ($_POST['current_password'] ?? ''));
 
-        // Same rules as the Admin and Inventory Manager profile pages.
-        $error = null;
-        if ($data['full_name'] === '') {
-            $error = 'Please enter your full name.';
-        } elseif (!filter_var($data['email'], FILTER_VALIDATE_EMAIL)) {
-            $error = 'Please enter a valid email address.';
-        } elseif ($users->emailTakenByOther($data['email'], $userId)) {
-            $error = 'Another account already uses this email address.';
-        } elseif (!preg_match('/^\+?[0-9 ()-]{7,20}$/', $data['phone'])) {
-            $error = 'Enter a phone number using digits, spaces, + or -.';
-        }
-        // Lengths must fit the users columns.
-        foreach (User::MAX_LENGTHS as $field => $max) {
-            if ($error === null && mb_strlen($data[$field]) > $max) {
-                $error = ucfirst(str_replace('_', ' ', $field)) . ' must be ' . $max . ' characters or fewer.';
-            }
-        }
-
-        if ($error !== null) {
-            $this->flash('error', $error);
+        if ($result['errors']) {
+            $this->flash('error', reset($result['errors']));   // this page shows one message
             $this->redirect('/customer/profile');
         }
 
-        $users->updateProfile($userId, $data['full_name'], $data['email'], $data['phone']);
-
         // Keep the session copy in step, so the header shows the new name at once.
-        Session::set('name', $data['full_name']);
-        Session::set('email', strtolower($data['email']));
-        Session::set('phone', $data['phone']);
+        Session::set('name', $result['saved']['full_name']);
+        Session::set('email', $result['saved']['email']);
+        Session::set('phone', $result['saved']['phone']);
 
         (new AuditLog())->record(Status::ACTION_UPDATE, Status::MODULE_USER_MANAGEMENT,
-            'Customer updated own profile (name, email, phone)');
+            'Customer updated own profile (name, mobile, email)' . ($result['mobile_changed'] ? ', mobile changed' : ''));
 
         $this->flash('success', 'Your profile was saved.');
         $this->redirect('/customer/profile');

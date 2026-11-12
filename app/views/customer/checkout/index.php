@@ -4,7 +4,8 @@
  * $rxNames (cart medicines that need a prescription), $prescriptions
  * (usable ones for the chosen person), $plan (CustomerPrescription::checkoutPlan,
  * null when there is no Rx line), $members, $selectedMember, $addresses,
- * $onlineReady (PayHere configured), $old (choices kept after an error).
+ * $onlineReady (PayHere configured), $hasEmail (PayHere needs the customer's
+ * email, decision C3), $old (choices kept after an error).
  *
  * The page only collects choices. CustomerOrder::place() checks every
  * rule again on the server when "Place order" is pressed.
@@ -12,7 +13,8 @@
 $oldMethod  = $old['delivery_method'] ?? Status::METHOD_PICKUP;
 $oldAddress = (int) ($old['address_id'] ?? 0);
 $selectedRx = (int) ($plan['selected'] ?? 0);
-$oldPay     = $onlineReady ? ($old['payment_method'] ?? Status::PAY_CASH) : Status::PAY_CASH;
+$canPayOnline = $onlineReady && $hasEmail;
+$oldPay     = $canPayOnline ? ($old['payment_method'] ?? Status::PAY_CASH) : Status::PAY_CASH;
 $noFullRx   = !empty($rxNames) && !empty($prescriptions) && !$plan['anyCoversAll'];
 $blocked    = !empty($problems) || (!empty($rxNames) && empty($prescriptions)) || $noFullRx;
 ?>
@@ -167,8 +169,8 @@ $blocked    = !empty($problems) || (!empty($rxNames) && empty($prescriptions)) |
           <label class="check-text" for="pCash"><strong>Cash</strong>: pay the delivery partner when it arrives (Cash on Delivery), or pay at the counter when you pick it up.</label>
         </div>
         <div class="check-row">
-          <input class="check-box" type="radio" name="payment_method" id="pOnline" value="<?= e(Status::PAY_ONLINE_GATEWAY) ?>" <?= $oldPay === Status::PAY_ONLINE_GATEWAY ? 'checked' : '' ?> <?= $onlineReady ? '' : 'disabled' ?>>
-          <label class="check-text" for="pOnline"><strong>Pay online</strong> with PayHere (test mode)<?php if (!$onlineReady): ?><br><span class="muted small">Online payment is not configured.</span><?php endif; ?></label>
+          <input class="check-box" type="radio" name="payment_method" id="pOnline" value="<?= e(Status::PAY_ONLINE_GATEWAY) ?>" <?= $oldPay === Status::PAY_ONLINE_GATEWAY ? 'checked' : '' ?> <?= $canPayOnline ? '' : 'disabled' ?>>
+          <label class="check-text" for="pOnline"><strong>Pay online</strong> with PayHere (test mode)<?php if (!$onlineReady): ?><br><span class="muted small">Online payment is not configured.</span><?php elseif (!$hasEmail): ?><br><span class="muted small"><?= e(CustomerPayment::NEED_EMAIL) ?> <a href="<?= e(url('/customer/profile')) ?>">Add it on your profile</a>.</span><?php endif; ?></label>
         </div>
       </div>
     </form>

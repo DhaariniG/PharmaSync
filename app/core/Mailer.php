@@ -20,6 +20,13 @@ class Mailer
 
     public static function sendPasswordReset(string $email, string $name, string $resetUrl): bool
     {
+        // Email is optional since the NIC change (Stage 5C): with no address
+        // there is nothing to send, so skip quietly instead of failing in SMTP.
+        // (Nothing calls this since Stage 5B; kept on purpose, decision C2.)
+        if (trim($email) === '') {
+            return false;
+        }
+
         if (!self::available()) {
             error_log('Mailer error: sendPasswordReset skipped - MAIL_ENABLED is false or PHPMailer files are missing in lib/PHPMailer/src/');
             return false;

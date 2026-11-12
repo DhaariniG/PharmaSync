@@ -102,7 +102,7 @@ $auth  = '/' . AUTH_SLUG;
                 <?= csrf_field() ?>
                 <div class="form-header">
                     <h2>Create New Account</h2>
-                    <p>Customer accounts only. Staff accounts are created by the admin.</p>
+                    <p>Customer accounts only. Staff accounts are created by the admin. Bought at our counter before? Register with the same NIC: we send a code to the mobile number we have.</p>
                 </div>
 
                 <div class="form-group">
@@ -111,13 +111,18 @@ $auth  = '/' . AUTH_SLUG;
                 </div>
 
                 <div class="form-group">
-                    <label for="reg-phone">Contact Number</label>
-                    <input type="tel" id="reg-phone" name="phone" value="<?= old('phone', $old) ?>" placeholder="e.g. 077 1234567" class="form-control" autocomplete="tel" minlength="10" maxlength="20" required>
+                    <label for="reg-nic">NIC</label>
+                    <input type="text" id="reg-nic" name="nic" value="<?= old('nic', $old) ?>" placeholder="e.g. 199123405678 or 912345678V" class="form-control" autocomplete="off" maxlength="20" required>
                 </div>
 
                 <div class="form-group">
-                    <label for="reg-email">Email Address</label>
-                    <input type="email" id="reg-email" name="email" value="<?= old('email', $old) ?>" placeholder="name@example.com" class="form-control" autocomplete="email" maxlength="150" required>
+                    <label for="reg-phone">Mobile Number</label>
+                    <input type="tel" id="reg-phone" name="phone" value="<?= old('phone', $old) ?>" placeholder="e.g. 077 123 4567" class="form-control" autocomplete="tel" maxlength="20" required>
+                </div>
+
+                <div class="form-group">
+                    <label for="reg-email">Email Address (optional)</label>
+                    <input type="email" id="reg-email" name="email" value="<?= old('email', $old) ?>" placeholder="name@example.com" class="form-control" autocomplete="email" maxlength="150">
                 </div>
 
                 <div class="form-row-2col">

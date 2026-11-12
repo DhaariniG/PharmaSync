@@ -2,18 +2,24 @@
 /**
  * AdminAccountController - user accounts.
  *
- *   index()        list (search name / email / phone, role and status filters, 10 per page)
+ *   index()        list (search name / NIC / email / phone, role and status filters, 10 per page)
  *   create()       Create Staff Account form
  *   store()        POST: create a staff account (+ its profile row)
  *   detail()       one account (?id=); ?mode=edit shows the edit form
- *   update()       POST: save contact details
+ *   update()       POST: save contact details (mobile, optional email, address)
+ *   correctNic()   POST: correct a mistyped NIC (any account but the Walk-in row)
  *   deactivate()   POST: status Inactive (soft delete, blocks login)
  *   reactivate()   POST: status Active again
  *
  * Rules:
  *   - Only STAFF accounts are created here (Pharmacist, Inventory_Manager,
  *     Delivery_Partner). Customers register themselves.
- *   - Customers can only be viewed and activated / deactivated.
+ *   - New staff log in with their NIC and the password the Admin typed, and
+ *     must change it at the first login (must_change_password = 1).
+ *   - Customers can only be viewed, activated / deactivated, and have a
+ *     mistyped NIC corrected.
+ *   - The Walk-in row (is_walk_in = 1) never appears here: every URL with
+ *     its id is a 404 (AdminAccount::find() skips it).
  *   - Accounts are never deleted. An account's role never changes.
  *   - An Admin cannot deactivate their own account, and the last active
  *     Admin can never be deactivated.
@@ -74,6 +80,7 @@ class AdminAccountController extends AdminBaseController
         $model = new AdminAccount();
         $data = [
             'full_name' => $this->text('full_name'),
+            'nic'       => $this->text('nic'),
             'email'     => $this->text('email'),
             'phone'     => $this->text('phone'),
             'address'   => $this->text('address'),
@@ -89,6 +96,15 @@ class AdminAccountController extends AdminBaseController
         $confirm  = (string) ($_POST['confirm_password'] ?? '');
 
         $errors = $this->checkContactDetails($model, $data, 0);
+
+        // The NIC is the login ID: valid, and not used by anyone (the old
+        // 9-digit form of an existing NIC normalises to the same 12 digits).
+        $nic = Nic::normalize($data['nic']);
+        if ($nic === null) {
+            $errors['nic'] = Nic::error($data['nic']);
+        } elseif ($model->nicTaken($nic)) {
+            $errors['nic'] = 'Another account already uses this NIC.';
+        }
 
         if (!in_array($data['role'], Status::STAFF_ROLES, true)) {
             $errors['role'] = 'Choose a staff role. Customers register themselves.';
@@ -125,6 +141,10 @@ class AdminAccountController extends AdminBaseController
             return;
         }
 
+        // Save the cleaned forms: 12-digit NIC, 07XXXXXXXX mobile, NULL for no email.
+        $data['nic']     = $nic;
+        $data['phone']   = Mobile::normalize($data['phone']);
+        $data['email']   = $data['email'] !== '' ? strtolower($data['email']) : null;
         $data['address'] = $data['address'] !== '' ? $data['address'] : null;
 
         try {
@@ -135,10 +155,11 @@ class AdminAccountController extends AdminBaseController
             return;
         }
 
+        // Masked NIC only, and never the password.
         (new AuditLog())->record(Status::ACTION_CREATE, Status::MODULE_USER_MANAGEMENT,
-            'Created ' . $data['role'] . ' account #' . $newId . ' "' . $data['full_name'] . '"');
+            'Created ' . $data['role'] . ' account #' . $newId . ' "' . $data['full_name'] . '" (NIC ' . Nic::mask($nic) . ')');
 
-        $this->flash('success', 'Account for "' . $data['full_name'] . '" was created. They can log in now.');
+        $this->flash('success', 'Account for "' . $data['full_name'] . '" was created. They log in with their NIC and the password you set, and must choose a new password at the first login.');
         $this->redirect('/admin/accounts/detail?id=' . $newId);
     }
 
@@ -198,7 +219,9 @@ class AdminAccountController extends AdminBaseController
             return;
         }
 
-        $model->updateDetails($id, $data['full_name'], $data['email'], $data['phone'],
+        $model->updateDetails($id, $data['full_name'],
+            $data['email'] !== '' ? strtolower($data['email']) : null,   // NULL, never '' (UNIQUE)
+            Mobile::normalize($data['phone']),
             $data['address'] !== '' ? $data['address'] : null);
 
         // Editing your own account: keep the name in the sidebar up to date.
@@ -280,14 +303,62 @@ class AdminAccountController extends AdminBaseController
         exit;
     }
 
+    /**
+     * POST /admin/accounts/nic (id, nic) - correct a mistyped NIC (decision C7).
+     *
+     * Any account EXCEPT the Walk-in row (find() returns null for it -> 404).
+     * The same checks as everywhere: Nic::normalize, never blank, not used by
+     * another account. The audit row holds the old and new NIC MASKED.
+     * After the change the person logs in with the new NIC only.
+     */
+    public function correctNic(): void
+    {
+        $this->verifyCsrf();
+        $this->requireRole(Status::ROLE_ADMIN);
+
+        $model   = new AdminAccount();
+        $account = $model->find((int) $this->text('id'));
+        if (!$account) {
+            $this->notFound();
+        }
+        $id    = (int) $account['user_id'];
+        $typed = $this->text('nic');
+        $nic   = Nic::normalize($typed);
+
+        $error = null;
+        if ($nic === null) {
+            $error = Nic::error($typed);   // also covers a blank NIC: "Enter the NIC number."
+        } elseif ($nic === $account['nic']) {
+            $error = 'That is already this account\'s NIC.';
+        } elseif ($model->nicTaken($nic, $id)) {
+            $error = 'Another account already uses this NIC.';
+        }
+
+        if ($error !== null) {
+            $this->flash('error', 'NIC not changed: ' . $error);
+            $this->redirect('/admin/accounts/detail?id=' . $id);
+        }
+
+        $model->setNic($id, $nic);
+
+        $oldMasked = $account['nic'] !== null ? Nic::mask($account['nic']) : '(none)';
+        (new AuditLog())->record(Status::ACTION_UPDATE, Status::MODULE_USER_MANAGEMENT,
+            'Corrected NIC of account #' . $id . ' from ' . $oldMasked . ' to ' . Nic::mask($nic));
+
+        $this->flash('success', 'NIC changed. "' . $account['full_name'] . '" now logs in with ' . $nic . '.');
+        $this->redirect('/admin/accounts/detail?id=' . $id);
+    }
+
     /* ------------------------------------------------------------------
      * Private helpers
      * ------------------------------------------------------------------ */
 
     /**
-     * Checks shared by create and edit: name, email (valid + unique), phone,
-     * address, all against the users column sizes. $userId = the account
-     * being edited (0 when creating), so its own email is not a duplicate.
+     * Checks shared by create and edit: name, email (optional; if given,
+     * valid + unique), mobile (Mobile::normalize), address, all against the
+     * users column sizes. $userId = the account being edited (0 when
+     * creating), so its own email is not a duplicate. The NIC is checked by
+     * store() and correctNic().
      */
     private function checkContactDetails(AdminAccount $model, array $data, int $userId): array
     {
@@ -296,13 +367,15 @@ class AdminAccountController extends AdminBaseController
         if ($data['full_name'] === '') {
             $errors['full_name'] = 'Full name is required.';
         }
-        if (!filter_var($data['email'], FILTER_VALIDATE_EMAIL)) {
-            $errors['email'] = 'Enter a valid email address.';
-        } elseif ($model->emailTaken($data['email'], $userId)) {
-            $errors['email'] = 'Another account already uses this email address.';
+        if ($data['email'] !== '') {
+            if (!filter_var($data['email'], FILTER_VALIDATE_EMAIL)) {
+                $errors['email'] = 'Enter a valid email address, or leave it empty.';
+            } elseif ($model->emailTaken($data['email'], $userId)) {
+                $errors['email'] = 'Another account already uses this email address.';
+            }
         }
-        if (!preg_match('/^\+?[0-9 ()-]{7,20}$/', $data['phone'])) {
-            $errors['phone'] = 'Enter a phone number using digits, spaces, + or -.';
+        if (Mobile::normalize($data['phone']) === null) {
+            $errors['phone'] = 'Enter a valid mobile number, e.g. 077 123 4567.';
         }
         // Lengths must fit the users columns (strict SQL mode rejects longer values).
         foreach (['full_name', 'email', 'phone', 'address'] as $field) {

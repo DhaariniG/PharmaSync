@@ -52,16 +52,28 @@ $initials = strtoupper(substr($words[0], 0, 1) . (count($words) > 1 ? substr(end
                     <?= $profileError('full_name') ?>
                 </div>
                 <div class="form-field">
-                    <label for="email">Email Address</label>
+                    <label for="email">Email Address (optional)</label>
                     <input type="email" id="email" name="email" maxlength="150"
                            value="<?= old('email', $profile) ?>" placeholder="name@company.com">
                     <?= $profileError('email') ?>
                 </div>
                 <div class="form-field">
-                    <label for="phone">Phone Number</label>
+                    <label for="phone">Mobile Number</label>
                     <input type="tel" id="phone" name="phone" maxlength="20"
-                           value="<?= old('phone', $profile) ?>" placeholder="+94 77 123 4567">
+                           value="<?= old('phone', $profile) ?>" placeholder="077 123 4567">
                     <?= $profileError('phone') ?>
+                </div>
+                <div class="form-field">
+                    <label for="nic">NIC (your login ID, set by the Admin)</label>
+                    <div class="field-with-icon">
+                        <input type="text" id="nic" value="<?= e($account['nic'] ?? '') ?>" disabled>
+                        <?= icon('lock', 'material-symbols-outlined') ?>
+                    </div>
+                </div>
+                <div class="form-field">
+                    <label for="profile_current_password">Current Password (only to change the mobile)</label>
+                    <input type="password" id="profile_current_password" name="current_password" autocomplete="current-password">
+                    <?= $profileError('current_password') ?>
                 </div>
                 <div class="form-field">
                     <label for="role">Role</label>

@@ -1,12 +1,13 @@
 <?php
 /**
- * Forgot password - asks for an email. Sending the reset link is not built
- * yet (see AuthenticationController::forgot).
+ * Forgot password - STEP 1: NIC + mobile number (NIC change, D9).
+ * The answer is always the same, whether or not the details match, and
+ * always goes on to step 2 (reset-password.php). The code is "sent" by
+ * SMS only when they match (demo: Admin > SMS inbox).
  *
- * Variables: $flash (type => message), $old (previous input).
+ * Variables: $flash (type => message).
  */
 $flash = $flash ?? [];
-$old   = $old ?? [];
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -31,19 +32,27 @@ $old   = $old ?? [];
             <?= csrf_field() ?>
             <div class="form-header">
                 <h2>Reset your password</h2>
-                <p>Enter your account email and we will send you a reset link.</p>
+                <p>Enter your NIC and the mobile number on your account. We will send a one-time code to that mobile.</p>
             </div>
 
             <div class="form-group">
-                <label for="forgot-email">Email</label>
+                <label for="forgot-nic">NIC</label>
                 <div class="input-icon-wrapper">
-                    <?= icon('mail', 'input-icon') ?>
-                    <input type="email" id="forgot-email" name="email" value="<?= old('email', $old) ?>" placeholder="e.g. name@pharmasync.com" class="form-control padded-input" autocomplete="email" required>
+                    <?= icon('id-card', 'input-icon') ?>
+                    <input type="text" id="forgot-nic" name="nic" placeholder="e.g. 199123405678 or 912345678V" class="form-control padded-input" autocomplete="username" maxlength="20" required>
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label for="forgot-phone">Mobile Number</label>
+                <div class="input-icon-wrapper">
+                    <?= icon('phone', 'input-icon') ?>
+                    <input type="tel" id="forgot-phone" name="phone" placeholder="e.g. 077 123 4567" class="form-control padded-input" autocomplete="tel" maxlength="20" required>
                 </div>
             </div>
 
             <button type="submit" class="btn btn-primary">
-                <span>Send Reset Link</span><?= icon('send') ?>
+                <span>Send Code</span><?= icon('send') ?>
             </button>
 
             <a href="<?= url('/' . AUTH_SLUG . '/login') ?>" class="back-link"><?= icon('arrow-left') ?>Back to log in</a>

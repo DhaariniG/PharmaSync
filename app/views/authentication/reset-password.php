@@ -1,7 +1,13 @@
 <?php
-$flash = $flash ?? [];
-$old   = $old ?? [];
-$token = $token ?? '';
+/**
+ * Forgot password - STEP 2: the one-time code + a new password (NIC change, D9).
+ * The NIC comes from the session (step 1) and is shown masked. Any wrong,
+ * expired, used or locked code shows one message: "Invalid or expired code."
+ *
+ * Variables: $masked_nic (e.g. ********5678), $flash (type => message).
+ */
+$flash      = $flash ?? [];
+$masked_nic = $masked_nic ?? '';
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -22,20 +28,27 @@ $token = $token ?? '';
             <div class="alert alert-<?= $type === 'success' ? 'success' : 'danger' ?>" role="alert"><?= e($message) ?></div>
         <?php endforeach; ?>
 
-        <form class="auth-form" method="post" action="<?= url('/' . AUTH_SLUG . '/reset-password') ?>">
+        <form class="auth-form" method="post" action="<?= url('/' . AUTH_SLUG . '/forgot-password/verify') ?>">
             <?= csrf_field() ?>
-            <input type="hidden" name="token" value="<?= e($token) ?>">
 
             <div class="form-header">
                 <h2>Set new password</h2>
-                <p>Please enter your new password below.</p>
+                <p>NIC <?= e($masked_nic) ?>. Enter the 6-digit code from the SMS and choose a new password. The code expires in 10 minutes.</p>
+            </div>
+
+            <div class="form-group">
+                <label for="code">Code</label>
+                <div class="input-icon-wrapper">
+                    <?= icon('shield-check', 'input-icon') ?>
+                    <input type="text" id="code" name="code" class="form-control padded-input" placeholder="6 digits" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required>
+                </div>
             </div>
 
             <div class="form-group">
                 <label for="password">New Password</label>
                 <div class="input-icon-wrapper">
                     <?= icon('lock', 'input-icon') ?>
-                    <input type="password" id="password" name="password" class="form-control padded-input" placeholder="At least 8 characters" required>
+                    <input type="password" id="password" name="password" class="form-control padded-input" placeholder="At least 8 characters" autocomplete="new-password" minlength="8" required>
                 </div>
             </div>
 
@@ -43,7 +56,7 @@ $token = $token ?? '';
                 <label for="password_confirm">Confirm New Password</label>
                 <div class="input-icon-wrapper">
                     <?= icon('lock', 'input-icon') ?>
-                    <input type="password" id="password_confirm" name="password_confirm" class="form-control padded-input" placeholder="Repeat new password" required>
+                    <input type="password" id="password_confirm" name="password_confirm" class="form-control padded-input" placeholder="Repeat new password" autocomplete="new-password" minlength="8" required>
                 </div>
             </div>
 
@@ -51,7 +64,7 @@ $token = $token ?? '';
                 <span>Update Password</span><?= icon('check') ?>
             </button>
 
-            <a href="<?= url('/' . AUTH_SLUG . '/login') ?>" class="back-link"><?= icon('arrow-left') ?>Back to log in</a>
+            <a href="<?= url('/' . AUTH_SLUG . '/forgot-password') ?>" class="back-link"><?= icon('arrow-left') ?>Start again</a>
         </form>
 
     </div>

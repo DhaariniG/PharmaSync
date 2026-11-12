@@ -12,10 +12,14 @@
             <?= csrf_field() ?>
             <label for="stName">Full name</label>
             <input type="text" id="stName" name="full_name" maxlength="<?= (int) User::MAX_LENGTHS['full_name'] ?>" value="<?= e($account['full_name'] ?? '') ?>" required>
-            <label for="stEmail">Email</label>
-            <input type="email" id="stEmail" name="email" maxlength="<?= (int) User::MAX_LENGTHS['email'] ?>" value="<?= e($account['email'] ?? '') ?>" required>
-            <label for="stPhone">Phone</label>
+            <label>NIC (your login ID, set by the Admin)</label>
+            <div class="st-readonly"><?= e($account['nic'] ?? '-') ?></div>
+            <label for="stEmail">Email (optional)</label>
+            <input type="email" id="stEmail" name="email" maxlength="<?= (int) User::MAX_LENGTHS['email'] ?>" value="<?= e($account['email'] ?? '') ?>">
+            <label for="stPhone">Mobile</label>
             <input type="tel" id="stPhone" name="phone" maxlength="<?= (int) User::MAX_LENGTHS['phone'] ?>" value="<?= e($account['phone'] ?? '') ?>" required>
+            <label for="stProfilePw">Current password (only to change the mobile)</label>
+            <input type="password" id="stProfilePw" name="current_password" autocomplete="current-password">
             <label>Licence number (set by the Admin)</label>
             <div class="st-readonly"><?= e($license ?? 'Not recorded') ?></div>
             <button type="submit" class="st-btn">Save changes</button>

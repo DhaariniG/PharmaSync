@@ -62,7 +62,7 @@ require __DIR__ . '/../partials/layout_top.php';
                 <td class="nowrap"><?= e(dt($entry['created_at'], 'M d, Y')) ?><div class="u-sub"><?= e(dt($entry['created_at'], 'g:i a')) ?></div></td>
                 <td>
                     <div class="u-name"><?= e($entry['customer_name']) ?></div>
-                    <div class="u-sub"><?= e($entry['customer_email']) ?></div>
+                    <div class="u-sub"><?= e($entry['customer_email'] ?: '-') ?></div>
                 </td>
                 <td>
                     <?php if ($entry['order_reference']): ?>

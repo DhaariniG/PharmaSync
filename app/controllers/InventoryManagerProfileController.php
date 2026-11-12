@@ -26,47 +26,28 @@ class InventoryManagerProfileController extends InventoryManagerBaseController
         $this->verifyCsrf();
         $this->requireRole(Status::ROLE_INVENTORY_MANAGER);
 
-        $userId = (int) Session::id();
-        $users  = new User();
+        // The rules are shared by all five profile pages (User::saveOwnProfile).
+        // There is no NIC here: a "nic" field in the POST is simply ignored.
         $data   = [
             'full_name' => $this->text('full_name'),
             'email'     => $this->text('email'),
             'phone'     => $this->text('phone'),
         ];
-        $errors = [];
+        $result = (new User())->saveOwnProfile((int) Session::id(), $data['full_name'], $data['phone'],
+            $data['email'], (string) ($_POST['current_password'] ?? ''));
 
-        if ($data['full_name'] === '') {
-            $errors['full_name'] = 'Full name is required.';
-        }
-        if (!filter_var($data['email'], FILTER_VALIDATE_EMAIL)) {
-            $errors['email'] = 'Enter a valid email address.';
-        } elseif ($users->emailTakenByOther($data['email'], $userId)) {
-            $errors['email'] = 'Another account already uses this email address.';
-        }
-        if (!preg_match('/^\+?[0-9 ()-]{7,20}$/', $data['phone'])) {
-            $errors['phone'] = 'Enter a phone number using digits, spaces, + or -.';
-        }
-        // Lengths must fit the users columns (strict SQL mode rejects longer values).
-        foreach (User::MAX_LENGTHS as $field => $max) {
-            if (!isset($errors[$field]) && mb_strlen($data[$field]) > $max) {
-                $errors[$field] = 'Must be ' . $max . ' characters or fewer.';
-            }
-        }
-
-        if ($errors) {
-            $this->showPage($data, $errors, []);
+        if ($result['errors']) {
+            $this->showPage($data, $result['errors'], []);
             return;
         }
 
-        $users->updateProfile($userId, $data['full_name'], $data['email'], $data['phone']);
-
         // Keep the session copy in step, so the topbar shows the new name at once.
-        Session::set('name', $data['full_name']);
-        Session::set('email', strtolower($data['email']));
-        Session::set('phone', $data['phone']);
+        Session::set('name', $result['saved']['full_name']);
+        Session::set('email', $result['saved']['email']);
+        Session::set('phone', $result['saved']['phone']);
 
         (new AuditLog())->record(Status::ACTION_UPDATE, Status::MODULE_USER_MANAGEMENT,
-            'Updated own profile (name, email, phone)');
+            'Updated own profile (name, mobile, email)' . ($result['mobile_changed'] ? ', mobile changed' : ''));
 
         $this->flash('success', 'Your profile was saved.');
         $this->redirect('/InventoryManager/profile');

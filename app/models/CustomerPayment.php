@@ -23,6 +23,13 @@ class CustomerPayment extends Model
     /** Written in payments.notes when the sandbox return fallback marks a payment paid. */
     public const SANDBOX_RETURN_NOTE = 'Sandbox: confirmed on return';
 
+    /**
+     * PayHere's checkout needs the customer's email, and email is optional
+     * since the NIC change (decision C3). Shown at checkout and when a
+     * crafted request tries to start an online payment without one.
+     */
+    public const NEED_EMAIL = 'Add an email address to pay online. Cash still works.';
+
     /** An order in these statuses is closed: a payment is never recorded as paid for it. */
     private const CLOSED_ORDER_STATUSES = [Status::ORDER_REJECTED, Status::ORDER_CANCELLED];
 

@@ -27,18 +27,25 @@ class AdminAccount extends Model
      * List
      * ================================================================== */
 
-    /** $filters keys: q (name, email or phone), role, status. */
+    /**
+     * $filters keys: q (name, NIC, email or phone), role, status.
+     * The Walk-in row (is_walk_in = 1) is NEVER listed or counted here:
+     * it is not a person and must not be edited (NIC change, D4).
+     */
     private function listWhere(array $filters): array
     {
-        $where  = [];
+        $where  = ['u.is_walk_in = 0'];
         $params = [];
 
         if (($filters['q'] ?? '') !== '') {
             // One placeholder per use: real prepared statements cannot reuse a name.
-            $where[] = '(u.full_name LIKE :q1 OR u.email LIKE :q2 OR u.phone LIKE :q3)';
+            // q5 also finds a NIC typed in the old 9-digit form (Nic::normalize).
+            $where[] = '(u.full_name LIKE :q1 OR u.email LIKE :q2 OR u.phone LIKE :q3 OR u.nic LIKE :q4 OR u.nic = :q5)';
             $params['q1'] = '%' . $filters['q'] . '%';
             $params['q2'] = '%' . $filters['q'] . '%';
             $params['q3'] = '%' . $filters['q'] . '%';
+            $params['q4'] = '%' . $filters['q'] . '%';
+            $params['q5'] = Nic::normalize($filters['q']) ?? '';
         }
         if (!empty($filters['role'])) {
             $where[] = 'u.role = :role';
@@ -49,7 +56,7 @@ class AdminAccount extends Model
             $params['status'] = $filters['status'];
         }
 
-        $sql = $where ? ' WHERE ' . implode(' AND ', $where) : '';
+        $sql = ' WHERE ' . implode(' AND ', $where);
         return [$sql, $params];
     }
 
@@ -59,7 +66,7 @@ class AdminAccount extends Model
         [$where, $params] = $this->listWhere($filters);
 
         return $this->fetchAll(
-            'SELECT u.user_id, u.full_name, u.email, u.phone, u.role, u.status, u.last_login, u.created_at
+            'SELECT u.user_id, u.nic, u.full_name, u.email, u.phone, u.role, u.status, u.last_login, u.created_at
                FROM users u' . $where . '
               ORDER BY u.created_at DESC, u.user_id DESC
               LIMIT ' . max(0, $limit) . ' OFFSET ' . max(0, $offset),
@@ -83,7 +90,8 @@ class AdminAccount extends Model
                     COALESCE(SUM(role = :pharmacist AND status = :active2), 0)         AS pharmacists,
                     COALESCE(SUM(role = :delivery AND status = :active3), 0)           AS delivery_partners,
                     COALESCE(SUM(role = :customer), 0)                                 AS customers
-               FROM users',
+               FROM users
+              WHERE is_walk_in = 0',
             [
                 'active1'    => Status::USER_ACTIVE,
                 'active2'    => Status::USER_ACTIVE,
@@ -119,7 +127,7 @@ class AdminAccount extends Model
     public function find(int $userId): ?array
     {
         return $this->fetchOne(
-            'SELECT u.user_id, u.full_name, u.email, u.phone, u.address, u.role, u.status,
+            'SELECT u.user_id, u.nic, u.full_name, u.email, u.phone, u.address, u.role, u.status,
                     u.last_login, u.created_at, u.updated_at,
                     pp.license_number,
                     dp.vehicle_type, dp.vehicle_number, dp.availability_status,
@@ -128,7 +136,8 @@ class AdminAccount extends Model
           LEFT JOIN pharmacist_profiles pp       ON pp.user_id = u.user_id
           LEFT JOIN delivery_partner_profiles dp ON dp.user_id = u.user_id
           LEFT JOIN customer_profiles cp         ON cp.user_id = u.user_id
-              WHERE u.user_id = :id',
+              WHERE u.user_id = :id
+                AND u.is_walk_in = 0',   // the Walk-in row is a 404 everywhere here
             ['id' => $userId]
         );
     }
@@ -160,6 +169,19 @@ class AdminAccount extends Model
         );
     }
 
+    /**
+     * True if ANY account already uses this NIC ($exceptId = the one being
+     * corrected). Pass the 12-digit form (Nic::normalize), so an old 9-digit
+     * form of an existing NIC is caught too.
+     */
+    public function nicTaken(string $nic, int $exceptId = 0): bool
+    {
+        return (int) $this->fetchValue(
+            'SELECT COUNT(*) FROM users WHERE nic = :nic AND user_id <> :id',
+            ['nic' => $nic, 'id' => $exceptId]
+        ) > 0;
+    }
+
     /* ==================================================================
      * Writes
      * ================================================================== */
@@ -169,7 +191,12 @@ class AdminAccount extends Model
      * profile row - in ONE transaction, so there is never a pharmacist
      * without a licence number. Returns the new user_id; throws on error.
      *
-     * $data keys:    full_name, email, phone, address, role
+     * The password the Admin typed is TEMPORARY: must_change_password = 1,
+     * so the new staff member must choose their own at the first login
+     * (decision C7, Controller::__construct).
+     *
+     * $data keys:    full_name, nic (12 digits), email (null = none),
+     *                phone (07XXXXXXXX), address, role
      * $profile keys: license_number (Pharmacist) or vehicle_type,
      *                vehicle_number (Delivery_Partner)
      */
@@ -180,13 +207,15 @@ class AdminAccount extends Model
 
         try {
             $userId = $this->insertRow([
-                'full_name'     => $data['full_name'],
-                'email'         => strtolower(trim($data['email'])),
-                'phone'         => $data['phone'],
-                'address'       => $data['address'],
-                'password_hash' => password_hash($plainPassword, PASSWORD_BCRYPT),
-                'role'          => $data['role'],
-                'status'        => Status::USER_ACTIVE,
+                'nic'                  => $data['nic'],
+                'full_name'            => $data['full_name'],
+                'email'                => $data['email'],
+                'phone'                => $data['phone'],
+                'address'              => $data['address'],
+                'password_hash'        => password_hash($plainPassword, PASSWORD_BCRYPT),
+                'must_change_password' => 1,
+                'role'                 => $data['role'],
+                'status'               => Status::USER_ACTIVE,
             ]);
 
             if ($data['role'] === Status::ROLE_PHARMACIST) {
@@ -211,15 +240,19 @@ class AdminAccount extends Model
         }
     }
 
-    /** Update contact details. Role and status are never changed here. */
-    public function updateDetails(int $userId, string $fullName, string $email, string $phone, ?string $address): void
+    /**
+     * Update contact details. Role, status and the NIC are never changed
+     * here (the NIC has its own audited correction, setNic()).
+     * $email null = no email; $phone is 07XXXXXXXX.
+     */
+    public function updateDetails(int $userId, string $fullName, ?string $email, string $phone, ?string $address): void
     {
         $this->exec(
             'UPDATE users SET full_name = :full_name, email = :email, phone = :phone, address = :address
-              WHERE user_id = :id',
+              WHERE user_id = :id AND is_walk_in = 0',
             [
                 'full_name' => $fullName,
-                'email'     => strtolower(trim($email)),
+                'email'     => $email,
                 'phone'     => $phone,
                 'address'   => $address,
                 'id'        => $userId,
@@ -227,11 +260,25 @@ class AdminAccount extends Model
         );
     }
 
+    /**
+     * The Admin corrects a NIC typo (decision C7). The caller has already
+     * checked the format (Nic::normalize) and that no other account uses it;
+     * the UNIQUE index on users.nic is the last safety net. Never on the
+     * Walk-in row.
+     */
+    public function setNic(int $userId, string $nic): void
+    {
+        $this->exec(
+            'UPDATE users SET nic = :nic WHERE user_id = :id AND is_walk_in = 0',
+            ['nic' => $nic, 'id' => $userId]
+        );
+    }
+
     /** Soft delete / undo: Active or Inactive. The row is never removed. */
     public function setStatus(int $userId, string $status): void
     {
         $this->exec(
-            'UPDATE users SET status = :status WHERE user_id = :id',
+            'UPDATE users SET status = :status WHERE user_id = :id AND is_walk_in = 0',
             ['status' => $status, 'id' => $userId]
         );
     }

@@ -31,7 +31,7 @@ require __DIR__ . '/../partials/layout_top.php';
             <div class="panel-header"><h2><i data-lucide="map-pin"></i> Order and customer</h2></div>
             <div class="detail-section">
                 <div class="detail-row"><span class="k">Customer</span><span class="v"><?= e($delivery['customer_name']) ?></span></div>
-                <div class="detail-row"><span class="k">Customer email</span><span class="v"><?= e($delivery['customer_email']) ?></span></div>
+                <div class="detail-row"><span class="k">Customer email</span><span class="v"><?= e($delivery['customer_email'] ?: 'Not provided') ?></span></div>
                 <div class="detail-row"><span class="k">Contact number</span><span class="v"><?= e($delivery['contact_number']) ?></span></div>
                 <div class="detail-row"><span class="k">Address</span><span class="v"><?= e($delivery['delivery_address'] ?? '-') ?></span></div>
                 <div class="detail-row"><span class="k">Order total</span><span class="v"><?= money($delivery['total_amount']) ?></span></div>

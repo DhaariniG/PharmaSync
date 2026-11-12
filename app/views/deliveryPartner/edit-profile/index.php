@@ -24,12 +24,20 @@
       <input type="text" id="full_name" name="full_name" value="<?= e($account['full_name']) ?>" maxlength="<?= (int) User::MAX_LENGTHS['full_name'] ?>" required>
     </div>
     <div class="form-group">
-      <label for="email">Email Address</label>
-      <input type="email" id="email" name="email" value="<?= e($account['email']) ?>" maxlength="<?= (int) User::MAX_LENGTHS['email'] ?>" required>
+      <label for="nic">NIC (your login ID, set by the Admin)</label>
+      <input type="text" id="nic" value="<?= e($account['nic'] ?? '') ?>" disabled>
     </div>
     <div class="form-group">
-      <label for="phone">Phone Number</label>
+      <label for="email">Email Address (optional)</label>
+      <input type="email" id="email" name="email" value="<?= e($account['email'] ?? '') ?>" maxlength="<?= (int) User::MAX_LENGTHS['email'] ?>">
+    </div>
+    <div class="form-group">
+      <label for="phone">Mobile Number</label>
       <input type="tel" id="phone" name="phone" value="<?= e($account['phone']) ?>" maxlength="<?= (int) User::MAX_LENGTHS['phone'] ?>" required>
+    </div>
+    <div class="form-group">
+      <label for="profile_current_password">Current Password (only to change the mobile)</label>
+      <input type="password" id="profile_current_password" name="current_password" autocomplete="current-password">
     </div>
   </div>
   <div class="form-actions">

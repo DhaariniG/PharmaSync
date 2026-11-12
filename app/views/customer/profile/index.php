@@ -20,12 +20,20 @@
             <input type="text" name="full_name" id="pName" class="field" maxlength="<?= (int) User::MAX_LENGTHS['full_name'] ?>" value="<?= e($account['full_name'] ?? '') ?>" required>
           </div>
           <div class="col-md-6">
-            <label class="field-label small muted" for="pEmail">Email address</label>
-            <input type="email" name="email" id="pEmail" class="field" maxlength="<?= (int) User::MAX_LENGTHS['email'] ?>" value="<?= e($account['email'] ?? '') ?>" required>
+            <label class="field-label small muted" for="pNic">NIC (your login ID, cannot be changed here)</label>
+            <input type="text" id="pNic" class="field" value="<?= e($account['nic'] ?? '') ?>" disabled>
           </div>
           <div class="col-md-6">
-            <label class="field-label small muted" for="pPhone">Phone number</label>
+            <label class="field-label small muted" for="pEmail">Email address (optional, needed to pay online)</label>
+            <input type="email" name="email" id="pEmail" class="field" maxlength="<?= (int) User::MAX_LENGTHS['email'] ?>" value="<?= e($account['email'] ?? '') ?>">
+          </div>
+          <div class="col-md-6">
+            <label class="field-label small muted" for="pPhone">Mobile number</label>
             <input type="tel" name="phone" id="pPhone" class="field" maxlength="<?= (int) User::MAX_LENGTHS['phone'] ?>" value="<?= e($account['phone'] ?? '') ?>" required>
+          </div>
+          <div class="col-md-6">
+            <label class="field-label small muted" for="pCurPw">Current password (only to change the mobile)</label>
+            <input type="password" name="current_password" id="pCurPw" class="field" autocomplete="current-password">
           </div>
         </div>
         <button type="submit" class="btn btn-ps-primary mt-3"><?= icon('save', 'me-2') ?>Save changes</button>
