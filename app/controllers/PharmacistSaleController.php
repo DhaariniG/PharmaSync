@@ -368,7 +368,8 @@ class PharmacistSaleController extends PharmacistBaseController
         try {
             $newId = (new PharmacistCustomer())->createRecord($name, $lookup['nic'], $mobile);
         } catch (Throwable $e) {
-            error_log('POS create customer record failed: ' . $e->getMessage());
+            // Only the error type and code: a duplicate-key message would contain the NIC.
+            error_log('POS create customer record failed: ' . get_class($e) . ' ' . $e->getCode());
             $this->back('The customer record could not be created. Please try again.');
         }
 

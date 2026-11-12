@@ -1,11 +1,23 @@
-# NIC Login Change – Plan (branch `fix/nic-login`)
+# NIC Login Change – Change record (branch `fix/nic-login`)
 
-Status: **Stage 7 done** (customer counter-purchase history, masked NICs in
-staff lists, Walk-in left out of every count). Before that, **Stage 6 done**
-(counter sale linked to a NIC record or the
-Walk-in row, counter prescription details, Pharmacist Customers page with
-online access, Walk-in guards). Reports: `backups/nic/stageN/REPORT.md`.
-Stages 7-8 wait for the user's "Proceed to Stage N".
+**Final status: DONE.** This file is the record of the whole change (SPEC
+decision 34). Each stage's report is in `backups/nic/stageN/REPORT.md`
+(git-ignored).
+
+| Stage | What | Status |
+|---|---|---|
+| 1 | Inspection, design, plan, baseline | DONE |
+| 2 | Migrations 019-022 (NIC columns, OTP + SMS tables, counter prescriptions, Walk-in row) | DONE |
+| 3 | Helpers: `Nic`, `Mobile`, `OtpCode`, `SmsOutbox` (117 tests) | DONE |
+| 4 | One-time NIC backfill (`database/backfill_nic.php`) | DONE |
+| 5A | NIC login, one failure message, forced password change | DONE |
+| 5B | Register + claim, forgot password with OTP, Admin SMS inbox | DONE |
+| 5C | Admin staff + NIC correction, profile rules, email optional, PayHere email rule | DONE |
+| 6 | Counter sale NIC link, counter prescriptions, Pharmacist Customers page, Walk-in guards | DONE |
+| 7 | Customer counter history, masked NICs on staff screens, Walk-in out of counts | DONE |
+| 8 | Fresh-import test, end-to-end regression, security sweep, docs | DONE |
+
+Known limitations: SPEC.md section 9. Viva questions: Part F below.
 
 **Stage 6 finding (no change made):** the sale EDIT screen only changes
 quantities of existing lines (minimum 1); it cannot add or remove lines. So
@@ -13,7 +25,7 @@ quantities of existing lines (minimum 1); it cannot add or remove lines. So
 would change stock logic (forbidden in Stage 6). A sale's counter_prescriptions
 row therefore cannot go out of step through edit; cancel keeps the row.
 
-This file has four parts: the agreed design (D1-D13), what the real code
+This file has six parts: the agreed design (D1-D13), what the real code
 and schema look like today, the conflicts and questions that must be
 answered before Stage 2, and the stage plan (files and SQL).
 
@@ -524,3 +536,78 @@ Saved in `backups/nic/stage1/`:
 - `totals_baseline.txt`: physical orders 4 / LKR 3004.00, online orders
   16 / LKR 5660.12, and payments per kind, method and status, for the
   Stage 7 regression.
+
+---
+
+## Part F – Stage 8 results, limitations and viva questions
+
+**Stage 8 results:**
+- **Fresh import of 001-022 into a scratch database:** every column, index,
+  foreign key and CHECK constraint is the same as live. One old difference
+  remains: `001_schema.sql` creates `utf8mb4_unicode_ci` tables, while the team
+  database uses `utf8mb4_general_ci` (not changed). 019-022 and the backfill
+  can be run twice with no change.
+- **End-to-end regression:** 46/46 checks pass.
+- **Security sweep:** two small defects found and fixed.
+  - The success message after an Admin NIC correction showed the full NIC; it
+    is now masked.
+  - Four `error_log()` calls could write a NIC from a duplicate-key error
+    message; they now log only the error type and code.
+  - Two new POST actions now check the role before the CSRF token.
+
+**Known limitations:** SPEC.md section 9 (NIC not verifiable online;
+simulated SMS with the code visible to the Admin; registration reveals a taken
+NIC; no login lockout; a lone locked-out Admin cannot recover (pending with
+the supervisor); family members have no NIC; backfilled NICs are placeholders;
+a counter record stays if its sale fails).
+
+**Ten viva questions and answers**
+
+1. **Why is the NIC the login ID for all five roles?** Everyone in Sri Lanka
+   has one unique NIC, it does not change, and the pharmacy already asks for
+   it at the counter. One ID for everyone means one login form and one rule.
+   Email was not reliable (many counter customers have none).
+2. **Why one `users` table instead of a separate customers table?** One
+   person = one row, whatever they do: buy at the counter, order online, or
+   work as staff. A second table would let the same NIC exist twice and would
+   need copying when a counter customer goes online.
+3. **What is the difference between a record and an account?** Both are
+   `users` rows. An account has a `password_hash`, so it can log in. A record
+   has none (made by the pharmacist at the counter) and can never log in
+   until it is claimed with a code or given online access.
+4. **Why is Walk-in a real row and not NULL?** A real row means every new
+   counter sale has a `customer_id`, so the joins, lists and reports work the
+   same way for everyone, and "Walk-in Customer" is data, not a special case in
+   each query. It is found by `is_walk_in = 1`, never by its id (16 in the team
+   database, 13 on a fresh import), has no password, and is hidden from every
+   list and count.
+5. **How does an old NIC convert, and what do the day digits mean?**
+   `912345678V` -> `19` + `91` + `234` + `0` + `5678` = `199123405678`. The
+   first digits are the birth year; the next three are the day of the year,
+   001-366 for men and 501-866 for women (day + 500). So 000, 367-500 and
+   867-999 cannot be real.
+6. **Why is the OTP stored hashed?** Like a password: anyone who reads the
+   `otp_codes` table still cannot use a code. It is checked with
+   `password_verify`, lasts 10 minutes, allows 5 tries and is replaced by a
+   new request. (The demo SMS outbox does contain the text: a documented
+   limitation.)
+7. **Why do all login failures share one message?** "Invalid NIC or
+   password." for a bad format, unknown NIC, record without a password, wrong
+   password or deactivated account means the page never tells a stranger
+   which NICs exist. A dummy `password_verify` keeps the time the same too.
+8. **Why is the forced password change checked in the controller
+   constructor?** Every request creates exactly one controller, and every
+   controller extends `Controller`. The shop pages let guests in and never
+   call `requireRole()`, so the constructor is the one place that covers every
+   page. `AuthenticationController` is exempt so the change page and logout
+   still work.
+9. **What happens if a counter customer later registers online?** Register
+   finds their NIC as a record without a password, so it does NOT create a
+   second row. It sends a 6-digit code to the mobile ON FILE (not the typed
+   one); only the person with that phone can set the password. Their counter
+   purchases then appear under My Orders.
+10. **What is NOT verified?** Whether the NIC is genuine: the system checks
+    only the format, the year and the day digits, plus that the person holds
+    the mobile on file (the code). At the counter the pharmacist looks at the
+    physical card and ticks "I have checked ...". This is recorded as a
+    limitation.

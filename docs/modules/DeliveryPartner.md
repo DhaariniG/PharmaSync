@@ -6,7 +6,7 @@
 > Scope is fixed by SPEC decision 14: no earnings, payouts, documents,
 > support pages, route optimisation or delivery audit log.
 
-Read this before the viva. Log in as `delivery@pharmasync.com` / `Demo@1234`.
+Read this before the viva. Log in with NIC `198510500005` (or `851050005V`) / `Demo@1234`.
 Database tables and columns: `docs/SCHEMA.md`. What to build: `SPEC.md` 4.5b,
 section 6 rule 5 and decisions 14–15.
 
@@ -234,7 +234,8 @@ and is refused.
     medicine can be split over several batch rows; the partner only needs
     "medicine x quantity", so `SUM(quantity) GROUP BY medicine`.
 23. **How does the partner change their profile safely?** Through the shared
-    `User::updateProfile()` (email must not belong to another account) and
+    `User::saveOwnProfile()` (since the NIC change: NIC read only, a changed
+    mobile needs the current password, email optional but unique if given) and
     `User::changePassword()` (current password checked with
     `password_verify`, new one stored with `password_hash`). The vehicle is
     read only; the Admin sets it.
@@ -246,3 +247,19 @@ and is refused.
     a hard-coded list. Every screen now reads the database (CLAUDE.md:
     no sample data). Earnings, payouts and similar pages were never built
     (SPEC decision 14).
+
+---
+
+## 7. NIC login change (Nov 2026, SPEC decision 34)
+
+Full record: `docs/NIC_CHANGE_PLAN.md`.
+
+- **Login** with the NIC (old or new form) and the password; every failure
+  shows "Invalid NIC or password." A partner account made by the Admin starts
+  with a temporary password that must be changed at the first login.
+- **Profile** (`DeliveryPartnerProfileController::update()` -> shared
+  `User::saveOwnProfile()`): the NIC is shown read only (the Admin corrects
+  it); a CHANGED mobile needs the current password; email is optional and
+  shows "Not provided" when empty.
+- The delivery screens are unchanged (the contact number on a delivery is
+  still the customer's mobile).

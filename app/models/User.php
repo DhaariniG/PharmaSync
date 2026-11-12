@@ -150,7 +150,8 @@ class User extends Model
             if ($db->inTransaction()) {
                 $db->rollBack();
             }
-            error_log('registerCustomer failed: ' . $e->getMessage());
+            // Only the error type and code: a duplicate-key message would contain the NIC.
+            error_log('registerCustomer failed: ' . get_class($e) . ' ' . $e->getCode());
             return null;
         }
     }

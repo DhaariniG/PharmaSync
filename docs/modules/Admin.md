@@ -8,7 +8,7 @@
 > in Step 7B: they were out of the Proposal scope (SPEC decision 15).
 > `deliveries/optimize` was removed in Step 3C (SPEC section 2, decision 14).
 
-Read this before the viva. Log in as `admin@pharmasync.com` / `Demo@1234`.
+Read this before the viva. Log in with NIC `198310300003` (or the old form `831030003V`) / `Demo@1234`.
 Database tables and columns: `docs/SCHEMA.md`. What to build: `SPEC.md` 4.3.
 The Inventory Manager note (`docs/modules/InventoryManager.md`) explains the
 shared rules (sellable stock, transactions, soft delete) in more detail.
@@ -369,3 +369,53 @@ must still be Pending, audit logged). Nothing is deleted.
     Assigned, Accepted and In_transit: a partner holds the parcel or the job.
     Pending and Failed have nobody working on them. The account page links to
     `/admin/deliveries?status=active&partner_id=<id>`, using the same list screen.
+
+---
+
+## NIC login change (Nov 2026, SPEC decision 34)
+
+Full record: `docs/NIC_CHANGE_PLAN.md`.
+
+**Login.** Every role logs in with the NIC (12 digits, or the old 9 digits +
+V/X) and the password. Every failure shows only "Invalid NIC or password."
+
+**Accounts** (`AdminAccountController`, `AdminAccount`):
+- *Create staff:* NIC and mobile are required; email is optional. The NIC
+  goes through `Nic::normalize()` and must not belong to anyone, so the old
+  form of an existing NIC is caught. The password the Admin types is
+  TEMPORARY: `must_change_password = 1`, so the new staff member must choose
+  their own at the first login. The audit row holds the NIC masked.
+- *Edit:* mobile (`Mobile::normalize()`, stored as 07XXXXXXXX) and an optional
+  email; the NIC is shown read only.
+- *Correct NIC* (`POST /admin/accounts/nic`): for any account except the
+  Walk-in row. Refuses a blank, invalid, unchanged or taken NIC. Audit:
+  "Corrected NIC of account #N from ********1234 to ********5678".
+- *List:* a NIC column with the FULL NIC (the Admin needs it to spot typos);
+  search by name, NIC (also the old form), email or phone; "-" for no email.
+- The *Walk-in Customer* row (`is_walk_in = 1`) never appears: every list,
+  search and count skips it, and every URL with its id is a 404
+  (`AdminAccount::find()` skips it).
+
+**SMS inbox (demo)** (`GET /admin/sms-inbox`, `AdminSmsController`): the newest
+200 "SMS" messages (one-time codes for forgot password and for claiming a
+counter record). No real SMS is sent; only the Admin can open it, because the
+text holds live codes (documented limitation, SPEC section 9).
+
+**Other screens:** wherever a customer appears (orders, counter sales,
+prescriptions, deliveries, feedback, dashboard) the NIC is shown MASKED with
+`masked_nic()`. The dashboard "Active users by role" and the user-activity
+report do not count the Walk-in row.
+
+**Profile:** NIC read only; a CHANGED mobile needs the current password; email
+optional (shared rules in `User::saveOwnProfile()`).
+
+**Viva questions**
+- *Why does the Admin see full NICs but other screens show them masked?* The
+  Admin must be able to read and correct a typo; nobody else needs the full
+  number, so they see only the last 4 digits.
+- *Why do new staff get a temporary password?* The Admin knows the password
+  they typed. Forcing a change at the first login means only the staff member
+  knows their real password.
+- *Why can the Admin not open the Walk-in row?* It is not a person; changing
+  it would break every anonymous counter sale. `find()` returns null for it,
+  so every action on it is a 404.

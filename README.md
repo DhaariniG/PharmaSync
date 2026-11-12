@@ -39,25 +39,35 @@ method -> a model (all SQL) -> a view (display only).
 | `docs/SCHEMA.md` | every table and column of the live database |
 | `docs/modules/<Module>.md` | how each module works, with viva questions |
 | `storage/prescriptions/` | uploaded prescription files (outside `public/`, git-ignored) |
-| `lib/PHPMailer/` | the approved mail library (forgot-password email) |
+| `lib/PHPMailer/` | the approved mail library (kept, but unused since the NIC change: forgot password uses a simulated SMS code) |
 
 ---
 
 ## Demo accounts
 
-All demo passwords are **`Demo@1234`**.
+Everyone logs in with their **NIC** and password (since the NIC change, SPEC
+decision 34). All demo passwords are **`Demo@1234`**. The old 9-digit form
+(e.g. `831030003V`) works too.
 
-| Role | Email |
-|---|---|
-| Customer | `customer@pharmasync.com` (Nadeesha Perera) |
-| Pharmacist | `pharmacist@pharmasync.com` |
-| Admin | `admin@pharmasync.com` |
-| Inventory Manager | `inventory@pharmasync.com` |
-| Delivery Partner | `delivery@pharmasync.com` (Kasun Bandara) |
+> **The NICs below are demo placeholders** made by `database/backfill_nic.php`
+> from the user id. They only pass the format checks; any match with a real
+> person's NIC is chance. Replace them (Admin > Accounts > Correct NIC) before
+> any real use.
 
-Three more customers exist for testing (`dilani.silva@gmail.com`,
-`kavinda.perera@gmail.com`, `anusha.f@gmail.com`, same password).
-Full list: `docs/SCHEMA.md` section 1.
+| Role | NIC (login) | Name |
+|---|---|---|
+| Customer | `198110100001` | Nadeesha Perera |
+| Pharmacist | `198210200002` | Dhaariniii |
+| Admin | `198310300003` | System Admin |
+| Inventory Manager | `198410400004` | Tharindu Jayasuriya |
+| Delivery Partner | `198510500005` | Kasun Bandara |
+| Customer | `199011000010` | Dilani Silva |
+| Customer | `199111100011` | Kavinda Perera |
+| Customer | `199211200012` | Anusha Fernando |
+
+Full list with the old forms and emails: `docs/SCHEMA.md` section 1.
+Forgot password sends a code by (simulated) SMS: log in as Admin and open
+**SMS Inbox (demo)** to read it.
 
 ---
 
@@ -120,9 +130,11 @@ Full list: `docs/SCHEMA.md` section 1.
    C:\xampp\php\php.exe -d extension=gd database\make_placeholder_prescriptions.php
    ```
    (`-d extension=gd` switches on PHP's image library just for this run.)
-6. Email (forgot password): copy `config/local.example.php` to
-   `config/local.php` and fill in your own Mailtrap sandbox SMTP settings.
-   `config/local.php` is git-ignored.
+6. Email (optional, not needed): forgot password now uses NIC + mobile + a
+   one-time SMS code (simulated, read it in Admin > SMS Inbox (demo)), so no
+   mail server is needed. PHPMailer is kept but unused; if you ever switch it
+   back on, copy `config/local.example.php` to `config/local.php` (git-ignored)
+   with your own Mailtrap sandbox SMTP settings.
 7. Online payment: copy `config/payhere.local.example.php` to
    `config/payhere.local.php`. Leave the placeholders for cash only (the
    checkout then says "Online payment is not configured"), or put in your

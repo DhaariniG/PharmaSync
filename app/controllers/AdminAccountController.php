@@ -150,7 +150,8 @@ class AdminAccountController extends AdminBaseController
         try {
             $newId = $model->createStaff($data, $password, $profile);
         } catch (Throwable $e) {
-            error_log('Create staff account failed: ' . $e->getMessage());
+            // Only the error type and code: a duplicate-key message would contain the NIC.
+            error_log('Create staff account failed: ' . get_class($e) . ' ' . $e->getCode());
             $this->showCreateForm($_POST, ['form' => 'The account could not be created. Nothing was saved. Please try again.']);
             return;
         }
@@ -313,8 +314,8 @@ class AdminAccountController extends AdminBaseController
      */
     public function correctNic(): void
     {
-        $this->verifyCsrf();
         $this->requireRole(Status::ROLE_ADMIN);
+        $this->verifyCsrf();
 
         $model   = new AdminAccount();
         $account = $model->find((int) $this->text('id'));
@@ -345,7 +346,8 @@ class AdminAccountController extends AdminBaseController
         (new AuditLog())->record(Status::ACTION_UPDATE, Status::MODULE_USER_MANAGEMENT,
             'Corrected NIC of account #' . $id . ' from ' . $oldMasked . ' to ' . Nic::mask($nic));
 
-        $this->flash('success', 'NIC changed. "' . $account['full_name'] . '" now logs in with ' . $nic . '.');
+        // Masked here too: a full NIC is shown only on the account screens themselves.
+        $this->flash('success', 'NIC changed to ' . Nic::mask($nic) . '. "' . $account['full_name'] . '" now logs in with the new NIC.');
         $this->redirect('/admin/accounts/detail?id=' . $id);
     }
 

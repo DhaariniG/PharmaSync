@@ -437,8 +437,8 @@ class AuthenticationController extends Controller
     /** POST /authentication/change-password */
     public function changePassword(): void
     {
-        $this->verifyCsrf();
         $this->requireAuth();
+        $this->verifyCsrf();
 
         if (!Session::mustChangePassword()) {
             $this->redirectToDashboard();

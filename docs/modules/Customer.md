@@ -4,7 +4,7 @@
 > sample data is left. Payment: cash (on delivery / at pickup) or online
 > with PayHere sandbox (Step 7A, section 6 below).
 
-Read this before the viva. Log in as `customer@pharmasync.com` / `Demo@1234`.
+Read this before the viva. Log in with NIC `198110100001` (or `811010001V`) / `Demo@1234`.
 Database tables and columns: `docs/SCHEMA.md`. What to build: `SPEC.md` 4.4.
 
 ---
@@ -597,3 +597,52 @@ reference and the paid time (with the sandbox note if any).
     older rows stay NULL, and the new argument defaults to null, so no
     existing caller had to change. The path is written by our code, never
     by a user, and printed through `url()` and `e()`.
+
+---
+
+## 8. NIC login change (Nov 2026, SPEC decision 34)
+
+Full record: `docs/NIC_CHANGE_PLAN.md`.
+
+**Register** (`AuthenticationController::register()`): full name, NIC, mobile,
+password (twice) and an OPTIONAL email. The NIC decides:
+- new NIC -> a Customer account is created;
+- the NIC is a counter RECORD without a password (made by the Pharmacist) ->
+  *claim*: a 6-digit code is "sent" to the mobile ON FILE (not the typed one);
+  only after the code is right is the password set. The record's own name and
+  mobile are kept;
+- any other existing NIC -> one neutral message: "This NIC cannot be
+  registered. If you already have an account, log in or use Forgot password."
+
+**Log in** with the NIC (old or new form) and the password. If the pharmacy
+gave you online access, the password is temporary and you must choose your own
+first.
+
+**Forgot password:** NIC + mobile -> a 6-digit code -> new password. Step 1
+always says "If the details match, a code has been sent ...". A wrong,
+expired, used or locked code always says "Invalid or expired code." Codes are
+stored only as a hash, last 10 minutes, allow 5 tries and one new code per
+60 seconds (`OtpCode`).
+
+**Profile:** NIC read only (a customer cannot change it; the Admin corrects
+typos). Changing the mobile needs the current password, because the mobile
+receives the reset codes. Email is optional (empty = NULL).
+
+**Pay online needs an email:** PayHere requires one, so without an email
+"Pay online" is disabled with "Add an email address to pay online. Cash still
+works." The server refuses a crafted online order or "Pay now" too.
+
+**Counter purchases** (My Orders, `GET /customer/orders/counter/{id}`,
+`CustomerCounterPurchase`): purchases made at the pharmacy counter and linked
+to your NIC, read only, cancelled ones marked. Every query has
+`WHERE customer_id = <you>`, so another person's sale, a Walk-in sale or a
+wrong id is a 404. The details page shows items, total and payment only (no
+prescription patient, doctor or notes).
+
+**Viva questions**
+- *Why is the code sent to the mobile on file and not the typed one?*
+  Otherwise anyone who knows a counter customer's NIC could type their own
+  phone and take over the record.
+- *Why does a customer see only their own counter purchases?* The model's
+  WHERE clause includes the logged-in user's id; the URL id alone is never
+  trusted.

@@ -6,7 +6,7 @@
 > Step 7B-3 added the read-only Sales Report (counter sales, print and
 > CSV) and the read-only list of all Delivery Issues.
 
-Read this before the viva. Log in as `pharmacist@pharmasync.com` / `Demo@1234`.
+Read this before the viva. Log in with NIC `198210200002` (or `821020002V`) / `Demo@1234`.
 Database tables and columns: `docs/SCHEMA.md`. What to build: `SPEC.md` 4.5
 and decisions 18–24.
 
@@ -284,8 +284,9 @@ one succeeded, the other was refused, one set of stock rows.)
     queries run on each page load, and each card links to a list filtered
     the same way, so the numbers can be checked.
 25. **How does the pharmacist change their profile safely?** Through the
-    shared `User::updateProfile()` (email must not belong to another
-    account) and `User::changePassword()` (current password checked with
+    shared `User::saveOwnProfile()` (since the NIC change: NIC read only,
+    a changed mobile needs the current password, email optional but unique
+    if given) and `User::changePassword()` (current password checked with
     `password_verify`, new one stored with `password_hash`); the licence
     number is read only.
 26. **Why does preparing need a Successful payment but approving does
@@ -366,3 +367,55 @@ one succeeded, the other was refused, one set of stock rows.)
     says what a person still has to return. The notes column is 255 characters
     and MySQL here would silently cut longer text, so a reduction that would
     overflow it is refused and rolled back rather than losing a refund.
+
+---
+
+## 7. NIC login change (Nov 2026, SPEC decision 34)
+
+Full record: `docs/NIC_CHANGE_PLAN.md`.
+
+**Counter sale (POS) customer** (`PharmacistSaleController`, `PhysicalSale`):
+- An OPTIONAL "Customer NIC" field and a **"Check NIC"** button. The button
+  posts the same form to `/pharmacist/sales/check-nic`, which only keeps what
+  was typed and shows the screen again with the result; the medicine lines
+  are rebuilt by the page's script. Every refused sale keeps the lines the
+  same way.
+- NIC blank -> the sale is linked to the **Walk-in Customer** row (found by
+  `is_walk_in = 1`, never by its id).
+- NIC found (an Active customer) -> the name and the MASKED mobile are shown;
+  tick "I have checked the customer's NIC" to link the sale.
+- NIC not found -> create a record (name, mobile, tick): a Customer row with
+  no password (cannot log in), audited with the masked NIC.
+- NIC invalid, staff or inactive -> a message; clearing the NIC always sells
+  as Walk-in. The NIC is never forced.
+- `store()` checks everything again; the screen only helps.
+
+**Counter prescriptions** (decision C5): a sale with ANY prescription-only
+item needs the existing "I have seen the prescription" tick AND the patient
+name, doctor name and prescription date (not in the future), saved in
+`counter_prescriptions` in the SAME transaction and shown on the bill. The
+edit screen changes quantities only, so the row cannot go out of step;
+cancelling keeps it. Stock, FEFO and payment code are unchanged.
+
+**Customers page** (`/pharmacist/customers`, `PharmacistCustomerController`,
+`PharmacistCustomer`): search by name, NIC or mobile (NICs masked); create a
+record (tick "I have checked the customer's NIC"); edit name and mobile ONLY
+for a record without a password; **give online access**: a random 12-character
+temporary password (`random_int`) shown ONCE, `must_change_password = 1`, tick
+"I have checked the physical NIC", audited without the password. Staff and
+the Walk-in row never appear; their ids are a 404.
+
+**Lists:** history, orders, prescriptions, pickup, invoice and delivery issues
+show the customer's NIC masked (`masked_nic()`).
+
+**Viva questions**
+- *Why is the NIC asked for but never forced at the counter?* Many customers
+  do not carry it or do not want to give it; the sale must never be blocked.
+  Without a NIC the sale belongs to the Walk-in row.
+- *Why a "Check NIC" button that re-renders the page instead of AJAX?* It is
+  the smallest change to the existing screen and needs no extra JavaScript;
+  the same "keep the form" path also protects the lines when a sale is
+  refused.
+- *Why store the counter prescription details in their own table?* The online
+  `prescriptions` table drives the pharmacist's queue and reports; a counter
+  prescription must not appear there.

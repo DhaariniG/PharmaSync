@@ -56,7 +56,10 @@ NOT an actor: Sales Representative (removed).
     in section 4 are "extras" (see 5). Do not delete them and do not
     wire them to the database until Step 7, unless the user says so.
 13. PHPMailer and the Lucide icon file are APPROVED (supervisor
-    permission). Keep them. Reset-password email keeps using PHPMailer.
+    permission). Keep them. **Changed by decision 34:** forgot password now
+    uses NIC + mobile + a one-time SMS code (simulated), not email.
+    PHPMailer (`lib/PHPMailer`, `app/core/Mailer.php`) is KEPT but UNUSED
+    (no caller); the old `password_resets` table is kept and unused.
 14. Delivery Partner scope is limited to the Proposal use cases and the
     Interim Report scope. No earnings, withdrawals, payouts, document
     upload, support pages, route optimization, or delivery audit log.
@@ -179,6 +182,55 @@ NOT an actor: Sales Representative (removed).
     automatically. Approval and rejection notifications link to the
     prescription page (`notifications.link`, migration 018).
 
+34. **NIC login and customer records [DONE, Nov 2026, approved by the
+    supervisor; full record in `docs/NIC_CHANGE_PLAN.md`]:**
+    - **Login ID = NIC** for all five roles. Stored as 12 digits, unique.
+      Old 9 digits + V/X converts (`19` + YY + DDD + `0` + last 4). Checked:
+      format, year 1900 to this year, day 001-366 (male) or 501-866 (female).
+    - **One person = one `users` row.** A row with a password is an
+      ACCOUNT; a row without one is a RECORD (made at the counter) and can
+      never log in. "Mobile" is the existing `users.phone` (07XXXXXXXX).
+      Email is optional (PayHere still needs one: "Pay online" is disabled
+      without it, cash still works).
+    - **Login failures** all show exactly "Invalid NIC or password." (bad
+      format, unknown NIC, record without a password, wrong password,
+      deactivated, Walk-in), with a dummy password check for equal timing.
+    - **Temporary passwords** (new staff made by the Admin, a customer record
+      given online access by the Pharmacist) set `must_change_password`;
+      every page sends the user to "Change password" first (checked once, in
+      `Controller::__construct()`).
+    - **Register:** a new NIC creates an account; a NIC that is a counter
+      record without a password is CLAIMED with a 6-digit code sent to the
+      mobile ON FILE; any other existing NIC gets one neutral message.
+    - **Forgot password:** NIC + mobile, then a 6-digit code, then a new
+      password. Codes: stored only as a hash, 10 minutes, 5 tries, 60 s
+      between requests, one active per user and purpose. Step 1 always
+      shows the same message.
+    - **SMS is simulated** (`sms_outbox`, Admin-only "SMS inbox (demo)").
+    - **Admin:** creates staff with NIC + mobile (temporary password) and may
+      correct any user's NIC (audited, masked).
+    - **Profiles:** NIC read-only; a CHANGED mobile needs the current
+      password; email optional.
+    - **Walk-in Customer:** ONE real `users` row (`is_walk_in = 1`, no NIC,
+      no password, migration 022), found by its flag, never by its id. A
+      counter sale without a NIC links to it; it never logs in, is never
+      listed, edited or counted.
+    - **Counter sale (POS):** NIC asked for, never forced; found -> linked
+      after the "I have checked the customer's NIC" tick; not found -> the
+      pharmacist may create a record; invalid -> message, clear it to sell as
+      Walk-in. Every sale with a prescription-only item needs the tick AND the
+      patient name, doctor name and prescription date (`counter_prescriptions`).
+    - **Pharmacist Customers page:** search, create records, edit records
+      without a password, give online access (temporary password shown once,
+      "I have checked the physical NIC").
+    - **Customer:** sees their own counter purchases (read only) under My
+      Orders. Staff screens show customers' NICs MASKED (last 4 digits); a
+      full NIC appears only on the Admin account screens and the owner's own
+      profile.
+    - **Existing users** got deterministic demo placeholder NICs from
+      `database/backfill_nic.php` (see the demo table in README).
+    - Known limitations: section 9.
+
 ---
 
 ## 3. Status values
@@ -210,9 +262,14 @@ partly fake, [TODO] screen is static or missing, [NEW] needs new tables.
 State checked against the code in Step 7B (Oct 2026).
 
 ### 4.1 Auth (shared)
-- [DONE] Register (customer only), login (rejects non-Active), logout,
-  forgot/reset password, hashing, role redirect, guards.
-- [DONE] Reset password works through PHPMailer (approved library).
+- [DONE, decision 34] Login by NIC for all five roles (old or new NIC form);
+  every failure says "Invalid NIC or password."; forced change of a
+  temporary password; register with NIC + mobile (or claim a counter record
+  with a one-time code); forgot password with NIC + mobile + one-time code
+  (simulated SMS, Admin "SMS inbox (demo)"); logout; hashing; role redirect;
+  guards.
+- [CHANGED] The old email reset through PHPMailer is no longer used
+  (decision 13 as changed by 34).
 - [DONE] Profile for every role: name, email, phone, change password
   (shared `User::updateProfile()` / `changePassword()`): Customer (4C),
   Inventory Manager, Admin, Pharmacist (5B), Delivery Partner (6).
@@ -505,10 +562,11 @@ label it, or remove it.
 | Purchase orders | no | no | raise, receive | approve/reject | no |
 | Prescriptions | upload, view own | verify/reject | no | view | no |
 | Online orders | own | prepare, update | no | monitor | own deliveries |
-| POS | no | yes | no | no | no |
+| POS | own counter purchases (view) | yes | no | no | no |
 | Deliveries | track own | view issues | no | assign, monitor | own only |
-| Users | own profile | own profile | own profile | all staff | own profile |
+| Users | own profile | own profile + customer records (Customers page) | own profile | all staff; NIC correction for anyone | own profile |
 | Audit logs | no | no | no | yes | no |
+| SMS inbox (demo) | no | no | no | yes | no |
 | Reports | no | sales | inventory, expiry | all | no |
 
 Step 7B-3: the three gaps in this table are DONE - Admin "view"
@@ -524,3 +582,34 @@ prescriptions (`/admin/prescriptions`), Pharmacist "view issues"
    Fixing that wording is the user's job.
 2. Which extras (section 5) are kept at Step 7.
 3. Anything not covered here: ask.
+4. **Pending with the supervisor (decision 34):** how a lone Admin who is
+   locked out recovers (see limitation 5 in section 9).
+
+---
+
+## 9. Known limitations (NIC change, decision 34)
+
+1. **NIC authenticity cannot be verified online.** The system checks only
+   the format, the year and the day digits, and that the person holds the
+   mobile number on file (one-time code). At the counter the pharmacist looks
+   at the physical NIC card ("I have checked ..." ticks).
+2. **SMS is simulated.** No message is really sent: it is a row in
+   `sms_outbox`, and the one-time code is visible on the Admin-only
+   "SMS inbox (demo)" page. A real system would use an SMS gateway and never
+   store the text.
+3. **Registration reveals that a NIC is already taken** (the neutral message,
+   or the code page for a counter record). Forgot password does not reveal it.
+4. **No brute-force lockout on login** (no attempt counter per NIC or IP).
+   Only the one-time codes are limited (5 tries, 10 minutes, 60 s cooldown);
+   bcrypt makes each password guess slow.
+5. **A lone locked-out Admin cannot recover:** the codes are read in the
+   Admin-only inbox. Options discussed: a second Admin account, an Admin
+   password reset by another Admin, or a command-line reset script. Decision
+   pending with the supervisor.
+6. **Family members (Self, Father, ...) have no NIC.** A family member who
+   comes to the counter with their own NIC becomes a separate record with no
+   link to the family_members row.
+7. **Backfilled NICs are demo placeholders** (made from the user id by
+   `database/backfill_nic.php`). The Admin corrects them to real NICs.
+8. **A customer record created at the counter stays** even if the sale then
+   fails (e.g. not enough stock); the next attempt finds it by NIC.

@@ -28,37 +28,44 @@ Built from these files, in this order:
 `019_nic_users_columns.sql`, `020_otp_codes_and_sms_outbox.sql`,
 `021_counter_prescriptions.sql`, `022_walk_in_customer.sql`.
 
+After the migrations, give every existing user a NIC (one-time, safe to run
+twice): `C:\xampp\php\php.exe database\backfill_nic.php`.
+
 Placeholder prescription images: run
-`C:
-mpp\php\php.exe -d extension=gd database\make_placeholder_prescriptions.php`
+`C:\xampp\php\php.exe -d extension=gd database\make_placeholder_prescriptions.php`
 (the images are git-ignored).
+
+Note: `001_schema.sql` creates the database with `utf8mb4_unicode_ci`, while
+the team's live database was created with `utf8mb4_general_ci` (found in the
+Stage 8 fresh-import test). Columns, indexes and foreign keys are the same;
+only the default text sorting/comparison rule differs. Not changed (old
+migrations are never edited).
 
 ---
 
 ## 1. Dev accounts (local development only)
 
-Every account below has the password **`Demo@1234`** (checked with
-`password_verify()` against the stored hashes on 2026-10-06).
-Change or delete these before any real deployment.
+Every account below has the password **`Demo@1234`** and logs in with its
+**NIC** (checked on 2026-11-12). The NICs are **demo placeholders** made by
+`database/backfill_nic.php` from the user id; any match with a real person is
+chance. Change or delete these before any real deployment.
 
-| user_id | Role | Email | Name |
-|---|---|---|---|
-| 1 | Customer | customer@pharmasync.com | Nadeesha Perera |
-| 2 | Pharmacist | pharmacist@pharmasync.com | Dhaariniii |
-| 3 | Admin | admin@pharmasync.com | System Admin |
-| 4 | Inventory_Manager | inventory@pharmasync.com | Tharindu Jayasuriya |
-| 5 | Delivery_Partner | delivery@pharmasync.com | Kasun Bandara |
-| 10 | Customer | dilani.silva@gmail.com | Dilani Silva |
-| 11 | Customer | kavinda.perera@gmail.com | Kavinda Perera |
-| 12 | Customer | anusha.f@gmail.com | Anusha Fernando |
+| user_id | Role | NIC (login) | Old form also accepted | Email (optional now) | Name |
+|---|---|---|---|---|---|
+| 1 | Customer | 198110100001 | 811010001V | customer@pharmasync.com | Nadeesha Perera |
+| 2 | Pharmacist | 198210200002 | 821020002V | pharmacist@pharmasync.com | Dhaariniii (seed spelling) |
+| 3 | Admin | 198310300003 | 831030003V | admin@pharmasync.com | System Admin |
+| 4 | Inventory_Manager | 198410400004 | 841040004V | inventory@pharmasync.com | Tharindu Jayasuriya |
+| 5 | Delivery_Partner | 198510500005 | 851050005V | delivery@pharmasync.com | Kasun Bandara |
+| 10 | Customer | 199011000010 | 901100010V | dilani.silva@gmail.com | Dilani Silva |
+| 11 | Customer | 199111100011 | 911110011V | kavinda.perera@gmail.com | Kavinda Perera |
+| 12 | Customer | 199211200012 | 921120012V | anusha.f@gmail.com | Anusha Fernando |
 
 All are `Active`. User 5 has a `delivery_partner_profiles` row; user 2
 has a `pharmacist_profiles` row.
 
-Until the NIC backfill (Stage 4 of `docs/NIC_CHANGE_PLAN.md`) these
-accounts have `nic` NULL and still log in by email.
-
-User 16 (id may differ on a fresh import) is the **Walk-in Customer** row
+User 16 in the team database (13 on a fresh import: never use the number, find
+it with `is_walk_in = 1`) is the **Walk-in Customer** row
 (migration 022): role `Customer`, `is_walk_in = 1`, no NIC, no email, no
 phone and NO password, so it can never log in. Anonymous counter sales are
 linked to it. It is not a demo account.

@@ -88,7 +88,8 @@ class PharmacistCustomerController extends PharmacistBaseController
         try {
             $id = $model->createRecord($name, $nic, $mobile);
         } catch (Throwable $e) {
-            error_log('Create customer record failed: ' . $e->getMessage());
+            // Only the error type and code: a duplicate-key message would contain the NIC.
+            error_log('Create customer record failed: ' . get_class($e) . ' ' . $e->getCode());
             Session::keepOld($_POST);
             $this->flash('error', 'The record could not be created. Please try again.');
             $this->redirect('/pharmacist/customers');

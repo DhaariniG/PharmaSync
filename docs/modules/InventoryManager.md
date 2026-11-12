@@ -3,7 +3,7 @@
 Read this before the viva. It explains what every screen does, where the
 code is, and the few rules the whole module is built on.
 
-Log in as `inventory@pharmasync.com` / `Demo@1234`.
+Log in with NIC `198410400004` (or `841040004V`) / `Demo@1234`.
 Database tables and columns: `docs/SCHEMA.md`. What to build: `SPEC.md` 4.2.
 
 ---
@@ -240,3 +240,22 @@ as formulas.
     So they succeed or fail together: a customer is never told about a request
     that was not saved, and a Resolved request never lacks its message because
     of an error halfway.
+
+---
+
+## 6. NIC login change (Nov 2026, SPEC decision 34)
+
+Full record: `docs/NIC_CHANGE_PLAN.md`.
+
+- **Login** with the NIC (old or new form) and the password; every failure
+  shows "Invalid NIC or password." A new Inventory Manager made by the Admin
+  must change the temporary password first.
+- **Profile** (`InventoryManagerProfileController::update()` -> shared
+  `User::saveOwnProfile()`): NIC read only; a CHANGED mobile needs the current
+  password; email optional.
+- **Shared core owned here** (see the hand-off map in the plan): `Nic`,
+  `Mobile`, `OtpCode`, `SmsOutbox`, `Controller::__construct()` (the forced
+  password change), migrations 019-022 and `database/backfill_nic.php`.
+- Inventory screens are unchanged. The stock-request "back in stock"
+  notification still goes through `Notification::sendToCustomer()`;
+  `sendToRole()` now skips the Walk-in row.
