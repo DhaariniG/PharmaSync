@@ -43,16 +43,242 @@ method -> a model (all SQL) -> a view (display only).
 
 ---
 
-## Demo accounts
+## Setup
+
+Two ways are shown for every command: **Windows with XAMPP (PowerShell)**
+and **Linux or macOS (bash/zsh)**. Run every command from the project
+folder unless the step says otherwise.
+
+> [!WARNING]
+> **The SQL files overwrite data.** Every file in `database/` starts with
+> `USE pharmasync;` and `001_schema.sql` drops and re-creates the tables.
+> Importing them again on a computer that already has a `pharmasync`
+> database **deletes everything in it** and puts the demo data back.
+> Do not re-import on a database you want to keep. Back it up first:
+>
+> Windows (PowerShell):
+> ```powershell
+> New-Item -ItemType Directory -Force backups | Out-Null
+> & C:\xampp\mysql\bin\mysqldump.exe -u root --databases pharmasync --result-file=backups\pharmasync_backup.sql
+> ```
+> Linux / macOS:
+> ```bash
+> mkdir -p backups
+> mysqldump -u root --databases pharmasync --result-file=backups/pharmasync_backup.sql
+> ```
+> `backups/` is git-ignored. To restore later:
+> `mysql -u root -e "source backups/pharmasync_backup.sql"`
+> (on Windows: `& C:\xampp\mysql\bin\mysql.exe -u root -e "source backups/pharmasync_backup.sql"`).
+
+### Step 1. Requirements
+
+| What | Version | Why |
+|---|---|---|
+| PHP | **8.0 or newer** (tested on 8.2) | the code uses `str_starts_with()` (PHP 8) |
+| PHP extensions | `pdo_mysql`, `mbstring`, `fileinfo` (required); `gd` (only for step 7) | database access; text functions; checking uploaded files; drawing the demo prescription images |
+| Database | **MariaDB 10.4 or newer** (XAMPP ships MariaDB) | the migrations use `ADD COLUMN IF NOT EXISTS`, which **MySQL does not support** |
+| Web server | Apache with `mod_rewrite` (XAMPP), **or** the PHP built-in server | Apache uses the two `.htaccess` files; the built-in server needs nothing |
+| Git | any | to clone |
+
+Install:
+
+- **Windows:** install XAMPP (PHP 8.x). Start **Apache** and **MySQL** in the
+  XAMPP Control Panel. `pdo_mysql`, `mbstring` and `fileinfo` are on by
+  default; `gd` is switched on only for one command in step 7.
+- **Ubuntu / Debian:**
+  ```bash
+  sudo apt install php-cli php-mysql php-mbstring php-gd mariadb-server git
+  sudo systemctl start mariadb
+  ```
+- **macOS (Homebrew):**
+  ```bash
+  brew install php mariadb git
+  brew services start mariadb
+  ```
+
+**Linux / macOS only - database login.** The app connects as `root` with an
+empty password (`config/config.php`, the XAMPP default). A fresh MariaDB on
+Linux lets `root` in only through `sudo`. On your own development computer,
+give `root` an empty password once:
+```bash
+sudo mysql -e "ALTER USER 'root'@'localhost' IDENTIFIED VIA mysql_native_password USING PASSWORD(''); FLUSH PRIVILEGES;"
+```
+(Development only. Never do this on a shared or public server.)
+
+Check:
+```bash
+php -v
+php -m        # the list must contain pdo_mysql, mbstring, fileinfo
+mysql -u root -e "SELECT VERSION();"
+```
+On Windows use `C:\xampp\php\php.exe -v`, `C:\xampp\php\php.exe -m` and
+`& C:\xampp\mysql\bin\mysql.exe -u root -e "SELECT VERSION();"`.
+
+### Step 2. Clone
+
+Windows (PowerShell) - inside XAMPP's web folder, so Apache can serve it:
+```powershell
+cd C:\xampp\htdocs
+git clone <repository-url> PharmaSync
+cd PharmaSync
+```
+Linux / macOS - any folder:
+```bash
+git clone <repository-url> PharmaSync
+cd PharmaSync
+```
+
+### Step 3. Copy the example config files
+
+Both copies are git-ignored, so your own values never reach GitHub.
+
+Windows (PowerShell):
+```powershell
+Copy-Item config\payhere.local.example.php config\payhere.local.php
+Copy-Item config\local.example.php config\local.php
+```
+Linux / macOS:
+```bash
+cp config/payhere.local.example.php config/payhere.local.php
+cp config/local.example.php config/local.php
+```
+- `payhere.local.php`: with the placeholders, checkout offers cash only
+  ("Online payment is not configured"). Step 8 turns on online payment.
+- `local.php`: mail settings for PHPMailer. Optional; mail is not used any
+  more (forgot password sends a simulated SMS code), so you can skip it.
+
+### Step 4. Create the database
+
+`001_schema.sql` also creates it, but creating it first makes a
+database login problem (step 1) show up now instead of halfway through
+the import.
+Read the warning at the top of this section if `pharmasync` already exists.
+
+Windows (PowerShell):
+```powershell
+& C:\xampp\mysql\bin\mysql.exe -u root -e "CREATE DATABASE IF NOT EXISTS pharmasync CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
+```
+Linux / macOS:
+```bash
+mysql -u root -e "CREATE DATABASE IF NOT EXISTS pharmasync CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
+```
+
+### Step 5. Import the migrations 001 to 022, in this order
+
+`001_schema`, `001a_seed_demo_users`, `002_add_cart_tables`,
+`003_add_customer_profile_tables`, `004_link_prescriptions_to_family_members`,
+`005_demo_data`, `006_add_password_resets_table`,
+`007_add_customer_settings_table`, `008_online_prescriptions_insertions`,
+`009_step1a_schema_additions`, `010_seed_step1a_demo_data`,
+`011_step1b_followup`, `012_fix_demo_data`, `013_system_settings`,
+`014_deliveries_nullable_partner`, `015_prescription_customer_notes`,
+`016_payment_notes`, `017_min_shelf_life_setting`, `018_notification_link`,
+`019_nic_users_columns`, `020_otp_codes_and_sms_outbox`,
+`021_counter_prescriptions`, `022_walk_in_customer`.
+
+The loops below stop at the first file that fails and print its name.
+
+Windows (PowerShell):
+```powershell
+cd database
+$mysql = 'C:\xampp\mysql\bin\mysql.exe'
+$files = '001_schema', '001a_seed_demo_users', '002_add_cart_tables',
+         '003_add_customer_profile_tables', '004_link_prescriptions_to_family_members',
+         '005_demo_data', '006_add_password_resets_table', '007_add_customer_settings_table',
+         '008_online_prescriptions_insertions', '009_step1a_schema_additions',
+         '010_seed_step1a_demo_data', '011_step1b_followup', '012_fix_demo_data',
+         '013_system_settings', '014_deliveries_nullable_partner',
+         '015_prescription_customer_notes', '016_payment_notes',
+         '017_min_shelf_life_setting', '018_notification_link', '019_nic_users_columns',
+         '020_otp_codes_and_sms_outbox', '021_counter_prescriptions', '022_walk_in_customer'
+foreach ($f in $files) {
+    & $mysql -u root --abort-source-on-error -e "source $f.sql"
+    if ($LASTEXITCODE -ne 0) { Write-Host "STOPPED: $f.sql failed"; break }
+    Write-Host "ok  $f.sql"
+}
+cd ..
+```
+Linux / macOS:
+```bash
+cd database
+for f in 001_schema 001a_seed_demo_users 002_add_cart_tables \
+         003_add_customer_profile_tables 004_link_prescriptions_to_family_members \
+         005_demo_data 006_add_password_resets_table 007_add_customer_settings_table \
+         008_online_prescriptions_insertions 009_step1a_schema_additions \
+         010_seed_step1a_demo_data 011_step1b_followup 012_fix_demo_data \
+         013_system_settings 014_deliveries_nullable_partner \
+         015_prescription_customer_notes 016_payment_notes \
+         017_min_shelf_life_setting 018_notification_link 019_nic_users_columns \
+         020_otp_codes_and_sms_outbox 021_counter_prescriptions 022_walk_in_customer
+do
+    mysql -u root < "$f.sql" || { echo "STOPPED: $f.sql failed"; break; }
+    echo "ok  $f.sql"
+done
+cd ..
+```
+You should see 23 `ok` lines. 019-022 (the NIC login change) are safe to
+run twice.
+
+### Step 6. Give every user a NIC (one-time backfill)
+
+Everyone logs in with a NIC, but the seed users have none until this runs.
+Safe to run twice: the second run says "0 users updated".
+
+Windows (PowerShell):
+```powershell
+C:\xampp\php\php.exe database\backfill_nic.php
+```
+Linux / macOS:
+```bash
+php database/backfill_nic.php
+```
+Expected: `NIC backfill: 8 users updated.` It keeps every password, email
+and phone, and saves the user -> NIC table to
+`backups/nic/backfill_table.txt` (git-ignored). The NICs are **demo
+placeholders** built from the user id; any match with a real person's NIC
+is chance.
+
+### Step 7. Make the demo prescription images
+
+The seeded prescriptions point to `rx_101.jpg` ... `rx_108.jpg` in
+`storage/prescriptions/` (git-ignored). This draws them. Needs `gd`.
+
+Windows (PowerShell) - `-d extension=gd` turns GD on for this one run:
+```powershell
+C:\xampp\php\php.exe -d extension=gd database\make_placeholder_prescriptions.php
+```
+Linux / macOS:
+```bash
+php database/make_placeholder_prescriptions.php
+```
+Expected: `Done: 8 new image(s)` (`0 new` if they already exist).
+
+### Step 8. PayHere sandbox (optional)
+
+Skip this for cash only. For online payment, sign up at
+https://sandbox.payhere.lk, add your domain (e.g. `localhost`) under
+Settings > Domains & Credentials, and put the sandbox **Merchant ID** and
+**Merchant Secret** into `config/payhere.local.php` (made in step 3).
+Keep `'sandbox' => true`. Never commit this file.
+
+### Step 9. Start the app
+
+**Windows with XAMPP (Apache):** with Apache running, open
+http://localhost/PharmaSync/public
+
+**Any system, PHP built-in server** (no Apache needed). From the project
+folder:
+```bash
+php -S localhost:8000 -t public
+```
+(Windows: `C:\xampp\php\php.exe -S localhost:8000 -t public`)
+Then open http://localhost:8000. Stop it with Ctrl+C.
+
+### Step 10. Log in with a demo account (by NIC)
 
 Everyone logs in with their **NIC** and password (since the NIC change, SPEC
 decision 34). All demo passwords are **`Demo@1234`**. The old 9-digit form
 (e.g. `831030003V`) works too.
-
-> **The NICs below are demo placeholders** made by `database/backfill_nic.php`
-> from the user id. They only pass the format checks; any match with a real
-> person's NIC is chance. Replace them (Admin > Accounts > Correct NIC) before
-> any real use.
 
 | Role | NIC (login) | Name |
 |---|---|---|
@@ -65,81 +291,23 @@ decision 34). All demo passwords are **`Demo@1234`**. The old 9-digit form
 | Customer | `199111100011` | Kavinda Perera |
 | Customer | `199211200012` | Anusha Fernando |
 
+> **The NICs above are demo placeholders** made by `database/backfill_nic.php`
+> (step 6) from the user id. They only pass the format checks; any match with
+> a real person's NIC is chance. Replace them (Admin > Accounts > Correct NIC)
+> before any real use.
+
 Full list with the old forms and emails: `docs/SCHEMA.md` section 1.
 Forgot password sends a code by (simulated) SMS: log in as Admin and open
-**SMS Inbox (demo)** to read it.
+**SMS Inbox (demo)** to read it. The Admin's Settings screen holds
+"Minimum shelf life (days)" (default 7): a batch with fewer days left before
+expiry cannot be sold.
 
----
+### Before the final demo: switch off error display
 
-## Setup (Windows + XAMPP)
-
-1. Install XAMPP and start **Apache** and **MySQL** in the XAMPP Control Panel.
-2. Copy the project folder to `C:\xampp\htdocs\PharmaSync`.
-3. Create the database `pharmasync`. `001_schema.sql` does this itself
-   (`CREATE DATABASE IF NOT EXISTS pharmasync`), so step 4 is enough; in
-   phpMyAdmin you may also create it first.
-4. Import the files in `database/` in this exact order (phpMyAdmin > Import,
-   or the command line below):
-   1. `001_schema.sql`
-   2. `001a_seed_demo_users.sql`
-   3. `002_add_cart_tables.sql`
-   4. `003_add_customer_profile_tables.sql`
-   5. `004_link_prescriptions_to_family_members.sql`
-   6. `005_demo_data.sql`
-   7. `006_add_password_resets_table.sql`
-   8. `007_add_customer_settings_table.sql`
-   9. `008_online_prescriptions_insertions.sql`
-   10. `009_step1a_schema_additions.sql`
-   11. `010_seed_step1a_demo_data.sql`
-   12. `011_step1b_followup.sql`
-   13. `012_fix_demo_data.sql`
-   14. `013_system_settings.sql`
-   15. `014_deliveries_nullable_partner.sql`
-   16. `015_prescription_customer_notes.sql`
-   17. `016_payment_notes.sql`
-   18. `017_min_shelf_life_setting.sql`
-   19. `018_notification_link.sql`
-   20. `019_nic_users_columns.sql`
-   21. `020_otp_codes_and_sms_outbox.sql`
-   22. `021_counter_prescriptions.sql`
-   23. `022_walk_in_customer.sql`
-
-   From the `database` folder in a terminal:
-   ```
-   for %f in (001_schema 001a_seed_demo_users 002_add_cart_tables 003_add_customer_profile_tables 004_link_prescriptions_to_family_members 005_demo_data 006_add_password_resets_table 007_add_customer_settings_table 008_online_prescriptions_insertions 009_step1a_schema_additions 010_seed_step1a_demo_data 011_step1b_followup 012_fix_demo_data 013_system_settings 014_deliveries_nullable_partner 015_prescription_customer_notes 016_payment_notes 017_min_shelf_life_setting 018_notification_link 019_nic_users_columns 020_otp_codes_and_sms_outbox 021_counter_prescriptions 022_walk_in_customer) do "C:\xampp\mysql\bin\mysql.exe" -u root < %f.sql
-   ```
-   To reset the demo data later, import again from `001_schema.sql`.
-   019-022 (NIC login change) add the NIC columns, the one-time-code and demo
-   SMS tables, the counter prescription table and the one "Walk-in Customer"
-   row; each is safe to run twice.
-   Then give every existing user a NIC (one-time backfill, safe to run twice:
-   a second run reports "0 users updated"):
-   ```
-   C:\xampp\php\php.exe database\backfill_nic.php
-   ```
-   The NICs it makes are **demo placeholders** built from the user id (they
-   only pass the format, year and day checks); any match with a real
-   person's NIC is pure chance. It keeps every password, email and phone and
-   saves the table user -> NIC to `backups/nic/backfill_table.txt`
-   (git-ignored).
-   The Admin's Settings screen holds "Minimum shelf life (days)" (default 7):
-   a batch with fewer days left before expiry cannot be sold.
-5. Make the demo prescription images (they are git-ignored), from the
-   project folder:
-   ```
-   C:\xampp\php\php.exe -d extension=gd database\make_placeholder_prescriptions.php
-   ```
-   (`-d extension=gd` switches on PHP's image library just for this run.)
-6. Email (optional, not needed): forgot password now uses NIC + mobile + a
-   one-time SMS code (simulated, read it in Admin > SMS Inbox (demo)), so no
-   mail server is needed. PHPMailer is kept but unused; if you ever switch it
-   back on, copy `config/local.example.php` to `config/local.php` (git-ignored)
-   with your own Mailtrap sandbox SMTP settings.
-7. Online payment: copy `config/payhere.local.example.php` to
-   `config/payhere.local.php`. Leave the placeholders for cash only (the
-   checkout then says "Online payment is not configured"), or put in your
-   own PayHere **sandbox** Merchant ID and Secret. This file is git-ignored.
-8. Open **http://localhost/PharmaSync/public** and log in with a demo account.
+`config/config.php` has `define('APP_ENV', 'dev');`. In `dev`, PHP errors
+and database error details are shown on the page, which is useful while
+building. Change it to `'prod'` for the final demo: errors then go to the
+PHP error log only and users see a plain message.
 
 ---
 
