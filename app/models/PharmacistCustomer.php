@@ -20,6 +20,15 @@ class PharmacistCustomer extends Model
     /** The search shows at most this many records. */
     public const SEARCH_LIMIT = 50;
 
+    /** Length of the temporary password (at least 10, as agreed). */
+    private const TEMP_PASSWORD_LENGTH = 12;
+
+    /**
+     * Letters and digits that cannot be mixed up when read aloud or typed
+     * from a slip of paper (no 0/O, 1/l/I).
+     */
+    private const TEMP_PASSWORD_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
+
     /** The columns every screen here needs. has_password is 1 for an online account. */
     private const COLUMNS = 'u.user_id, u.nic, u.full_name, u.phone, u.status, u.created_at,
                              u.password_hash IS NOT NULL AS has_password, u.must_change_password';
@@ -71,7 +80,8 @@ class PharmacistCustomer extends Model
     public function findAnyByNic(string $nic): ?array
     {
         return $this->fetchOne(
-            'SELECT u.user_id, u.full_name, u.phone, u.role, u.status, u.is_walk_in
+            'SELECT u.user_id, u.full_name, u.phone, u.role, u.status, u.is_walk_in,
+                    u.password_hash IS NOT NULL AS has_password
                FROM users u WHERE u.nic = :nic',
             ['nic' => $nic]
         );
@@ -137,24 +147,56 @@ class PharmacistCustomer extends Model
     }
 
     /**
-     * Give a record online access (D6a): a TEMPORARY password and
+     * Give a record online access (D6a): a random TEMPORARY password and
      * must_change_password = 1, so the customer chooses their own at the
-     * first login. The WHERE repeats every rule (Customer, Active, no
-     * password yet, not the Walk-in row), so it can never overwrite an
-     * existing account's password. Returns true if it was done.
+     * first login. BOTH places that can do this use this one method: the
+     * Customers page and a counter sale with "Give online access" ticked
+     * (follow-up 6B), so the rules live in one place only.
+     *
+     * The WHERE repeats every rule (Customer, Active, no password yet, not
+     * the Walk-in row), so it can never overwrite an existing account's
+     * password, whatever the form sent. The audit row says what happened,
+     * never the password.
+     *
+     * Returns the temporary password (to show ONCE), or null if nothing was
+     * changed. $source says where it was done, for the audit row.
      */
-    public function upgrade(int $userId, string $temporaryPassword): bool
+    public function upgrade(int $userId, string $source): ?string
     {
-        return $this->exec(
+        $password = self::temporaryPassword();
+
+        $changed = $this->exec(
             'UPDATE users SET password_hash = :hash, must_change_password = 1
               WHERE user_id = :id AND role = :role AND status = :active
                 AND is_walk_in = 0 AND password_hash IS NULL',
             [
-                'hash'   => password_hash($temporaryPassword, PASSWORD_BCRYPT),
+                'hash'   => password_hash($password, PASSWORD_BCRYPT),
                 'id'     => $userId,
                 'role'   => Status::ROLE_CUSTOMER,
                 'active' => Status::USER_ACTIVE,
             ]
         ) === 1;
+
+        if (!$changed) {
+            return null;
+        }
+
+        // Never the password itself: only what happened.
+        (new AuditLog())->record(Status::ACTION_UPDATE, Status::MODULE_USER_MANAGEMENT,
+            'Gave online access to customer record #' . $userId
+            . ' (temporary password, must change at first login, ' . $source . ')');
+
+        return $password;
+    }
+
+    /** A random temporary password: random_int() picks each character (secure randomness). */
+    private static function temporaryPassword(): string
+    {
+        $chars    = self::TEMP_PASSWORD_CHARS;
+        $password = '';
+        for ($i = 0; $i < self::TEMP_PASSWORD_LENGTH; $i++) {
+            $password .= $chars[random_int(0, strlen($chars) - 1)];
+        }
+        return $password;
     }
 }

@@ -1,9 +1,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <?php require APP_PATH . '/views/partials/shared_head.php'; ?>
 <style>
-/* Base Font & Layout Styling */
-.receipt-card, 
-.receipt-card * {
+/* Base Font & Layout Styling (also the one-time password box below the card) */
+.receipt-card,
+.receipt-card *,
+.sale-access-box, .sale-access-box * {
     font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif !important;
 }
 
@@ -102,6 +103,21 @@
     </div>
 
 </div>
+
+<?php
+/*
+ * Follow-up 6B: the temporary password from "Give online access", shown ONCE.
+ * It is OUTSIDE .receipt-card, so the print rule above hides it: it is never
+ * on the printed bill. $temp_password is null on a reload.
+ */
+?>
+<?php if (($temp_password ?? null) !== null): ?>
+    <div class="ui-alert ui-alert-success sale-access-box" style="max-width: 520px; margin: 0 auto 40px; font-size: 13px;">
+        Online access given. Temporary password: <strong style="font-size: 18px; letter-spacing: 1px;"><?= e($temp_password) ?></strong><br>
+        Give this to the customer now. It is shown only this once and is not stored anywhere in readable form.
+        They log in with their NIC<?= $order['customer_nic_masked'] ? ' (' . e($order['customer_nic_masked']) . ')' : '' ?> and this password, and must choose their own password at once.
+    </div>
+<?php endif; ?>
 
 <!-- This page has no shared layout, so it loads the icon script itself. -->
 <script src="<?= asset('assets/js/lucide.min.js') ?>"></script>

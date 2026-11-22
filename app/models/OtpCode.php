@@ -153,3 +153,4 @@ class OtpCode extends Model
         }
     }
 }
+

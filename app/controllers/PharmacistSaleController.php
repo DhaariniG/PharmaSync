@@ -3,8 +3,9 @@
  * PharmacistSaleController - counter (physical) sales.
  *
  *   create()            show the sale form
- *   store()             POST: validate, save the sale, go to the receipt
- *   completed($id)      "sale recorded" screen
+ *   store()             POST: validate, save the sale, then (if ticked) give
+ *                       online access, go to the receipt
+ *   completed($id)      "sale recorded" screen (+ a temporary password, once)
  *   show($id)           printable bill
  *   edit($id)           edit quantities form
  *   update($id)         POST: save new quantities, go to the bill
@@ -29,6 +30,12 @@ class PharmacistSaleController extends PharmacistBaseController
     private const NIC_FOUND      = 'found';        // an Active customer record: link the sale to it
     private const NIC_NOT_FOUND  = 'not_found';    // nobody has it: the pharmacist may create a record
     private const NIC_NOT_USABLE = 'not_usable';   // staff, inactive or the Walk-in row: cannot be linked
+
+    /**
+     * Session key that carries a temporary password from store() to the
+     * completed page, ONCE (follow-up 6B: "Give online access" at the counter).
+     */
+    private const ACCESS_SESSION_KEY = 'sale_temp_password';
 
     /**
      * GET /pharmacist/sales
@@ -137,7 +144,8 @@ class PharmacistSaleController extends PharmacistBaseController
         }
 
         // Who the sale is for: a customer record, a new record, or the Walk-in row.
-        $customerId = $this->saleCustomerId();
+        $customer   = $this->saleCustomer();
+        $customerId = $customer['id'];
 
         $model   = new PhysicalSale();
         $orderId = $model->createSale((int) Session::id(), $customerName, $items, $paymentMethod, $notes, $customerId, $rx);
@@ -150,6 +158,21 @@ class PharmacistSaleController extends PharmacistBaseController
             'POS sale #POS-' . $orderId . ' created (' . count($items) . ' item(s), ' . $paymentMethod
             . ', customer record #' . $customerId . ')');
 
+        // "Give online access" (follow-up 6B). Only AFTER the sale succeeded,
+        // so a refused sale never issues a password. The tick is ignored
+        // unless saleCustomer() decided this record may get access; the model
+        // checks every rule again in its WHERE.
+        if (($_POST['give_online_access'] ?? '') === '1' && $customer['may_get_access']) {
+            $password = (new PharmacistCustomer())->upgrade($customerId, 'counter sale #POS-' . $orderId);
+
+            if ($password === null) {
+                $this->flash('error', 'The sale is saved, but online access could not be given. Use the Customers page.');
+            } else {
+                // Carried to the completed page only, and removed there: shown ONCE.
+                $_SESSION[self::ACCESS_SESSION_KEY] = ['order_id' => $orderId, 'password' => $password];
+            }
+        }
+
         $this->redirect('/pharmacist/sales/' . $orderId . '/completed');
     }
 
@@ -159,7 +182,22 @@ class PharmacistSaleController extends PharmacistBaseController
         $this->requireRole(Status::ROLE_PHARMACIST);
 
         // A sale that does not exist is a 404 (findOrder), never a made-up receipt.
-        $this->renderBare('sale.completed', ['order' => $this->findOrder($id)]);
+        $order = $this->findOrder($id);
+
+        // A temporary password given with this sale is shown here ONCE: it is
+        // removed from the session now, so a reload shows nothing.
+        $carried = $_SESSION[self::ACCESS_SESSION_KEY] ?? null;
+        unset($_SESSION[self::ACCESS_SESSION_KEY]);
+
+        $tempPassword = (is_array($carried) && (int) $carried['order_id'] === (int) $order['order_id'])
+            ? $carried['password'] : null;
+
+        if ($tempPassword !== null) {
+            // Do not let the browser keep a copy of the page with the password.
+            header('Cache-Control: no-store');
+        }
+
+        $this->renderBare('sale.completed', ['order' => $order, 'temp_password' => $tempPassword]);
     }
 
     /** GET /pharmacist/sales/{id}/bill */
@@ -312,19 +350,24 @@ class PharmacistSaleController extends PharmacistBaseController
             'user_id'       => (int) $row['user_id'],
             'name'          => $row['full_name'],
             'masked_mobile' => Mobile::mask((string) $row['phone']),
+            'has_account'   => (int) $row['has_password'] === 1,   // already has online access
         ];
     }
 
     /**
-     * The customer_id for a new sale (D5). The NIC is asked for but never
-     * forced:
+     * Who a new sale is for (D5). The NIC is asked for but never forced:
      *   blank      -> the Walk-in row (found by is_walk_in = 1, never a typed id)
      *   found      -> that customer, after the "I have checked" tick
      *   not found  -> a NEW record (name + mobile + tick), audited
      *   invalid / not usable -> back to the screen with the reason; clearing
      *                the NIC always lets the sale go on as Walk-in
+     *
+     * Returns ['id' => customer_id, 'may_get_access' => bool]. may_get_access
+     * (follow-up 6B) is true only for a checked, Active customer record with
+     * NO password, or a record created right now: never the Walk-in row and
+     * never a record that already has an account.
      */
-    private function saleCustomerId(): int
+    private function saleCustomer(): array
     {
         $lookup  = $this->lookupNic($this->text('customer_nic'));
         $checked = ($_POST['nic_checked'] ?? '') === '1';
@@ -336,7 +379,7 @@ class PharmacistSaleController extends PharmacistBaseController
                 if ($walkInId === null) {
                     $this->back('The "Walk-in Customer" record is missing. Run database/022_walk_in_customer.sql.');
                 }
-                return $walkInId;
+                return ['id' => $walkInId, 'may_get_access' => false];
 
             case self::NIC_INVALID:
                 $this->back($lookup['message'] . $clear);
@@ -348,7 +391,7 @@ class PharmacistSaleController extends PharmacistBaseController
                 if (!$checked) {
                     $this->back('Tick "I have checked the customer\'s NIC" to link the sale.' . $clear);
                 }
-                return $lookup['user_id'];
+                return ['id' => $lookup['user_id'], 'may_get_access' => !$lookup['has_account']];
         }
 
         // NIC_NOT_FOUND: make a customer record (no password, cannot log in).
@@ -376,7 +419,7 @@ class PharmacistSaleController extends PharmacistBaseController
         (new AuditLog())->record(Status::ACTION_CREATE, Status::MODULE_USER_MANAGEMENT,
             'Created customer record #' . $newId . ' at the counter (NIC ' . Nic::mask($lookup['nic']) . ')');
 
-        return $newId;
+        return ['id' => $newId, 'may_get_access' => true];
     }
 
     /** GET /pharmacist/sales/{id}/details */

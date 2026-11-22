@@ -113,6 +113,24 @@
                         </div>
                     <?php endif; ?>
 
+                    <?php
+                    /*
+                     * Follow-up 6B: give online access in the same step. Offered for a
+                     * NEW record or a record WITHOUT a password; never ticked for them.
+                     * The server checks it all again and only acts after the sale is saved.
+                     */
+                    ?>
+                    <?php if ($state === 'found' && $lookup['has_account']): ?>
+                        <div class="form-group">
+                            <p class="ui-hint">Already has online access.</p>
+                        </div>
+                    <?php elseif ($state === 'found' || $state === 'not_found'): ?>
+                        <div class="form-group">
+                            <label><input type="checkbox" name="give_online_access" value="1"> Give online access (temporary password)</label>
+                            <p class="ui-hint">The password is shown once after the sale. The customer must change it at the first login.</p>
+                        </div>
+                    <?php endif; ?>
+
                     <div class="form-group">
                         <label for="customerName">Customer Name (optional, for the bill)</label>
                         <input type="text" id="customerName" name="customer_name" class="form-control" placeholder="Walk-in Customer" maxlength="150" value="<?= old('customer_name', $old) ?>">

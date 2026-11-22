@@ -389,6 +389,19 @@ Full record: `docs/NIC_CHANGE_PLAN.md`.
 - NIC invalid, staff or inactive -> a message; clearing the NIC always sells
   as Walk-in. The NIC is never forced.
 - `store()` checks everything again; the screen only helps.
+- **Give online access in the same step** (follow-up 6B): for a new NIC or a
+  record WITHOUT a password the result box shows an unticked "Give online
+  access (temporary password)"; for a record that already has an account it
+  says "Already has online access" and shows no checkbox. On Complete Sale,
+  `saleCustomer()` decides if this record may get access (never the Walk-in
+  row, never an existing account; staff and inactive NICs are refused
+  before), and only AFTER `createSale()` succeeds does `store()` call
+  `PharmacistCustomer::upgrade()`, the same method the Customers page uses
+  (it makes the password, repeats every rule in its WHERE, and writes the
+  audit row without the password). The password goes to the completed page
+  through the session ONCE (`sale_temp_password`, removed when shown), in a
+  box outside `.receipt-card`, so it is never printed and a reload shows
+  nothing.
 
 **Counter prescriptions** (decision C5): a sale with ANY prescription-only
 item needs the existing "I have seen the prescription" tick AND the patient
@@ -402,13 +415,24 @@ cancelling keeps it. Stock, FEFO and payment code are unchanged.
 record (tick "I have checked the customer's NIC"); edit name and mobile ONLY
 for a record without a password; **give online access**: a random 12-character
 temporary password (`random_int`) shown ONCE, `must_change_password = 1`, tick
-"I have checked the physical NIC", audited without the password. Staff and
+"I have checked the physical NIC", audited without the password
+(`PharmacistCustomer::upgrade()`, shared with the counter sale). Staff and
 the Walk-in row never appear; their ids are a 404.
 
 **Lists:** history, orders, prescriptions, pickup, invoice and delivery issues
 show the customer's NIC masked (`masked_nic()`).
 
 **Viva questions**
+- *Why are record and account separate, and why can the pharmacist do both
+  in one step?* A record is what the pharmacy needs to link sales to a
+  person; it needs no password and can never log in, so making one is safe
+  even for a customer who never wants the website. An account adds a
+  password, which only the customer should finally know. Many customers ask
+  for online access while they are standing at the counter with their NIC,
+  so the sale form offers it in the same step: the NIC is checked once, the
+  record is made or found, and the same `upgrade()` method as the Customers
+  page gives a temporary password that must be changed at the first login.
+  It runs only after the sale is saved, so a refused sale never issues one.
 - *Why is the NIC asked for but never forced at the counter?* Many customers
   do not carry it or do not want to give it; the sale must never be blocked.
   Without a NIC the sale belongs to the Walk-in row.

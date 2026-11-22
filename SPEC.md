@@ -220,6 +220,15 @@ NOT an actor: Sales Representative (removed).
       pharmacist may create a record; invalid -> message, clear it to sell as
       Walk-in. Every sale with a prescription-only item needs the tick AND the
       patient name, doctor name and prescription date (`counter_prescriptions`).
+    - **Online access at the counter (follow-up 6B):** when the NIC is new,
+      or belongs to an Active customer record WITHOUT a password, the sale
+      form offers an unticked "Give online access (temporary password)"; a
+      record that already has an account shows "Already has online access".
+      The server checks everything again and gives access only AFTER the
+      sale is saved (a refused sale never issues a password), using the SAME
+      model method as the Customers page (`PharmacistCustomer::upgrade()`).
+      The password is shown once on the sale-completed page, outside the
+      printable bill, and never in the bill, audit rows, logs or flash.
     - **Pharmacist Customers page:** search, create records, edit records
       without a password, give online access (temporary password shown once,
       "I have checked the physical NIC").

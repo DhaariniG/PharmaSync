@@ -116,6 +116,7 @@ class PharmacistOrder extends Model
         );
     }
 
+
     public function count(array $filters): int
     {
         [$where, $params] = $this->listWhere($filters);

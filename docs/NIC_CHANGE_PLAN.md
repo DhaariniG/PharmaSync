@@ -16,6 +16,7 @@ decision 34). Each stage's report is in `backups/nic/stageN/REPORT.md`
 | 6 | Counter sale NIC link, counter prescriptions, Pharmacist Customers page, Walk-in guards | DONE |
 | 7 | Customer counter history, masked NICs on staff screens, Walk-in out of counts | DONE |
 | 8 | Fresh-import test, end-to-end regression, security sweep, docs | DONE |
+| 6B (follow-up) | "Give online access" in the same step as a counter sale | DONE |
 
 Known limitations: SPEC.md section 9. Viva questions: Part F below.
 
@@ -480,6 +481,31 @@ count on dashboards and reports (e.g. `AdminAccount::summary()`,
 `activeByRole()`, Admin dashboard, user-activity report). Search all
 `role = Customer` counts and add `is_walk_in = 0`.
 
+### Follow-up 6B – One question at the counter (after Stage 8)
+When a NIC is used on the sale form, the result box offers an unticked
+"Give online access (temporary password)" for a NEW record or an Active
+customer record WITHOUT a password; an existing account shows "Already has
+online access" and no checkbox. "I have checked the customer's NIC" stays
+required.
+- `PharmacistSaleController::saleCustomer()` (was `saleCustomerId()`) now
+  returns the id AND whether this record may get access. `store()` calls
+  `PharmacistCustomer::upgrade()` only AFTER `createSale()` succeeded, so a
+  refused sale (e.g. not enough stock) never issues a password. A crafted
+  tick for an existing account or the Walk-in row is ignored; staff and
+  inactive NICs are refused before the sale, as in Stage 6.
+- `PharmacistCustomer::upgrade(userId, source)` is now the ONE method for
+  "give online access": it makes the random 12-character password, updates
+  with a WHERE that repeats every rule, writes the audit row (no password,
+  with where it was done: "Customers page" or "counter sale #POS-n") and
+  returns the password. The Customers page calls the same method (its own
+  password code was removed). `findAnyByNic()` also returns `has_password`.
+- The password is carried in the session to `/pharmacist/sales/{id}/completed`
+  once (`sale_temp_password`), removed there, shown in a box OUTSIDE
+  `.receipt-card` (so it is never printed), with `Cache-Control: no-store`.
+  Never on the bill, in audit rows, logs or flash messages.
+- No stock, FEFO or payment code changed. Evidence:
+  `backups/nic/stage6b/REPORT.md`.
+
 ### Stage 7 – History and report regression
 Customer: counter purchases list + detail (ownership, 404) in
 `CustomerOrderController.php`, `CustomerOrder.php` (or a new
@@ -575,6 +601,16 @@ a counter record stays if its sale fails).
    `users` rows. An account has a `password_hash`, so it can log in. A record
    has none (made by the pharmacist at the counter) and can never log in
    until it is claimed with a code or given online access.
+   *Follow-up 6B:* **Why are record and account separate, and why can the
+   pharmacist do both in one step?** The record is what the pharmacy needs
+   (sales linked to a person) and is safe to make for anyone, because it can
+   never log in. The account adds a password, which only the customer should
+   end up knowing. A customer who wants online access is usually standing at
+   the counter with their NIC, so the sale form offers it in the same step:
+   the NIC is checked once, the record is found or made, and the SAME
+   `PharmacistCustomer::upgrade()` method as the Customers page gives a
+   temporary password that must be changed at the first login. It runs only
+   after the sale is saved, so a refused sale never issues a password.
 4. **Why is Walk-in a real row and not NULL?** A real row means every new
    counter sale has a `customer_id`, so the joins, lists and reports work the
    same way for everyone, and "Walk-in Customer" is data, not a special case in
