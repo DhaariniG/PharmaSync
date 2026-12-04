@@ -19,6 +19,7 @@ class SystemSetting extends Model
     public const MIN_SHELF_LIFE_DAYS      = 'min_shelf_life_days';
 
     /** Allowed range for each integer setting: key => [min, max]. */
+
     public const RANGES = [
         self::NEAR_EXPIRY_DAYS         => [1, 365],
         self::PRESCRIPTION_VALID_HOURS => [1, 168],

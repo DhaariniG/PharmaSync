@@ -15,6 +15,8 @@ $greeting = $hour < 12 ? 'Good morning' : ($hour < 18 ? 'Good afternoon' : 'Good
   <span class="tag bg-white border text-dark px-3 py-2"><?= icon('calendar', 'me-2') ?><?= e(date('l, M j')) ?></span>
 </div>
 
+<?php require __DIR__ . '/../partials/prescription-expiry.php'; ?>
+<?php require __DIR__ . '/../partials/available-offers.php'; ?>
 <div class="row g-3 mb-4">
   <div class="col-6 col-md-3">
     <a href="<?= e(url('/customer/orders')) ?>" class="nounderline text-dark">

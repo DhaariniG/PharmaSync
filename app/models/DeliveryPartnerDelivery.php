@@ -33,7 +33,7 @@ class DeliveryPartnerDelivery extends Model
     ];
 
     /** Finished deliveries (History). */
-    public const DONE_STATUSES = [Status::DELIVERY_DELIVERED, Status::DELIVERY_FAILED];
+    public const DONE_STATUSES = [Status::DELIVERY_DELIVERED, Status::DELIVERY_FAILED, Status::DELIVERY_CANCELLED];
 
     /** Longest receiver name and longest note / description we accept. */
     public const RECEIVER_MAX = 100;
@@ -47,6 +47,7 @@ class DeliveryPartnerDelivery extends Model
         Status::DELIVERY_IN_TRANSIT => 'transit',
         Status::DELIVERY_DELIVERED  => 'delivered',
         Status::DELIVERY_FAILED     => 'issue',
+        Status::DELIVERY_CANCELLED  => 'issue',
     ];
 
     /** What the partner should do next, shown when a step is refused. */
@@ -57,6 +58,7 @@ class DeliveryPartnerDelivery extends Model
         Status::DELIVERY_IN_TRANSIT => 'Confirm completion or report an issue.',
         Status::DELIVERY_DELIVERED  => 'It is already delivered.',
         Status::DELIVERY_FAILED     => 'It was reported as failed; the Admin will re-assign it.',
+        Status::DELIVERY_CANCELLED  => 'The pharmacy cancelled this order. Do not deliver it.',
     ];
 
     /* ==================================================================
@@ -186,10 +188,10 @@ class DeliveryPartnerDelivery extends Model
                FROM deliveries d
                JOIN online_orders o ON o.order_id = d.order_id
                JOIN users c ON c.user_id = o.customer_id
-              WHERE d.delivery_agent_id = :partner AND d.status IN (:delivered, :failed)
+              WHERE d.delivery_agent_id = :partner AND d.status IN (:delivered, :failed, :cancelled)
               ORDER BY finished_at DESC, d.delivery_id DESC
               LIMIT ' . max(0, $limit) . ' OFFSET ' . max(0, $offset),
-            ['partner' => $partnerId, 'delivered' => Status::DELIVERY_DELIVERED, 'failed' => Status::DELIVERY_FAILED]
+            ['partner' => $partnerId, 'delivered' => Status::DELIVERY_DELIVERED, 'failed' => Status::DELIVERY_FAILED, 'cancelled' => Status::DELIVERY_CANCELLED]
         );
     }
 
@@ -197,8 +199,8 @@ class DeliveryPartnerDelivery extends Model
     {
         return (int) $this->fetchValue(
             'SELECT COUNT(*) FROM deliveries
-              WHERE delivery_agent_id = :partner AND status IN (:delivered, :failed)',
-            ['partner' => $partnerId, 'delivered' => Status::DELIVERY_DELIVERED, 'failed' => Status::DELIVERY_FAILED]
+              WHERE delivery_agent_id = :partner AND status IN (:delivered, :failed, :cancelled)',
+            ['partner' => $partnerId, 'delivered' => Status::DELIVERY_DELIVERED, 'failed' => Status::DELIVERY_FAILED, 'cancelled' => Status::DELIVERY_CANCELLED]
         );
     }
 
@@ -355,12 +357,14 @@ class DeliveryPartnerDelivery extends Model
                     . str_replace('_', ' ', $delivery['order_status']) . ', not Ready for dispatch. Ask the pharmacy.');
             }
 
+            (new InventoryBatch())->requireDispatchStock((int) $delivery['order_id']);
+
             $this->exec(
                 'UPDATE deliveries SET status = :in_transit WHERE delivery_id = :id',
                 ['in_transit' => Status::DELIVERY_IN_TRANSIT, 'id' => $deliveryId]
             );
             $this->exec(
-                'UPDATE online_orders SET status = :dispatched, updated_at = NOW() WHERE order_id = :id',
+                "UPDATE online_orders SET status = :dispatched, updated_at = NOW() WHERE order_id = :id AND status = 'Ready_for_dispatch'",
                 ['dispatched' => Status::ORDER_DISPATCHED, 'id' => (int) $delivery['order_id']]
             );
 
@@ -381,10 +385,13 @@ class DeliveryPartnerDelivery extends Model
      * $cod = ['collected' => bool, 'amount' => float|null, 'discrepancy' => string]
      * is used only when the payment is Cash (COD):
      *   - "collected" must be ticked, otherwise nothing is saved;
+     *   - the amount must be more than 0 (no cash = do not hand over the
+     *     parcel; report an issue instead);
      *   - if the amount differs from the order total, a discrepancy note
-     *     is required;
-     *   - the payment becomes Successful with the amount, the partner as
-     *     collector and the time.
+     *     is required, and the difference becomes a payment issue for the
+     *     Admin: less cash = Cod_shortfall, more cash = Refund_due;
+     *   - the payment becomes Successful with the cash really collected,
+     *     the partner as collector and the time.
      * The receiver's name, the note and any discrepancy go in deliveries.notes.
      * Returns the order reference.
      */
@@ -393,6 +400,9 @@ class DeliveryPartnerDelivery extends Model
         return $this->inTransaction(function () use ($deliveryId, $partnerId, $receiver, $note, $cod) {
             $delivery = $this->lockDelivery($deliveryId, $partnerId);
             $this->requireStatus($delivery, Status::DELIVERY_IN_TRANSIT, 'confirm completion');
+            if ($delivery['order_status'] !== Status::ORDER_DISPATCHED) {
+                throw new RuntimeException('This order is not dispatched.');
+            }
 
             if ($receiver === '') {
                 throw new RuntimeException('Enter the name of the person who received the parcel.');
@@ -419,8 +429,8 @@ class DeliveryPartnerDelivery extends Model
                 if (empty($cod['collected'])) {
                     throw new RuntimeException('This is Cash on Delivery. Tick "COD collected" once you have the cash.');
                 }
-                if ($amount === null || $amount < 0) {
-                    throw new RuntimeException('Enter the cash amount you collected.');
+                if ($amount === null || $amount <= 0) {
+                    throw new RuntimeException('Enter the cash amount you collected. If the customer could not pay, do not hand over the parcel: report an issue instead.');
                 }
                 $total = (float) $delivery['total_amount'];
                 // Compare in cents, so 527.4 and 527.40 count as the same amount.
@@ -448,6 +458,18 @@ class DeliveryPartnerDelivery extends Model
                     'UPDATE deliveries SET is_payment_collected = 1, payment_amount = :amount WHERE delivery_id = :id',
                     ['amount' => $amount, 'id' => $deliveryId]
                 );
+
+                // A difference is never just a note: the Admin must settle it.
+                $difference = round($total - $amount, 2);
+                if ($difference > 0) {
+                    (new PaymentIssue())->open((int) $delivery['order_id'], (int) $payment['payment_id'],
+                        Status::PAYMENT_ISSUE_COD_SHORTFALL, $difference,
+                        'COD for ' . $delivery['order_reference'] . ': collected ' . money($amount) . ' of ' . money($total) . '. ' . $cod['discrepancy']);
+                } elseif ($difference < 0) {
+                    (new PaymentIssue())->open((int) $delivery['order_id'], (int) $payment['payment_id'],
+                        Status::PAYMENT_ISSUE_REFUND_DUE, -$difference,
+                        'COD for ' . $delivery['order_reference'] . ': collected ' . money($amount) . ', more than ' . money($total) . '. ' . $cod['discrepancy']);
+                }
             }
 
             $this->exec(
@@ -455,7 +477,7 @@ class DeliveryPartnerDelivery extends Model
                 ['delivered' => Status::DELIVERY_DELIVERED, 'notes' => implode("\n", $lines), 'id' => $deliveryId]
             );
             $this->exec(
-                'UPDATE online_orders SET status = :delivered, updated_at = NOW() WHERE order_id = :id',
+                "UPDATE online_orders SET status = :delivered, updated_at = NOW() WHERE order_id = :id AND status = 'Dispatched'",
                 ['delivered' => Status::ORDER_DELIVERED, 'id' => (int) $delivery['order_id']]
             );
 
@@ -474,7 +496,9 @@ class DeliveryPartnerDelivery extends Model
     /**
      * Any active delivery -> Failed, with a delivery_issues row. The order
      * goes back to Ready_for_dispatch (the parcel returns to the pharmacy)
-     * so the Admin can re-assign it. The customer, every Pharmacist and
+     * so the Admin can re-assign it. A damaged parcel is different: its
+     * medicines are written off and the order goes back to Approved, so a
+     * fresh pack is made (damaged medicines are never re-sent). The customer, every Pharmacist and
      * every Admin are notified. Returns the order reference.
      */
     public function reportIssue(int $deliveryId, int $partnerId, string $type, string $description): string
@@ -503,18 +527,44 @@ class DeliveryPartnerDelivery extends Model
                 'UPDATE deliveries SET status = :failed, issue_description = :description WHERE delivery_id = :id',
                 ['failed' => Status::DELIVERY_FAILED, 'description' => $description, 'id' => $deliveryId]
             );
-            // Only a Dispatched order goes back; a Ready_for_dispatch one already is.
-            $this->exec(
-                'UPDATE online_orders SET status = :ready, updated_at = NOW() WHERE order_id = :id AND status = :dispatched',
-                ['ready' => Status::ORDER_READY_FOR_DISPATCH, 'id' => (int) $delivery['order_id'], 'dispatched' => Status::ORDER_DISPATCHED]
-            );
+            $orderId = (int) $delivery['order_id'];
+            $damaged = $type === Status::ISSUE_PACKAGE_DAMAGED;
+            if ($damaged) {
+                // Damaged medicines are never sent out again: the pack is
+                // written off and the order goes back to Approved, so the
+                // pharmacist picks fresh stock (FEFO) with "Start preparing".
+                (new InventoryBatch())->releaseOrderAllocation($orderId, $partnerId, true,
+                    'Damaged during delivery #' . $deliveryId . ': ' . $description);
+                $this->exec(
+                    'UPDATE online_orders SET status = :approved, updated_at = NOW()
+                      WHERE order_id = :id AND status IN (:dispatched, :ready)',
+                    ['approved' => Status::ORDER_APPROVED, 'id' => $orderId,
+                     'dispatched' => Status::ORDER_DISPATCHED, 'ready' => Status::ORDER_READY_FOR_DISPATCH]
+                );
+                // markReady() set the prescription to Prepared; it will be prepared again.
+                $this->exec(
+                    'UPDATE prescriptions p JOIN online_orders o ON o.prescription_id = p.prescription_id
+                        SET p.status = :approved
+                      WHERE o.order_id = :id AND p.status = :prepared',
+                    ['approved' => Status::RX_APPROVED, 'id' => $orderId, 'prepared' => Status::RX_PREPARED]
+                );
+            } else {
+                // Only a Dispatched order goes back; a Ready_for_dispatch one already is.
+                $this->exec(
+                    'UPDATE online_orders SET status = :ready, updated_at = NOW() WHERE order_id = :id AND status = :dispatched',
+                    ['ready' => Status::ORDER_READY_FOR_DISPATCH, 'id' => $orderId, 'dispatched' => Status::ORDER_DISPATCHED]
+                );
+            }
 
             $typeLabel = str_replace('_', ' ', $type);
             $this->tellCustomer($delivery, 'Delivery problem: order ' . $delivery['order_reference'],
-                'We could not deliver your order (' . $typeLabel . '). The pharmacy will contact you and arrange a new delivery.');
+                'We could not deliver your order (' . $typeLabel . '). '
+                . ($damaged ? 'The pharmacy will pack it again with fresh medicines and arrange a new delivery.'
+                            : 'The pharmacy will contact you and arrange a new delivery.'));
 
             $staffTitle   = 'Delivery failed: ' . $delivery['order_reference'];
-            $staffMessage = $typeLabel . ': ' . $description;
+            $staffMessage = $typeLabel . ': ' . $description
+                . ($damaged ? ' The damaged pack was written off; the order is back to Approved. Start preparing it again.' : '');
             $notification = new Notification();
             $notification->sendToRole(Status::ROLE_PHARMACIST, $staffTitle, $staffMessage);
             $notification->sendToRole(Status::ROLE_ADMIN, $staffTitle, $staffMessage . ' Re-assign it on Deliveries > Assign.');

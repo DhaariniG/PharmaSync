@@ -12,6 +12,7 @@ $pageUrl = fn(int $p) => url('/customer/prescriptions' . ($p > 1 ? '?page=' . $p
   <a href="<?= e(url('/customer/prescription/upload')) ?>" class="btn btn-ps-primary"><?= icon('upload', 'me-1') ?>Upload a prescription</a>
 </div>
 
+<?php require __DIR__ . '/../partials/prescription-expiry.php'; ?>
 <?php if (empty($prescriptions)): ?>
   <div class="ps-empty-state ps-card">
     <?= icon('scroll-text') ?>

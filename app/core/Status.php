@@ -158,7 +158,16 @@ class Status
     public const DELIVERY_IN_TRANSIT = 'In_transit';
     public const DELIVERY_DELIVERED  = 'Delivered';
     public const DELIVERY_FAILED     = 'Failed';
-    public const DELIVERY_STATUSES   = ['Pending', 'Assigned', 'Accepted', 'In_transit', 'Delivered', 'Failed'];
+    public const DELIVERY_CANCELLED  = 'Cancelled';       // the pharmacy cancelled a packed order (migration 029)
+    public const DELIVERY_STATUSES   = ['Pending', 'Assigned', 'Accepted', 'In_transit', 'Delivered', 'Failed', 'Cancelled'];
+
+    /* ---------- payment_issues (migration 029) ---------- */
+    public const PAYMENT_ISSUE_REFUND_DUE    = 'Refund_due';      // the pharmacy owes the customer money
+    public const PAYMENT_ISSUE_COD_SHORTFALL = 'Cod_shortfall';   // less cash was collected than the total
+    public const PAYMENT_ISSUE_TYPES         = ['Refund_due', 'Cod_shortfall'];
+    public const PAYMENT_ISSUE_OPEN          = 'Open';
+    public const PAYMENT_ISSUE_RESOLVED      = 'Resolved';
+    public const PAYMENT_ISSUE_STATUSES      = ['Open', 'Resolved'];
 
     /* ---------- delivery_issues.issue_type ---------- */
     public const ISSUE_WRONG_ADDRESS        = 'Wrong_address';

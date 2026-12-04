@@ -117,15 +117,17 @@ class CustomerPayment extends Model
      * ================================================================== */
 
     /**
-     * Apply PayHere's notify message. The signature was checked already.
-     * Throws RuntimeException ("refused") when the order is unknown, is not
-     * an online payment, or the amount / currency do not match the order.
-     * Returns a short text saying what happened (for the response and logs).
+     * Apply PayHere's notify message. The signature was checked already, so
+     * the amount is what PayHere really charged. Throws RuntimeException
+     * ("refused") when the order is unknown, is not an online payment, or
+     * the currency is wrong. Returns a short text saying what happened.
      *
-     *   status 2  (success): Pending/Failed -> Successful, with PayHere's
-     *             payment id and the paid time. Already Successful: no change.
+     *   status 2  (success): see markPaid(). Money PayHere took is never
+     *             thrown away: if it cannot count as the order's payment it
+     *             becomes a Refund_due payment issue for the Admin.
      *   status -2 (failed):  Pending -> Failed. The customer can try again.
-     *   0, -1, -3:           no change (pending, cancelled, charged back).
+     *   status -3 (charged back): every Admin is told; nothing changes.
+     *   0, -1:               no change (pending, cancelled).
      */
     public function applyNotify(string $orderReference, string $paidAmount, string $currency, int $statusCode, string $payhereId): string
     {
@@ -138,48 +140,90 @@ class CustomerPayment extends Model
             if ($row['payment_method'] !== Status::PAY_ONLINE_GATEWAY) {
                 throw new RuntimeException('order ' . $orderReference . ' is not an online payment');
             }
-            if ($currency !== PayHere::CURRENCY || self::cents($paidAmount) !== self::cents($row['total_amount'])) {
-                throw new RuntimeException('amount ' . $paidAmount . ' ' . $currency . ' does not match the order total '
-                    . PayHere::formatAmount($row['total_amount']) . ' ' . PayHere::CURRENCY);
+            if ($currency !== PayHere::CURRENCY) {
+                throw new RuntimeException('currency ' . $currency . ' is not ' . PayHere::CURRENCY);
             }
 
             if ($statusCode === PayHere::STATUS_SUCCESS) {
-                return $this->markPaid($row, $payhereId);
+                return $this->markPaid($row, $payhereId, $paidAmount);
             }
             if ($statusCode === PayHere::STATUS_FAILED) {
                 return $this->markFailed($row, $payhereId);
+            }
+            if ($statusCode === PayHere::STATUS_CHARGEDBACK) {
+                // The customer's bank took the money back. The Admin decides
+                // what to do (e.g. contact the customer before dispatch).
+                (new Notification())->sendToRole(Status::ROLE_ADMIN, 'PayHere chargeback: ' . $row['order_reference'],
+                    'PayHere reported a chargeback of ' . money($paidAmount) . ' (PayHere ' . $payhereId . '). Check the order before handing it over.');
+                return 'chargeback reported to the Admin';
             }
             return 'no change (status ' . $statusCode . ')';
         });
     }
 
-    /** Status 2. Idempotent: a payment that is already Successful is left alone. */
-    private function markPaid(array $row, string $payhereId): string
+    /**
+     * Status 2. In every case the money is recorded somewhere:
+     *   - same PayHere payment again                  -> no change
+     *   - order already paid by ANOTHER PayHere charge -> Refund_due (duplicate)
+     *   - order cancelled / rejected / refunded       -> Refund_due (full amount)
+     *   - paid less than the order total              -> Refund_due, stays unpaid
+     *   - paid the total                              -> Successful
+     *   - paid more (the pharmacist reduced the order while the customer
+     *     was on PayHere)                             -> Successful + Refund_due for the extra
+     */
+    private function markPaid(array $row, string $payhereId, string $paidAmount): string
     {
+        $paid      = self::cents($paidAmount) / 100;
+        $reference = $payhereId === '' ? null : $payhereId;
+        $issues    = new PaymentIssue();
+        $orderId   = (int) $row['order_id'];
+        $paymentId = (int) $row['payment_id'];
+
         if ($row['payment_status'] === Status::PAYMENT_SUCCESSFUL) {
-            return 'already paid, no change';
+            if ($reference === null || $row['transaction_reference'] === $reference) {
+                return 'already paid, no change';
+            }
+            // payment_id NULL: this money is NOT part of the order's payment row.
+            $issues->open($orderId, null, Status::PAYMENT_ISSUE_REFUND_DUE, $paid,
+                'Second PayHere payment for ' . $row['order_reference'] . ' (already paid).', $reference);
+            return 'duplicate payment recorded as refund due';
         }
         if ($row['payment_status'] === Status::PAYMENT_REFUNDED
             || in_array($row['order_status'], self::CLOSED_ORDER_STATUSES, true)) {
-            // The customer paid for an order that was already cancelled or
-            // rejected: do not mark it paid; staff refund it by hand.
-            error_log('PayHere: payment for closed order ' . $row['order_reference'] . ' (PayHere id ' . $payhereId . ') needs a manual refund');
-            return 'order is ' . $row['order_status'] . ', not recorded';
+            $issues->open($orderId, null, Status::PAYMENT_ISSUE_REFUND_DUE, $paid,
+                'PayHere payment arrived after ' . $row['order_reference'] . ' was ' . $row['order_status'] . '.', $reference);
+            return 'order is ' . $row['order_status'] . ', recorded as refund due';
+        }
+        if (self::cents($paid) < self::cents($row['total_amount'])) {
+            $issues->open($orderId, null, Status::PAYMENT_ISSUE_REFUND_DUE, $paid,
+                'PayHere payment of ' . money($paid) . ' is less than the total ' . money($row['total_amount'])
+                . ' of ' . $row['order_reference'] . '; the order stays unpaid.', $reference);
+            return 'underpaid, recorded as refund due';
         }
 
         $this->exec(
             'UPDATE payments
-                SET payment_status = :successful, transaction_reference = :reference, collected_at = NOW()
+                SET payment_status = :successful, amount = :amount, transaction_reference = :reference, collected_at = NOW()
               WHERE payment_id = :id',
-            ['successful' => Status::PAYMENT_SUCCESSFUL, 'reference' => mb_substr($payhereId, 0, 100), 'id' => (int) $row['payment_id']]
+            ['successful' => Status::PAYMENT_SUCCESSFUL, 'amount' => $paid,
+             'reference' => $reference === null ? null : mb_substr($reference, 0, 100), 'id' => $paymentId]
         );
+        $extra = round($paid - (float) $row['total_amount'], 2);
+        if ($extra > 0) {
+            // A second reference value: the payment itself already uses $reference.
+            $issues->open($orderId, $paymentId, Status::PAYMENT_ISSUE_REFUND_DUE, $extra,
+                'Paid ' . money($paid) . ' on PayHere but ' . $row['order_reference'] . ' was reduced to '
+                . money($row['total_amount']) . ' meanwhile.', $reference === null ? null : $reference . '-extra');
+        }
+
         $this->tellCustomer($row, 'Payment received for order ' . $row['order_reference'],
-            'We received your online payment of ' . money($row['total_amount']) . '. PayHere reference: ' . $payhereId . '.');
+            'We received your online payment of ' . money($paid) . '. PayHere reference: ' . $payhereId . '.'
+            . ($extra > 0 ? ' ' . money($extra) . ' will be refunded because the order was reduced.' : ''));
         // No one is logged in during notify: the audit row is in the customer's name.
         (new AuditLog())->record(Status::ACTION_UPDATE, Status::MODULE_ORDER,
             'PayHere notify: payment received for ' . $row['order_reference'] . ' (PayHere ' . $payhereId . ')',
             (int) $row['customer_id']);
-        return 'paid';
+        return $extra > 0 ? 'paid, extra recorded as refund due' : 'paid';
     }
 
     /** Status -2. Only a Pending payment becomes Failed. */

@@ -81,6 +81,7 @@ class AdminOrderController extends AdminBaseController
             'order'       => $order,
             'items'       => $model->items($orderId),
             'payments'    => $model->payments($orderId),
+            'paymentIssues' => (new PaymentIssue())->forOrder($orderId),
             'delivery'    => $delivery,
             'issues'      => $delivery ? $deliveries->issues((int) $delivery['delivery_id']) : [],
             'page_title'  => 'Order ' . $order['order_reference'],

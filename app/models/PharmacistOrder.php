@@ -30,12 +30,16 @@ class PharmacistOrder extends Model
     /** A line may be reduced/removed only before stock is allocated. */
     public const ADJUSTABLE = [Status::ORDER_PENDING_REVIEW, Status::ORDER_APPROVED];
 
+    /** Packed (stock allocated) but still in the pharmacy: can be re-picked or cancelled. */
+    public const RELEASABLE = [Status::ORDER_PREPARING, Status::ORDER_READY_FOR_PICKUP, Status::ORDER_READY_FOR_DISPATCH];
+
+    /** Deliveries that are not yet on the road (the parcel is still in the pharmacy). */
+    private const DELIVERY_NOT_STARTED = [Status::DELIVERY_PENDING, Status::DELIVERY_ASSIGNED, Status::DELIVERY_ACCEPTED, Status::DELIVERY_FAILED];
+
     public const NOTES_MAX = 1000;
 
-    /** payments.notes is VARCHAR(255). */
-    private const PAYMENT_NOTES_MAX = 255;
-
-    /** How a refund line starts in payments.notes; the order screens look for it. */
+    /** How a refund line started in payments.notes before migration 029.
+     *  New refunds are payment_issues rows; old notes are still shown. */
     private const REFUND_PREFIX = 'Refund due:';
 
     /** Shown when an unpaid online order cannot start preparing. */
@@ -100,7 +104,7 @@ class PharmacistOrder extends Model
 
         return $this->fetchAll(
             'SELECT o.order_id, o.order_reference, o.delivery_method, o.status, o.total_amount,
-                    o.created_at, u.full_name AS customer_name, u.nic AS customer_nic, fm.name AS member_name,
+                    o.created_at, o.pickup_date, o.pickup_time, u.full_name AS customer_name, u.nic AS customer_nic, fm.name AS member_name,
                     fm.relationship AS member_relationship,
                     (SELECT COUNT(DISTINCT i.medicine_id) FROM online_order_items i
                       WHERE i.order_id = o.order_id) AS item_count
@@ -139,7 +143,7 @@ class PharmacistOrder extends Model
         }
 
         return $this->fetchAll(
-            'SELECT o.order_id, o.order_reference, o.total_amount, o.updated_at,
+            'SELECT o.order_id, o.order_reference, o.total_amount, o.updated_at, o.pickup_date, o.pickup_time,
                     u.full_name AS customer_name, u.nic AS customer_nic, u.phone AS customer_phone,
                     fm.name AS member_name, fm.relationship AS member_relationship,
                     p.payment_method, p.payment_status
@@ -148,7 +152,7 @@ class PharmacistOrder extends Model
           LEFT JOIN family_members fm ON fm.id = o.family_member_id
           LEFT JOIN payments p ON p.online_order_id = o.order_id
               WHERE o.status = :ready AND o.delivery_method = :pickup' . $search . '
-              ORDER BY o.updated_at',
+              ORDER BY o.pickup_date IS NULL, o.pickup_date, o.pickup_time, o.updated_at',
             $params
         );
     }
@@ -166,7 +170,7 @@ class PharmacistOrder extends Model
                     p.payment_id, p.payment_method, p.payment_status, p.amount AS payment_amount,
                     p.notes AS payment_notes,
                     p.collected_at, collector.full_name AS collected_by_name,
-                    d.delivery_id, d.status AS delivery_status, partner.full_name AS partner_name,
+                    d.delivery_id, d.status AS partner_delivery_status, partner.full_name AS partner_name,
                     rx.status AS prescription_status, rx.valid_until AS prescription_valid_until
                FROM online_orders o
                JOIN users u            ON u.user_id = o.customer_id
@@ -278,7 +282,8 @@ class PharmacistOrder extends Model
     {
         $order = $this->fetchOne(
             'SELECT order_id, customer_id, prescription_id, order_reference, delivery_method,
-                    status, subtotal, delivery_fee, tax, total_amount, notes
+                    status, subtotal, delivery_fee, tax, total_amount, notes, discount_pct, pickup_date, pickup_time,
+                    pickup_code_nonce, pickup_code_hash, pickup_code_expires_at, pickup_code_attempts, pickup_code_locked_until, pickup_verified_at
                FROM online_orders WHERE order_id = :id FOR UPDATE',
             ['id' => $orderId]
         );
@@ -393,29 +398,25 @@ class PharmacistOrder extends Model
             }
 
             $this->exec(
-                'UPDATE online_orders SET status = :rejected, notes = :notes, updated_at = NOW() WHERE order_id = :id',
+                "UPDATE online_orders SET status = :rejected, notes = :notes, updated_at = NOW() WHERE order_id = :id AND status IN ('Pending_review','Approved')",
                 [
                     'rejected' => Status::ORDER_REJECTED,
                     'notes'    => trim(($order['notes'] ?? '') . "\nRejected: " . $reason),
                     'id'       => $orderId,
                 ]
             );
-            $this->exec(
-                'UPDATE payments SET payment_status = :failed WHERE online_order_id = :id AND payment_status = :pending',
-                ['failed' => Status::PAYMENT_FAILED, 'id' => $orderId, 'pending' => Status::PAYMENT_PENDING]
-            );
-            // Already paid online (PayHere): the money goes back to the
-            // customer. There is no refund call in this project, so the
-            // refund is handled by hand and the payment is marked Refunded.
-            $refunded = $this->exec(
-                'UPDATE payments SET payment_status = :refunded WHERE online_order_id = :id AND payment_status = :successful',
-                ['refunded' => Status::PAYMENT_REFUNDED, 'id' => $orderId, 'successful' => Status::PAYMENT_SUCCESSFUL]
-            );
+            // An Approved order sent back for a re-pick (or after a damaged
+            // parcel) may still have a delivery record: close it.
+            $this->resetDelivery($orderId, Status::DELIVERY_CANCELLED, 'Order rejected: ' . $reason);
+            // Pending payment -> Failed. Paid online -> Refunded, plus a
+            // Refund_due issue so the Admin returns the money by hand.
+            $refunded = (new PaymentIssue())->settleCancelledOrder($orderId,
+                'Order ' . $order['order_reference'] . ' was rejected after the customer paid online.');
 
             $this->tellCustomer($order, 'Order ' . $order['order_reference'] . ' was not approved', 'Reason: ' . $reason);
             if ($refunded > 0) {
                 $this->tellCustomer($order, 'Refund for order ' . $order['order_reference'],
-                    'Your online payment will be refunded. The refund is handled manually by the pharmacy.');
+                    money($refunded) . ' will be refunded. The refund is handled manually by the pharmacy.');
             }
             return $order;
         });
@@ -559,17 +560,18 @@ class PharmacistOrder extends Model
             'SELECT COALESCE(SUM(subtotal), 0) FROM online_order_items WHERE order_id = :id',
             ['id' => (int) $order['order_id']]
         );
-        $tax   = round($subtotal * TAX_RATE, 2);
-        $total = round($subtotal + (float) $order['delivery_fee'] + $tax, 2);
+        $totals = PromoCode::totals($subtotal, (float) $order['discount_pct'], (float) $order['delivery_fee']);
+        $tax = $totals['tax'];
+        $total = $totals['total'];
 
         $this->exec(
-            'UPDATE online_orders SET subtotal = :subtotal, tax = :tax, total_amount = :total, updated_at = NOW()
+            'UPDATE online_orders SET subtotal = :subtotal, discount = :discount, tax = :tax, total_amount = :total, updated_at = NOW()
               WHERE order_id = :id',
-            ['subtotal' => $subtotal, 'tax' => $tax, 'total' => $total, 'id' => (int) $order['order_id']]
+            ['subtotal' => $subtotal, 'discount' => $totals['discount'], 'tax' => $tax, 'total' => $total, 'id' => (int) $order['order_id']]
         );
         $this->exec(
-            'UPDATE payments SET amount = :total WHERE online_order_id = :id AND payment_status = :pending',
-            ['total' => $total, 'id' => (int) $order['order_id'], 'pending' => Status::PAYMENT_PENDING]
+            'UPDATE payments SET amount = :total WHERE online_order_id = :id AND payment_status IN (:pending, :failed)',
+            ['total' => $total, 'id' => (int) $order['order_id'], 'pending' => Status::PAYMENT_PENDING, 'failed' => Status::PAYMENT_FAILED]
         );
         return $total;
     }
@@ -592,17 +594,12 @@ class PharmacistOrder extends Model
         }
 
         $amount = number_format((float) $order['total_amount'] - $newTotal, 2, '.', '');
-        $notes  = trim(($payment['notes'] ?? '') . "\n" . self::REFUND_PREFIX . ' LKR ' . $amount . ', to be returned manually');
 
-        // Non-strict MySQL would silently cut a longer text, losing a refund.
-        if (mb_strlen($notes) > self::PAYMENT_NOTES_MAX) {
-            throw new RuntimeException('The payment notes are full, so this refund cannot be recorded. Nothing was changed.');
-        }
-
-        $this->exec(
-            'UPDATE payments SET notes = :notes WHERE payment_id = :id',
-            ['notes' => $notes, 'id' => (int) $payment['payment_id']]
-        );
+        // One Refund_due issue per reduction (Admin > Payment Issues), instead
+        // of a line in payments.notes, which is only 255 characters long.
+        (new PaymentIssue())->open((int) $order['order_id'], (int) $payment['payment_id'],
+            Status::PAYMENT_ISSUE_REFUND_DUE, (float) $amount,
+            'Order ' . $order['order_reference'] . ' was reduced by the pharmacist after the customer paid online.');
         $this->tellCustomer($order, 'Refund for order ' . $order['order_reference'],
             'Part of your order could not be supplied. LKR ' . $amount . ' will be refunded manually.');
         (new AuditLog())->record(Status::ACTION_UPDATE, Status::MODULE_ORDER,
@@ -707,13 +704,14 @@ class PharmacistOrder extends Model
             }
 
             if ($order['delivery_method'] === Status::METHOD_PICKUP) {
+                (new PickupCode())->issue($order);
                 $this->setStatus($orderId, Status::ORDER_READY_FOR_PICKUP);
                 // Only an unpaid cash order is asked to pay at the counter.
                 $payment = $this->paymentOf($orderId);
                 $this->tellCustomer($order, 'Order ' . $order['order_reference'] . ' is ready for pickup',
                     $payment !== null && self::collectsCash($payment)
-                        ? 'Please collect it at the counter. Pay in cash when you collect it.'
-                        : 'Please collect it at the counter. It is already paid, so there is nothing to pay.');
+                        ? 'Bring your collection code from My Orders and photo ID. Pay in cash at pickup.'
+                        : 'Bring your collection code from My Orders and photo ID. It is already paid.');
             } else {
                 $this->setStatus($orderId, Status::ORDER_READY_FOR_DISPATCH);
 
@@ -748,6 +746,157 @@ class PharmacistOrder extends Model
     }
 
     /* ==================================================================
+     * Return packed medicines: re-pick, or cancel the order
+     * ================================================================== */
+
+    /**
+     * Preparing / Ready_for_pickup / Ready_for_dispatch -> Approved.
+     * The packed medicines are released (back on the shelf, or written off
+     * when $damaged) and the order waits for "Start preparing" again, which
+     * picks fresh batches by FEFO. Used when a packed batch is now too close
+     * to expiry (handover or dispatch was blocked) or the pack is damaged.
+     * A delivery that has not left goes back to Pending (no partner).
+     */
+    public function repick(int $orderId, int $pharmacistId, bool $damaged, string $reason): array
+    {
+        return $this->inTransaction(function () use ($orderId, $pharmacistId, $damaged, $reason) {
+            $order = $this->lockPacked($orderId, $reason);
+            $units = (new InventoryBatch())->releaseOrderAllocation($orderId, $pharmacistId, $damaged,
+                'Re-pick of ' . $order['order_reference'] . ': ' . $reason);
+
+            $this->setStatus($orderId, Status::ORDER_APPROVED);
+            $this->clearPickupCode($order);
+            $partners = $this->resetDelivery($orderId, Status::DELIVERY_PENDING, 'Re-picked by the pharmacy: ' . $reason);
+            $this->reopenPrescription($order);
+
+            foreach ($partners as $partnerId) {
+                (new Notification())->send($partnerId, 'Delivery withdrawn: ' . $order['order_reference'],
+                    'The pharmacy is re-packing this order. Do not collect it; the Admin will assign it again.');
+            }
+            $this->tellCustomer($order, 'Order ' . $order['order_reference'] . ' is being re-packed',
+                'The pharmacy is packing your medicines again. You will be told when it is ready.');
+            return $order + ['units' => $units];
+        });
+    }
+
+    /**
+     * Preparing / Ready_for_pickup / Ready_for_dispatch -> Cancelled, by the
+     * pharmacy (customer no-show, cannot be supplied, ...). The packed
+     * medicines are released, the payment is settled (online payment ->
+     * Refunded + a Refund_due issue) and an unstarted delivery is Cancelled.
+     */
+    public function cancelPacked(int $orderId, int $pharmacistId, bool $damaged, string $reason): array
+    {
+        return $this->inTransaction(function () use ($orderId, $pharmacistId, $damaged, $reason) {
+            $order = $this->lockPacked($orderId, $reason);
+            $units = (new InventoryBatch())->releaseOrderAllocation($orderId, $pharmacistId, $damaged,
+                'Cancelled ' . $order['order_reference'] . ': ' . $reason);
+
+            $this->exec(
+                'UPDATE online_orders SET status = :cancelled, notes = :notes, updated_at = NOW() WHERE order_id = :id',
+                [
+                    'cancelled' => Status::ORDER_CANCELLED,
+                    'notes'     => trim(($order['notes'] ?? '') . "\nCancelled by the pharmacy: " . $reason),
+                    'id'        => $orderId,
+                ]
+            );
+            $this->clearPickupCode($order);
+            $partners = $this->resetDelivery($orderId, Status::DELIVERY_CANCELLED, 'Order cancelled by the pharmacy: ' . $reason);
+            $this->reopenPrescription($order);
+            $refunded = (new PaymentIssue())->settleCancelledOrder($orderId,
+                'Order ' . $order['order_reference'] . ' was cancelled by the pharmacy after the customer paid online.');
+
+            foreach ($partners as $partnerId) {
+                (new Notification())->send($partnerId, 'Order cancelled: ' . $order['order_reference'],
+                    'The pharmacy cancelled this order. Do not deliver it.');
+            }
+            $this->tellCustomer($order, 'Order ' . $order['order_reference'] . ' was cancelled',
+                'Reason: ' . $reason . ($refunded > 0 ? ' ' . money($refunded) . ' will be refunded; the refund is handled manually by the pharmacy.' : ''));
+            return $order + ['units' => $units, 'refunded' => $refunded];
+        });
+    }
+
+    /** Lock an order that is packed but still in the pharmacy. */
+    private function lockPacked(int $orderId, string $reason): array
+    {
+        $order = $this->lockOrder($orderId);
+        if (!in_array($order['status'], self::RELEASABLE, true)) {
+            throw new RuntimeException('Only a packed order that is still in the pharmacy can be returned (this one is '
+                . str_replace('_', ' ', $order['status']) . ').');
+        }
+        if ($reason === '') {
+            throw new RuntimeException('Write the reason.');
+        }
+        if (mb_strlen($reason) > self::NOTES_MAX) {
+            throw new RuntimeException('The reason must be at most ' . self::NOTES_MAX . ' characters.');
+        }
+        // A parcel already with the partner must come back first (the partner reports an issue).
+        $onTheRoad = (int) $this->fetchValue(
+            'SELECT COUNT(*) FROM deliveries WHERE order_id = :id AND status = :in_transit',
+            ['id' => $orderId, 'in_transit' => Status::DELIVERY_IN_TRANSIT]
+        );
+        if ($onTheRoad > 0) {
+            throw new RuntimeException('This parcel is on its way with the Delivery Partner.');
+        }
+        return $order;
+    }
+
+    /** A collection code belongs to one packing; it is cleared when the pack is undone. */
+    private function clearPickupCode(array $order): void
+    {
+        if ($order['delivery_method'] !== Status::METHOD_PICKUP) {
+            return;
+        }
+        $this->exec(
+            'UPDATE online_orders
+                SET pickup_code_nonce = NULL, pickup_code_hash = NULL, pickup_code_expires_at = NULL,
+                    pickup_code_attempts = 0, pickup_code_locked_until = NULL
+              WHERE order_id = :id',
+            ['id' => (int) $order['order_id']]
+        );
+    }
+
+    /**
+     * Put an unstarted delivery of the order into $status (Pending = waiting
+     * to be assigned again, without a partner; Cancelled = keeps the partner
+     * so it shows in their history). Returns the partners who held it.
+     */
+    private function resetDelivery(int $orderId, string $status, string $reason): array
+    {
+        $partners = array_map('intval', array_column($this->fetchAll(
+            'SELECT delivery_agent_id FROM deliveries
+              WHERE order_id = :id AND delivery_agent_id IS NOT NULL AND status IN (:assigned, :accepted)',
+            ['id' => $orderId, 'assigned' => Status::DELIVERY_ASSIGNED, 'accepted' => Status::DELIVERY_ACCEPTED]
+        ), 'delivery_agent_id'));
+
+        $holders = [];
+        $params  = ['status' => $status, 'reason' => $reason, 'id' => $orderId];
+        foreach (self::DELIVERY_NOT_STARTED as $i => $notStarted) {
+            $holders[] = ':s' . $i;
+            $params['s' . $i] = $notStarted;
+        }
+        $clearPartner = $status === Status::DELIVERY_PENDING ? ', delivery_agent_id = NULL, assigned_by = NULL, assigned_at = NULL' : '';
+        $this->exec(
+            'UPDATE deliveries SET status = :status, issue_description = :reason' . $clearPartner . '
+              WHERE order_id = :id AND status IN (' . implode(', ', $holders) . ')',
+            $params
+        );
+        return $partners;
+    }
+
+    /** markReady() set the prescription to Prepared; the medicines were not handed over, so undo it. */
+    private function reopenPrescription(array $order): void
+    {
+        if ($order['prescription_id'] === null) {
+            return;
+        }
+        $this->exec(
+            'UPDATE prescriptions SET status = :approved WHERE prescription_id = :id AND status = :prepared',
+            ['approved' => Status::RX_APPROVED, 'prepared' => Status::RX_PREPARED, 'id' => (int) $order['prescription_id']]
+        );
+    }
+
+    /* ==================================================================
      * Pickup handover
      * ================================================================== */
 
@@ -757,13 +906,21 @@ class PharmacistOrder extends Model
      * Successful (paid online) is not touched. A representative's name is
      * added to the order notes. Returns the order plus 'paid_online' (bool).
      */
-    public function handover(int $orderId, int $pharmacistId, string $representative): array
+    public function handover(int $orderId, int $pharmacistId, string $representative, string $code): array
     {
-        return $this->inTransaction(function () use ($orderId, $pharmacistId, $representative) {
+        $result = $this->inTransaction(function () use ($orderId, $pharmacistId, $representative, $code) {
             $order = $this->lockOrder($orderId);
             if ($order['status'] !== Status::ORDER_READY_FOR_PICKUP || $order['delivery_method'] !== Status::METHOD_PICKUP) {
                 throw new RuntimeException('Only a pickup order that is ready for pickup can be handed over.');
             }
+
+            // Same safety check as a delivery dispatch: the packed batches must
+            // still be in date (minimum shelf life) and match the stock ledger.
+            // Checked BEFORE the code, so a refused handover never uses up an attempt.
+            (new InventoryBatch())->requireDispatchStock($orderId, 'Handover');
+
+            $error = (new PickupCode())->verify($order, $code);
+            if ($error !== null) return ['verification_error' => $error];
 
             $notes = $order['notes'];
             if ($representative !== '') {
@@ -799,5 +956,7 @@ class PharmacistOrder extends Model
                 'Thank you. Your order was handed over' . ($representative !== '' ? ' to ' . $representative : '') . '.');
             return $order + ['paid_online' => $paidOnline];
         });
+        if (isset($result['verification_error'])) throw new RuntimeException($result['verification_error']);
+        return $result;
     }
 }

@@ -22,6 +22,8 @@ class CustomerDashboardController extends Controller
         $medicines     = new CustomerMedicine();
 
         $this->render('dashboard.index', [
+            'offers'              => (new PromoCode())->availableOffers(),
+            'expiringPrescriptions' => $prescriptions->expiringSoon($customerId),
             'user'                => $this->currentUser(),
             'activeOrders'        => $orders->countActive($customerId),
             'pendingPrescriptions'=> $prescriptions->countPending($customerId),

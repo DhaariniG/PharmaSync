@@ -25,8 +25,17 @@ define('LIB_PATH',     ROOT_PATH . '/lib');
 define('STORAGE_PATH',            ROOT_PATH . '/storage');
 define('PRESCRIPTION_UPLOAD_DIR', STORAGE_PATH . '/prescriptions/');
 
+/*
+ * Personal / server settings (mail passwords, database user, APP_ENV, a
+ * fixed BASE_URL). Not committed to git. Read FIRST, so every
+ * "defined(...) ||" line below keeps the value set there.
+ */
+if (is_file(__DIR__ . '/local.php')) {
+    require __DIR__ . '/local.php';
+}
+
 /* ==========================================================================
-   2. Base URL (auto-detected - nobody edits this)
+   2. Base URL (auto-detected; a real server should set it in local.php)
    ==========================================================================
    Works for:
      http://localhost/PharmaSync/public
@@ -38,7 +47,9 @@ $host      = $_SERVER['HTTP_HOST'] ?? 'localhost';
 $scriptDir = str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? ''));
 $scriptDir = ($scriptDir === '/' || $scriptDir === '.') ? '' : $scriptDir;
 
-define('BASE_URL', $protocol . '://' . $host . rtrim($scriptDir, '/'));
+// The Host header comes from the browser, so on a public server fix the
+// address in config/local.php: define('BASE_URL', 'https://your-site');
+defined('BASE_URL') || define('BASE_URL', $protocol . '://' . $host . rtrim($scriptDir, '/'));
 
 /* ==========================================================================
    3. Roles - the single source of truth for role naming
@@ -97,11 +108,12 @@ define('AUTH_SLUG', 'authentication');
    Every model reaches MySQL the same way: Model::db() -> Database.
    Schema and demo data: database/ and docs/SCHEMA.md.
 */
-define('DB_HOST',    'localhost');
-define('DB_NAME',    'pharmasync');
-define('DB_USER',    'root');
-define('DB_PASS',    '');            // default XAMPP root has no password
-define('DB_CHARSET', 'utf8mb4');
+// XAMPP defaults. A real server sets its own (non-root) user in local.php.
+defined('DB_HOST')    || define('DB_HOST',    'localhost');
+defined('DB_NAME')    || define('DB_NAME',    'pharmasync');
+defined('DB_USER')    || define('DB_USER',    'root');
+defined('DB_PASS')    || define('DB_PASS',    '');      // default XAMPP root has no password
+defined('DB_CHARSET') || define('DB_CHARSET', 'utf8mb4');
 
 /* ==========================================================================
    5. Uploads
@@ -128,6 +140,8 @@ define('STORE_CITY',    'Colombo');     // PayHere billing city when a customer 
 define('STORE_PHONE',   '+94 11 234 5678');
 define('STORE_HOURS',   'Mon-Sat 8:00 AM - 8:00 PM | Sun 9:00 AM - 5:00 PM');
 define('STORE_PICKUP_PREP_HOURS', 2);
+define('STORE_PICKUP_HOURS', [9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]);
+define('STORE_PICKUP_HOURS_SUN', [9, 10, 11, 12, 13, 14, 15, 16]);
 
 /* ==========================================================================
    7. Mail
@@ -135,11 +149,6 @@ define('STORE_PICKUP_PREP_HOURS', 2);
    Mailer::send() is a no-op while MAIL_ENABLED is false, so no page ever
    hangs waiting for SMTP during development.
 */
-
-// Personal settings (email passwords etc.). Not committed to git.
-if (is_file(__DIR__ . '/local.php')) {
-    require __DIR__ . '/local.php';
-}
 
 defined('MAIL_ENABLED')   || define('MAIL_ENABLED', false);
 defined('MAIL_HOST')      || define('MAIL_HOST', 'smtp.example.com');
@@ -153,9 +162,10 @@ defined('MAIL_FROM_NAME') || define('MAIL_FROM_NAME', 'PharmaSync');
    8. Environment
    ==========================================================================
    'dev'  -> errors shown on screen
-   'prod' -> errors written to the log only. Set this before the final demo.
+   'prod' -> errors written to the log only. Set it in config/local.php
+             (define('APP_ENV', 'prod');) on any server other people use.
 */
-define('APP_ENV', 'dev');
+defined('APP_ENV') || define('APP_ENV', 'dev');
 
 if (APP_ENV === 'dev') {
     error_reporting(E_ALL);

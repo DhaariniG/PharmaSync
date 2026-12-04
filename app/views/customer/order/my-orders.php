@@ -52,7 +52,7 @@ $pageUrl = function (int $p) use ($status): string {
               <td class="semibold"><a href="<?= e(url('/customer/orders/' . (int) $o['order_id'])) ?>"><?= e($o['order_reference']) ?></a></td>
               <td><?= e(dt($o['created_at'], 'M j, Y')) ?></td>
               <td><?= e(CustomerOrder::whoFor($o)) ?></td>
-              <td><?= e($o['delivery_method'] === Status::METHOD_DELIVERY ? 'Home delivery' : 'Store pickup') ?></td>
+              <td><?= e($o['delivery_method'] === Status::METHOD_DELIVERY ? 'Home delivery' : 'Store pickup') ?><?php if (pickup_label($o) !== null): ?><div class="small muted"><?= e(pickup_label($o)) ?></div><?php endif; ?></td>
               <td><?= (int) $o['item_count'] ?></td>
               <td><?= e(money($o['total_amount'])) ?></td>
               <td>

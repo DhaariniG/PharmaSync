@@ -40,6 +40,7 @@ $o = $order;
         <tr><th>Customer</th><td><?= e($o['customer_name']) ?>, <?= e($o['customer_phone']) ?> &middot; NIC <?= e(masked_nic($o['customer_nic'] ?? null)) ?></td></tr>
         <tr><th>For</th><td><?= e(PharmacistOrder::patientLabel($o)) ?></td></tr>
         <tr><th>Type</th><td><?= e($o['delivery_method'] === Status::METHOD_DELIVERY ? 'Home delivery: ' . ($o['delivery_address'] ?? '') : 'Store pickup') ?></td></tr>
+        <?php if (pickup_label($o) !== null): ?><tr><th>Scheduled pickup</th><td><?= e(pickup_label($o)) ?></td></tr><?php endif; ?>
         <?php if ($o['prescription_id'] !== null): ?>
             <tr><th>Prescription</th><td>#RX-<?= (int) $o['prescription_id'] ?></td></tr>
         <?php endif; ?>
@@ -66,6 +67,7 @@ $o = $order;
         <tfoot>
             <tr><td colspan="5">Subtotal</td><td class="num"><?= e(money($o['subtotal'])) ?></td></tr>
             <tr><td colspan="5">Delivery fee</td><td class="num"><?= e(money($o['delivery_fee'])) ?></td></tr>
+            <?php if ((float) $o['discount'] > 0): ?><tr><td colspan="5">Promo discount (<?= e($o['promo_code']) ?>)</td><td class="num">- <?= e(money($o['discount'])) ?></td></tr><?php endif; ?>
             <tr><td colspan="5">Tax</td><td class="num"><?= e(money($o['tax'])) ?></td></tr>
             <tr class="total"><td colspan="5">Total</td><td class="num"><?= e(money($o['total_amount'])) ?></td></tr>
         </tfoot>

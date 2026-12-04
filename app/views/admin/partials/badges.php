@@ -25,6 +25,7 @@ $deliveryBadge = [
     Status::DELIVERY_IN_TRANSIT => 'badge-teal',
     Status::DELIVERY_DELIVERED  => 'badge-green',
     Status::DELIVERY_FAILED     => 'badge-red',
+    Status::DELIVERY_CANCELLED  => 'badge-gray',
 ];
 
 $paymentBadge = [

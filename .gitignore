@@ -28,3 +28,6 @@ config/local.php
 
 # PayHere sandbox credentials (see config/payhere.local.example.php)
 config/payhere.local.php
+
+# Local collection-code key: retain across updates, never commit.
+/storage/pickup-code.key

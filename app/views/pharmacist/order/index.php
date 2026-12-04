@@ -69,7 +69,7 @@ $pageUrl = function (int $p) use ($filters): string {
                             <?= e($o['customer_name']) ?> &middot; NIC <?= e(masked_nic($o['customer_nic'] ?? null)) ?>
                             <?php if ($forMember): ?><div class="queue-count">for <?= e($o['member_name'] . ' (' . $o['member_relationship'] . ')') ?></div><?php endif; ?>
                         </td>
-                        <td><?= e($o['delivery_method']) ?></td>
+                        <td><?= e($o['delivery_method']) ?><?php if (pickup_label($o) !== null): ?><div class="queue-count"><?= e(pickup_label($o)) ?></div><?php endif; ?></td>
                         <td><?= (int) $o['item_count'] ?></td>
                         <td><?= e(money($o['total_amount'])) ?></td>
                         <td><span class="status-tag <?= e(strtolower($o['status'])) ?>"><?= e(str_replace('_', ' ', $o['status'])) ?></span></td>

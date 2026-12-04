@@ -10,6 +10,7 @@
 <p class="muted mb-4">Prices and stock are checked again every time you open this page.</p>
 
 <?php if (empty($lines)): ?>
+  <?php require __DIR__ . '/../partials/available-offers.php'; ?>
 
   <div class="ps-empty-state ps-card">
     <?= icon('shopping-cart') ?>
@@ -79,11 +80,15 @@
     </div>
 
     <div class="col-lg-4">
+      <?php $offersInCart = true; require __DIR__ . '/../partials/available-offers.php'; ?>
       <div class="ps-card p-4">
         <h6 class="bold mb-3">Order Summary</h6>
         <div class="flex between mb-2 small">
           <span class="muted">Subtotal</span><span><?= e(money($subtotal)) ?></span>
         </div>
+        <?php if ($discount > 0): ?>
+          <div class="flex between mb-2 small"><span class="muted">Promo discount (<?= e($promoCode) ?>)</span><span class="text-success">- <?= e(money($discount)) ?></span></div>
+        <?php endif; ?>
         <div class="flex between mb-2 small">
           <span class="muted">Estimated Tax (<?= e(rtrim(rtrim(number_format(TAX_RATE * 100, 2), '0'), '.')) ?>%)</span><span><?= e(money($tax)) ?></span>
         </div>
@@ -94,6 +99,15 @@
         </div>
         <p class="muted small mb-3">No delivery fee. Choose home delivery or store pickup, and how to pay, at checkout.</p>
 
+        <?php if ($invalidPromo): ?><p class="note note-danger small">Your promo is no longer available (inactive, expired or usage limit reached). Remove or replace it before checkout.</p><?php endif; ?>
+        <form method="POST" action="<?= e(url('/customer/cart/apply-promo')) ?>" class="mb-3">
+          <?= csrf_field() ?>
+          <label class="field-label small" for="promoCode">Promo code</label>
+          <div class="flex gap-2"><input id="promoCode" name="promo_code" class="field field-sm" maxlength="30" value="<?= e($promoCode ?? '') ?>" placeholder="Enter promo code"><button class="btn btn-ps-outline btn-sm" type="submit">Apply</button></div>
+        </form>
+        <?php if ($promoCode !== null || $invalidPromo): ?>
+          <form method="POST" action="<?= e(url('/customer/cart/apply-promo')) ?>" class="mb-3"><?= csrf_field() ?><input type="hidden" name="promo_code" value=""><button class="btn btn-text btn-sm text-danger" type="submit">Remove promo code</button></form>
+        <?php endif; ?>
         <a href="<?= e(url('/customer/checkout')) ?>" class="btn btn-ps-primary w-100 py-2">Proceed to Checkout <?= icon('arrow-right', 'ms-1') ?></a>
         <a href="<?= e(url('/customer/catalog')) ?>" class="btn btn-text w-100 mt-1">Continue shopping</a>
       </div>

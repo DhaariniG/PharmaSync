@@ -317,6 +317,7 @@ class CustomerCart extends Model
         }
 
         $this->exec('DELETE FROM cart_items WHERE cart_id = :cart', ['cart' => $cartId]);
+        $this->exec('UPDATE carts SET promo_code = NULL WHERE cart_id = :cart', ['cart' => $cartId]);
         $this->touch($cartId);
     }
 
@@ -358,19 +359,35 @@ class CustomerCart extends Model
         return $rx;
     }
 
-    /**
-     * Money figures for the cart page and the order. There is no delivery
-     * fee in this version (SPEC decision 17); tax is TAX_RATE of the subtotal.
-     */
-    public function totals(int $customerId): array
+    /** Store the promo with this customer's persistent cart, not the session. */
+    public function applyPromo(int $customerId, string $code): ?string
     {
-        $subtotal = $this->subtotal($customerId);
-        $tax      = round($subtotal * TAX_RATE, 2);
+        $code = strtoupper(trim($code));
+        $cartId = $this->cartId($customerId);
+        if ($cartId === null) {
+            return 'Your cart is empty.';
+        }
+        if ($code !== '' && (strlen($code) > 30 || (new PromoCode())->active($code) === null)) {
+            return 'That promo code is invalid, inactive, not yet available, expired or has reached its usage limit.';
+        }
+        $this->exec('UPDATE carts SET promo_code = :code WHERE cart_id = :cart',
+            ['code' => $code === '' ? null : $code, 'cart' => $cartId]);
+        $this->touch($cartId);
+        return null;
+    }
 
-        return [
-            'subtotal' => $subtotal,
-            'tax'      => $tax,
-            'total'    => round($subtotal + $tax, 2),
+    /** Same pricing for cart, checkout and persisted order. */
+    public function totals(int $customerId, ?array $lines = null, bool $lockPromo = false): array
+    {
+        $code = $this->fetchValue('SELECT promo_code FROM carts WHERE customer_id = :customer',
+            ['customer' => $customerId]);
+        $promo = $code !== null ? (new PromoCode())->active((string) $code, $lockPromo) : null;
+        $subtotal = $lines === null ? $this->subtotal($customerId) : array_sum(array_column($lines, 'line_total'));
+        $pct = (float) ($promo['discount_pct'] ?? 0);
+        return PromoCode::totals($subtotal, $pct) + [
+            'promo_code' => $promo['code'] ?? null,
+            'discount_pct' => $pct,
+            'invalid_promo' => $code !== null && $promo === null,
         ];
     }
 }

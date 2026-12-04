@@ -279,6 +279,45 @@ class InventoryBatch extends Model
         );
     }
 
+    /** Recheck the FEFO allocation when the medicines leave the pharmacy
+     *  (delivery dispatch or pickup handover), in that transaction.
+     *  Quantity was already deducted at preparation, so a depleted batch is valid
+     *  if the order owns the allocated units and its expiry is still acceptable.
+     *  $step names the step in the messages ('Dispatch' or 'Handover').
+     */
+    public function requireDispatchStock(int $orderId, string $step = 'Dispatch'): void
+    {
+        if (!$this->db()->inTransaction()) throw new LogicException($step . ' transaction required.');
+        $lines = $this->fetchAll('SELECT item_id, medicine_id, batch_id, quantity FROM online_order_items WHERE order_id = :id ORDER BY batch_id, item_id FOR UPDATE', ['id' => $orderId]);
+        if (!$lines) throw new RuntimeException($step . ' blocked: no allocated medicines. Ask the pharmacist to review the order.');
+        $required = [];
+        foreach ($lines as $line) {
+            if (!$line['batch_id'] || (int) $line['quantity'] <= 0) throw new RuntimeException($step . ' blocked: medicine stock was not allocated.');
+            $batchId = (int) $line['batch_id'];
+            $batch = $this->fetchOne('SELECT batch_id, medicine_id, quantity, expiry_date, status FROM stock_batches WHERE batch_id = :id FOR UPDATE', ['id' => $batchId]);
+            if (!$batch || (int) $batch['medicine_id'] !== (int) $line['medicine_id'] || !self::dispatchBatchValid($batch, date('Y-m-d', strtotime('+' . self::minShelfLifeDays() . ' days')))) {
+                throw new RuntimeException($step . ' blocked: an allocated batch no longer meets the shelf-life or stock requirements. The pharmacist must return the packed medicines and pick them again.');
+            }
+            $required[$batchId] = ($required[$batchId] ?? 0) + (int) $line['quantity'];
+        }
+        foreach ($required as $batchId => $quantity) {
+            // Net stock issued to this order (negative quantity = stock out).
+            $changes = $this->fetchAll('SELECT quantity FROM stock_changes WHERE reference_type = :type AND reference_id = :id AND batch_id = :batch FOR UPDATE', ['type' => Status::REF_ONLINE_ORDER, 'id' => $orderId, 'batch' => $batchId]);
+            if (!self::dispatchAllocationValid($quantity, $changes)) throw new RuntimeException($step . ' blocked: allocated stock does not match the stock ledger. Ask the pharmacist to review the order.');
+        }
+    }
+
+    public static function dispatchBatchValid(array $batch, string $minimumExpiry): bool
+    {
+        return in_array($batch['status'], [Status::BATCH_AVAILABLE, Status::BATCH_DEPLETED], true)
+            && $batch['expiry_date'] >= $minimumExpiry;
+    }
+
+    public static function dispatchAllocationValid(int $quantity, array $changes): bool
+    {
+        return $quantity > 0 && -array_sum(array_map('intval', array_column($changes, 'quantity'))) === $quantity;
+    }
+
     /**
      * Take $quantity units from locked batches, in the order given (from
      * lockSellableBatches). Each batch goes down, becomes Depleted at 0 and
@@ -323,6 +362,115 @@ class InventoryBatch extends Model
         }
 
         return $taken;
+    }
+
+    /**
+     * Undo the FEFO allocation of an online order, inside the caller's
+     * transaction (used when the pharmacy re-picks or cancels a packed
+     * order, and when a parcel is damaged on the way). Every allocated line
+     * loses its batch, and each unit gets a Return row for the order, so the
+     * order's own ledger adds up to zero and it can be picked again later.
+     *
+     *   $damaged = false  the medicines go back on the shelf: the batch goes
+     *                     up again (a Depleted batch becomes Available, or
+     *                     Expired if its date has passed).
+     *   $damaged = true   the medicines are destroyed: the Return row is
+     *                     matched by an Adjustment row of the same size, so
+     *                     the batch quantity does not change.
+     * Returns how many units were released.
+     */
+    public function releaseOrderAllocation(int $orderId, int $userId, bool $damaged, string $note): int
+    {
+        if (!$this->db()->inTransaction()) {
+            throw new LogicException('releaseOrderAllocation() needs an open transaction.');
+        }
+        $lines = $this->fetchAll(
+            'SELECT item_id, batch_id, quantity FROM online_order_items
+              WHERE order_id = :id AND batch_id IS NOT NULL
+              ORDER BY item_id FOR UPDATE',
+            ['id' => $orderId]
+        );
+
+        $units = 0;
+        foreach ($lines as $line) {
+            $batchId  = (int) $line['batch_id'];
+            $quantity = (int) $line['quantity'];
+            $this->fetchOne('SELECT batch_id FROM stock_batches WHERE batch_id = :id FOR UPDATE', ['id' => $batchId]);
+
+            $this->insertRow([
+                'batch_id'       => $batchId,
+                'user_id'        => $userId,
+                'change_type'    => Status::CHANGE_RETURN,
+                'quantity'       => $quantity,
+                'reference_id'   => $orderId,
+                'reference_type' => Status::REF_ONLINE_ORDER,
+                'notes'          => $note,
+            ], 'stock_changes');
+
+            if ($damaged) {
+                $this->insertRow([
+                    'batch_id'    => $batchId,
+                    'user_id'     => $userId,
+                    'change_type' => Status::CHANGE_ADJUSTMENT,
+                    'quantity'    => -$quantity,
+                    'notes'       => 'Written off (damaged): ' . $note,
+                ], 'stock_changes');
+            } else {
+                $this->exec(
+                    'UPDATE stock_batches
+                        SET quantity = quantity + :qty,
+                            status = IF(status = :depleted, IF(expiry_date < CURDATE(), :expired, :available), status)
+                      WHERE batch_id = :id',
+                    [
+                        'qty'       => $quantity,
+                        'depleted'  => Status::BATCH_DEPLETED,
+                        'expired'   => Status::BATCH_EXPIRED,
+                        'available' => Status::BATCH_AVAILABLE,
+                        'id'        => $batchId,
+                    ]
+                );
+            }
+
+            $this->exec('UPDATE online_order_items SET batch_id = NULL WHERE item_id = :item', ['item' => (int) $line['item_id']]);
+            $units += $quantity;
+        }
+
+        $this->mergeUnallocatedLines($orderId);
+        return $units;
+    }
+
+    /**
+     * Preparing split a line into one row per batch. Once released, join the
+     * rows of each medicine back into ONE row, because "Start preparing"
+     * plans each row on its own: two rows of the same medicine would both
+     * plan on the same batch units (the POS refuses this for the same reason).
+     */
+    private function mergeUnallocatedLines(int $orderId): void
+    {
+        $rows = $this->fetchAll(
+            'SELECT item_id, medicine_id, quantity, unit_price FROM online_order_items
+              WHERE order_id = :id AND batch_id IS NULL
+              ORDER BY medicine_id, item_id',
+            ['id' => $orderId]
+        );
+
+        $keep = [];   // medicine_id => the first row, with the running total
+        foreach ($rows as $row) {
+            $medicineId = (int) $row['medicine_id'];
+            if (!isset($keep[$medicineId])) {
+                $keep[$medicineId] = ['item_id' => (int) $row['item_id'], 'quantity' => (int) $row['quantity'], 'unit_price' => (float) $row['unit_price']];
+                continue;
+            }
+            $keep[$medicineId]['quantity'] += (int) $row['quantity'];
+            $this->exec('DELETE FROM online_order_items WHERE item_id = :item', ['item' => (int) $row['item_id']]);
+        }
+
+        foreach ($keep as $line) {
+            $this->exec(
+                'UPDATE online_order_items SET quantity = :qty, subtotal = :subtotal WHERE item_id = :item',
+                ['qty' => $line['quantity'], 'subtotal' => round($line['quantity'] * $line['unit_price'], 2), 'item' => $line['item_id']]
+            );
+        }
     }
 
     /** One batch with its medicine and supplier names, or null. */

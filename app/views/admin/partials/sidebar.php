@@ -30,6 +30,9 @@ $unreadCount   = (int) ($unread_notifications ?? 0);
     <a href="<?= BASE_URL ?>/admin/orders" data-nav="orders">
       <i data-lucide="shopping-cart"></i> Orders
     </a>
+    <a href="<?= BASE_URL ?>/admin/promo-codes" data-nav="promo-codes">
+      <i data-lucide="tag"></i> Promo Codes
+    </a>
     <a href="<?= BASE_URL ?>/admin/prescriptions" data-nav="prescriptions">
       <i data-lucide="file-text"></i> Prescriptions
     </a>
@@ -47,6 +50,9 @@ $unreadCount   = (int) ($unread_notifications ?? 0);
       <?php if ($poPending > 0): ?>
       <span class="nav-badge" title="Purchase orders waiting for approval"><?= $poPending ?></span>
       <?php endif; ?>
+    </a>
+    <a href="<?= BASE_URL ?>/admin/payment-issues" data-nav="payment-issues">
+      <i data-lucide="receipt"></i> Payment Issues
     </a>
     <a href="<?= BASE_URL ?>/admin/feedback" data-nav="feedback">
       <i data-lucide="message-square-warning"></i> Feedback

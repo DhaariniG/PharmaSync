@@ -81,6 +81,7 @@ class CustomerOrder extends Model
     private const SELECT_SQL = 'SELECT o.order_id, o.customer_id, o.family_member_id, o.prescription_id,
                                        o.order_reference, o.delivery_method, o.delivery_address,
                                        o.status, o.subtotal, o.delivery_fee, o.tax, o.total_amount,
+                                       o.promo_code, o.discount, o.discount_pct, o.pickup_date, o.pickup_time,
                                        o.notes, o.created_at, o.updated_at,
                                        fm.name AS member_name, fm.relationship AS member_relationship,
                                        p.payment_method, p.payment_status, p.amount AS payment_amount,
@@ -135,9 +136,11 @@ class CustomerOrder extends Model
     public function find(int $customerId, int $orderId): ?array
     {
         return $this->fetchOne(
-            'SELECT x.*, d.status AS delivery_status, partner.full_name AS partner_name,
-                    rx.status AS prescription_status
+            'SELECT x.*, d.status AS partner_delivery_status, partner.full_name AS partner_name,
+                    rx.status AS prescription_status, secure.pickup_code_nonce, secure.pickup_code_hash,
+                    secure.pickup_code_expires_at, secure.pickup_verified_at, secure.pickup_code_locked_until
                FROM (' . self::SELECT_SQL . ' WHERE o.order_id = :id AND o.customer_id = :customer) AS x
+          JOIN online_orders secure ON secure.order_id = x.order_id
           LEFT JOIN deliveries d       ON d.order_id = x.order_id
           LEFT JOIN users partner      ON partner.user_id = d.delivery_agent_id
           LEFT JOIN prescriptions rx   ON rx.prescription_id = x.prescription_id',
@@ -217,6 +220,7 @@ class CustomerOrder extends Model
 
         $db->beginTransaction();
         try {
+            $booking = new PickupBooking();
             // 1. The cart as it is NOW, with today's price and stock.
             $lines = $cart->lines($customerId);
             if (empty($lines)) {
@@ -268,7 +272,16 @@ class CustomerOrder extends Model
             // 3. The order. order_reference must be unique and we want it to
             //    contain the new order_id, which we only know after the
             //    insert, so a temporary unique value goes in first.
-            $totals  = $cart->totals($customerId);
+            $pickupDate = $pickupTime = null;
+            if ($choice['method'] === Status::METHOD_PICKUP) {
+                $slot = $choice['pickup_slot'] ?? '';
+                $booking->requireSlot($slot);
+                [$pickupDate, $pickupTime] = explode(' ', $slot);
+            }
+            $totals = $cart->totals($customerId, $lines, true);
+            if ($totals['invalid_promo']) {
+                throw new RuntimeException('Your promo code is no longer available. Return to your cart to remove or replace it.');
+            }
             $orderId = $this->insertRow([
                 'customer_id'      => $customerId,
                 'family_member_id' => $choice['member_id'],
@@ -278,6 +291,11 @@ class CustomerOrder extends Model
                 'delivery_address' => $choice['method'] === Status::METHOD_DELIVERY ? $choice['address'] : null,
                 'status'           => Status::ORDER_PENDING_REVIEW,
                 'subtotal'         => $totals['subtotal'],
+                'promo_code'       => $totals['promo_code'],
+                'discount_pct'     => $totals['discount_pct'],
+                'discount'         => $totals['discount'],
+                'pickup_date'      => $pickupDate,
+                'pickup_time'      => $pickupTime,
                 'delivery_fee'     => 0,                       // no delivery fee in this version
                 'tax'              => $totals['tax'],
                 'total_amount'     => $totals['total'],
@@ -287,6 +305,11 @@ class CustomerOrder extends Model
                 'UPDATE online_orders SET order_reference = :reference WHERE order_id = :id',
                 ['reference' => self::reference($orderId), 'id' => $orderId]
             );
+
+            // Count exactly one use per placed order, in this same transaction.
+            if ($totals['promo_code'] !== null) {
+                (new PromoCode())->consume($totals['promo_code']);
+            }
 
             // 4. One item row per cart line, price copied at today's value.
             foreach ($lines as $line) {
@@ -380,31 +403,39 @@ class CustomerOrder extends Model
                 return false;
             }
 
-            // Not paid yet (cash, or PayHere not completed): nothing will be charged.
-            $this->exec(
-                'UPDATE payments SET payment_status = :failed
-                  WHERE online_order_id = :id AND payment_status = :pending',
-                ['failed' => Status::PAYMENT_FAILED, 'id' => $orderId, 'pending' => Status::PAYMENT_PENDING]
-            );
-            // Already paid online: the money goes back. PayHere sandbox has no
-            // refund call in this project, so the refund is handled by hand
-            // (same rule as PharmacistOrder::reject()).
-            $refunded = $this->exec(
-                'UPDATE payments SET payment_status = :refunded
-                  WHERE online_order_id = :id AND payment_status = :successful',
-                ['refunded' => Status::PAYMENT_REFUNDED, 'id' => $orderId, 'successful' => Status::PAYMENT_SUCCESSFUL]
-            );
-
             $reference = $this->fetchValue(
                 'SELECT order_reference FROM online_orders WHERE order_id = :id',
                 ['id' => $orderId]
             );
+
+            // An Approved order can still have a delivery record when it was
+            // sent back for a re-pick or after a damaged parcel. Close it, so
+            // it does not stay "waiting for a partner" for a cancelled order.
+            $this->exec(
+                'UPDATE deliveries SET status = :cancelled, issue_description = :reason
+                  WHERE order_id = :id AND status IN (:pending, :assigned, :accepted, :failed)',
+                [
+                    'cancelled' => Status::DELIVERY_CANCELLED,
+                    'reason'    => 'Order cancelled by the customer.',
+                    'id'        => $orderId,
+                    'pending'   => Status::DELIVERY_PENDING,
+                    'assigned'  => Status::DELIVERY_ASSIGNED,
+                    'accepted'  => Status::DELIVERY_ACCEPTED,
+                    'failed'    => Status::DELIVERY_FAILED,
+                ]
+            );
+
+            // Not paid yet: the payment becomes Failed. Already paid online:
+            // it becomes Refunded and a Refund_due issue tells the Admin how
+            // much to return by hand (PayHere sandbox has no refund call).
+            $refunded = (new PaymentIssue())->settleCancelledOrder($orderId,
+                'Order ' . $reference . ' was cancelled by the customer after paying online.');
             (new Notification())->sendToCustomer(
                 $customerId,
                 'notify_orders',
                 'Order ' . $reference . ' cancelled',
                 $refunded > 0
-                    ? 'You cancelled this order. Your online payment will be refunded; the refund is handled manually by the pharmacy.'
+                    ? 'You cancelled this order. ' . money($refunded) . ' will be refunded; the refund is handled manually by the pharmacy.'
                     : 'You cancelled this order. Nothing will be charged.'
             );
 

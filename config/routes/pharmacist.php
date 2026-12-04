@@ -67,6 +67,8 @@ return [
     'POST /orders/{id}/prepare'             => ['PharmacistOrderController', 'startPreparing'],
     'POST /orders/{id}/ready'               => ['PharmacistOrderController', 'markReady'],
     'POST /orders/{id}/handover'            => ['PharmacistOrderController', 'handover'],
+    'POST /orders/{id}/repick'              => ['PharmacistOrderController', 'repick'],
+    'POST /orders/{id}/cancel-packed'       => ['PharmacistOrderController', 'cancelPacked'],
     'GET  /orders/{id}/invoice'             => ['PharmacistOrderController', 'invoice'],
     'GET  /orders/{id}'                     => ['PharmacistOrderController', 'show'],
     'GET  /orders'                          => ['PharmacistOrderController', 'index'],

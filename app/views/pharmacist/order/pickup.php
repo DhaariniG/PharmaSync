@@ -23,6 +23,7 @@
             <div class="pu-info">
                 <a href="<?= e(url('/pharmacist/orders/' . (int) $o['order_id'])) ?>" class="pu-ref"><?= e($o['order_reference']) ?></a>
                 <div><?= e($o['customer_name']) ?> &middot; NIC <?= e(masked_nic($o['customer_nic'] ?? null)) ?><?= $forMember ? ' &middot; for ' . e($o['member_name']) : '' ?> &middot; <?= e($o['customer_phone']) ?></div>
+                <?php if (pickup_label($o) !== null): ?><div class="pu-muted"><strong>Scheduled pickup: <?= e(pickup_label($o)) ?></strong></div><?php endif; ?>
                 <div class="pu-muted">Ready since <?= e(dt($o['updated_at'])) ?> &middot; <?= e(($o['payment_method'] ?? 'No payment') . ' ' . ($o['payment_status'] ?? '')) ?></div>
                 <?php if ($o['payment_status'] === Status::PAYMENT_SUCCESSFUL): ?>
                     <div class="pu-muted"><strong>Paid online, nothing to collect</strong></div>
@@ -30,6 +31,7 @@
             </div>
             <form method="POST" action="<?= e(url('/pharmacist/orders/' . (int) $o['order_id'] . '/handover')) ?>" class="pu-form">
                 <?= csrf_field() ?>
+                <input type="text" name="pickup_code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off" required aria-label="Six-digit collection code" placeholder="6-digit collection code">
                 <input type="text" name="representative" maxlength="100" placeholder="Collected by (if not the customer)">
                 <?php if ($o['payment_method'] !== null && PharmacistOrder::collectsCash($o)): ?>
                     <button type="submit" class="pu-btn">Hand over &middot; take <?= e(money($o['total_amount'])) ?></button>

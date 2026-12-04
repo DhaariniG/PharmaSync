@@ -94,6 +94,7 @@ $conditions = array_filter($flags, fn($f) => $f['type'] === Status::FLAG_CONDITI
             <div class="od-totals">
                 <div><span>Subtotal</span><span><?= e(money($o['subtotal'])) ?></span></div>
                 <div><span>Delivery fee</span><span><?= e(money($o['delivery_fee'])) ?></span></div>
+                <?php if ((float) $o['discount'] > 0): ?><div><span>Promo discount (<?= e($o['promo_code']) ?>)</span><span>- <?= e(money($o['discount'])) ?></span></div><?php endif; ?>
                 <div><span>Tax</span><span><?= e(money($o['tax'])) ?></span></div>
                 <div class="od-total"><span>Total</span><span><?= e(money($o['total_amount'])) ?></span></div>
             </div>
@@ -123,7 +124,8 @@ $conditions = array_filter($flags, fn($f) => $f['type'] === Status::FLAG_CONDITI
             <?php elseif ($status === Status::ORDER_READY_FOR_PICKUP): ?>
                 <form method="POST" action="<?= e(url('/pharmacist/orders/' . $id . '/handover')) ?>" class="od-handover">
                     <?= csrf_field() ?>
-                    <input type="text" name="representative" maxlength="100" placeholder="Collected by (leave empty if the customer)">
+                    <input type="text" name="pickup_code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off" required aria-label="Six-digit collection code" placeholder="6-digit collection code">
+                <input type="text" name="representative" maxlength="100" placeholder="Collected by (leave empty if the customer)">
                     <?php if ($o['payment_method'] !== null && PharmacistOrder::collectsCash($o)): ?>
                         <button type="submit" class="od-btn od-btn-primary"><i data-lucide="hand-coins"></i> Hand over and take <?= e(money($o['total_amount'])) ?> cash</button>
                     <?php else: ?>
@@ -146,6 +148,19 @@ $conditions = array_filter($flags, fn($f) => $f['type'] === Status::FLAG_CONDITI
                     <button type="submit" class="od-btn od-btn-danger"><i data-lucide="x"></i> Reject order</button>
                 </form>
             <?php endif; ?>
+
+            <?php if (in_array($status, PharmacistOrder::RELEASABLE, true)): ?>
+                <!-- Undo the packing: re-pick (e.g. a batch is now too close to expiry) or cancel (e.g. never collected). -->
+                <form method="POST" action="<?= e(url('/pharmacist/orders/' . $id . '/repick')) ?>" class="od-reject">
+                    <?= csrf_field() ?>
+                    <p class="od-muted">Packed medicines still in the pharmacy can be returned. Re-pick sends the order back to Approved; cancel ends it (an online payment becomes a refund for the Admin).</p>
+                    <textarea name="reason" maxlength="<?= (int) PharmacistOrder::NOTES_MAX ?>" required placeholder="Reason (required)"></textarea>
+                    <label class="od-muted"><input type="checkbox" name="damaged" value="1"> The packed medicines are damaged (write them off, do not return them to stock)</label>
+                    <button type="submit" class="od-btn od-btn-light"><i data-lucide="rotate-ccw"></i> Return medicines and re-pick</button>
+                    <button type="submit" class="od-btn od-btn-danger" formaction="<?= e(url('/pharmacist/orders/' . $id . '/cancel-packed')) ?>"
+                            onclick="return confirm('Cancel this packed order?');"><i data-lucide="x"></i> Cancel order</button>
+                </form>
+            <?php endif; ?>
         </div>
     </div>
 
@@ -156,6 +171,8 @@ $conditions = array_filter($flags, fn($f) => $f['type'] === Status::FLAG_CONDITI
             <div class="od-row"><span>For</span><span><?= e(PharmacistOrder::patientLabel($o)) ?></span></div>
             <div class="od-row"><span>NIC</span><span><?= e(masked_nic($o['customer_nic'] ?? null)) ?></span></div>
             <div class="od-row"><span>Phone</span><span><?= e($o['customer_phone']) ?></span></div>
+            <?php if (pickup_label($o) !== null): ?><div class="od-row"><span>Scheduled pickup</span><span><?= e(pickup_label($o)) ?></span></div><?php endif; ?>
+            <?php if (!empty($o['pickup_verified_at'])): ?><p><strong>Collection verified:</strong> <?= e(dt($o['pickup_verified_at'])) ?></p><?php endif; ?>
             <div class="od-row"><span>Type</span><span><?= e($o['delivery_method']) ?></span></div>
             <?php if ($o['delivery_address'] !== null): ?>
                 <div class="od-row"><span>Address</span><span><?= e($o['delivery_address']) ?></span></div>
@@ -193,12 +210,15 @@ $conditions = array_filter($flags, fn($f) => $f['type'] === Status::FLAG_CONDITI
             <?php foreach (PharmacistOrder::refundDueLines($o['payment_notes']) as $refundLine): ?>
                 <p class="od-alert od-alert-warn"><?= e($refundLine) ?></p>
             <?php endforeach; ?>
+            <?php foreach ($paymentIssues as $issue): ?>
+                <p class="od-alert od-alert-warn"><?= e(str_replace('_', ' ', $issue['issue_type']) . ' ' . money($issue['amount']) . ' (' . $issue['status'] . '): ' . $issue['details']) ?></p>
+            <?php endforeach; ?>
         </div>
 
         <?php if ($o['delivery_method'] === Status::METHOD_DELIVERY): ?>
             <div class="card od-card">
                 <h3>Delivery</h3>
-                <div class="od-row"><span>Status</span><span><?= e($o['delivery_status'] ?? 'No delivery record yet') ?></span></div>
+                <div class="od-row"><span>Status</span><span><?= e($o['partner_delivery_status'] ?? 'No delivery record yet') ?></span></div>
                 <div class="od-row"><span>Partner</span><span><?= e($o['partner_name'] ?? 'Not assigned') ?></span></div>
                 <?php foreach ($issues as $issue): ?>
                     <div class="od-alert od-alert-warn od-issue">

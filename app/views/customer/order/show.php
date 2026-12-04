@@ -49,6 +49,7 @@ $o = $order;
       <hr>
       <div class="flex between small mb-1"><span class="muted">Subtotal</span><span><?= e(money($o['subtotal'])) ?></span></div>
       <div class="flex between small mb-1"><span class="muted">Delivery fee</span><span><?= e(money($o['delivery_fee'])) ?></span></div>
+      <?php if ((float) $o['discount'] > 0): ?><div class="flex between small mb-1"><span class="muted">Promo discount (<?= e($o['promo_code']) ?>)</span><span class="text-success">- <?= e(money($o['discount'])) ?></span></div><?php endif; ?>
       <div class="flex between small mb-1"><span class="muted">Tax</span><span><?= e(money($o['tax'])) ?></span></div>
       <div class="flex between bold mt-2"><span>Total</span><span><?= e(money($o['total_amount'])) ?></span></div>
     </div>
@@ -57,15 +58,54 @@ $o = $order;
   <div class="col-lg-4">
     <div class="ps-card p-4 mb-3">
       <h6 class="bold mb-3">Delivery</h6>
+      <?php if (pickup_label($o) !== null): ?><div class="small mb-2"><strong>Scheduled pickup:</strong> <?= e(pickup_label($o)) ?></div><?php endif; ?>
       <?php if ($o['delivery_method'] === Status::METHOD_DELIVERY): ?>
         <div class="small mb-2"><span class="muted">Home delivery to</span><br><?= e($o['delivery_address'] ?? '—') ?></div>
-        <div class="small mb-1"><span class="muted">Delivery status:</span> <?= e($o['delivery_status'] ?? 'Not sent yet') ?></div>
+        <div class="small mb-1"><span class="muted">Delivery status:</span> <?= e($o['partner_delivery_status'] ?? 'Not sent yet') ?></div>
         <div class="small"><span class="muted">Delivery partner:</span> <?= e($o['partner_name'] ?? 'Not assigned yet') ?></div>
+
       <?php else: ?>
         <div class="small"><span class="muted">Store pickup at</span><br><?= e(STORE_NAME) ?>, <?= e(STORE_ADDRESS) ?></div>
       <?php endif; ?>
     </div>
 
+    <?php if (PickupBooking::canReschedule($o)): ?>
+      <div class="ps-card p-4 mb-3">
+        <h6 class="bold mb-2">Reschedule pickup</h6>
+        <form method="POST" action="<?= e(url('/customer/orders/reschedule/' . (int) $o['order_id'])) ?>">
+          <?= csrf_field() ?>
+          <label class="field-label small" for="newPickupSlot">New collection date and time</label>
+          <select class="field" id="newPickupSlot" name="pickup_slot" required>
+            <option value="">Choose another slot</option>
+            <?php foreach ($rescheduleSlots as $slot): ?>
+              <?php if ($slot['value'] === ($o['pickup_date'] . ' ' . substr((string) $o['pickup_time'], 0, 5))) continue; ?>
+              <option value="<?= e($slot['value']) ?>"><?= e($slot['label']) ?></option>
+            <?php endforeach; ?>
+          </select>
+          <p class="small muted mt-2">At least two hours ahead, within the next seven days. The pharmacy will be notified.</p>
+          <button class="btn btn-ps-outline w-100" type="submit">Reschedule pickup</button>
+        </form>
+      </div>
+    <?php endif; ?>
+    <?php if ($o['delivery_method'] === Status::METHOD_PICKUP && $o['status'] === Status::ORDER_READY_FOR_PICKUP): ?>
+      <div class="ps-card p-4 mb-3">
+        <h6 class="bold mb-2">Collection verification</h6>
+        <?php if ($collectionCode !== null): ?>
+          <div class="note note-plain text-center"><strong style="font-size:1.7rem;letter-spacing:.25em;"> <?= e($collectionCode) ?> </strong></div>
+          <p class="small muted">Valid until <?= e(dt($o['pickup_code_expires_at'])) ?>. Show this code and a valid photo ID to the pharmacist. Keep it private until collection.</p>
+          <?php if (!empty($o['pickup_code_locked_until']) && strtotime($o['pickup_code_locked_until']) > time()): ?>
+            <p class="note note-warn small">Verification locked until <?= e(dt($o['pickup_code_locked_until'])) ?> after incorrect attempts.</p>
+          <?php endif; ?>
+        <?php else: ?>
+          <p class="small muted">Generate a collection code if your order predates this feature or the previous code has expired.</p>
+          <form method="POST" action="<?= e(url('/customer/orders/pickup-code/' . (int) $o['order_id'])) ?>">
+            <?= csrf_field() ?><button class="btn btn-ps-primary w-100" type="submit">Generate collection code</button>
+          </form>
+        <?php endif; ?>
+      </div>
+    <?php elseif (!empty($o['pickup_verified_at'])): ?>
+      <div class="note note-plain small mb-3">Collection verified <?= e(dt($o['pickup_verified_at'])) ?>.</div>
+    <?php endif; ?>
     <div class="ps-card p-4 mb-3">
       <h6 class="bold mb-3">Payment</h6>
       <div class="small mb-1"><span class="muted">Method:</span> <?= e(CustomerOrder::paymentMethodLabel($o)) ?></div>
@@ -79,6 +119,10 @@ $o = $order;
       <?php if (!empty($o['payment_notes'])): ?>
         <div class="small muted"><?= e($o['payment_notes']) ?></div>
       <?php endif; ?>
+      <?php foreach ($refunds as $refund): ?>
+        <div class="small mb-1"><span class="muted">Refund <?= e(money($refund['amount'])) ?>:</span>
+          <?= $refund['status'] === Status::PAYMENT_ISSUE_RESOLVED ? 'returned on ' . e(dt($refund['resolved_at'])) : 'being processed by the pharmacy' ?></div>
+      <?php endforeach; ?>
       <?php if (CustomerOrder::canPayOnline($o)): ?>
         <a href="<?= e(url('/customer/payhere/pay/' . (int) $o['order_id'])) ?>" class="btn btn-ps-primary w-100 mt-3">Pay now</a>
       <?php endif; ?>

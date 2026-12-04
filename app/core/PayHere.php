@@ -71,12 +71,23 @@ class PayHere
     /**
      * Demo-only switch (see CustomerPaymentController::returned()): trust
      * the customer's return from PayHere as "paid", because PayHere cannot
-     * reach notify_url on localhost. Needs BOTH flags to be true.
+     * reach notify_url on localhost. Needs BOTH flags to be true AND the
+     * browser to be on this same computer (127.0.0.1 / ::1), which is the
+     * XAMPP demo. On any other machine (a real server, or another device on
+     * the network) only PayHere's signed notify can mark a payment paid,
+     * so a typed-in return URL can never mark an order paid there.
      */
     public static function trustReturnInSandbox(array $config): bool
     {
         return ($config['sandbox'] ?? false) === true
-            && ($config['trust_return_in_sandbox'] ?? false) === true;
+            && ($config['trust_return_in_sandbox'] ?? false) === true
+            && self::isLocalRequest();
+    }
+
+    /** True when the request comes from this computer (loopback address). */
+    public static function isLocalRequest(): bool
+    {
+        return in_array($_SERVER['REMOTE_ADDR'] ?? '', ['127.0.0.1', '::1'], true);
     }
 
     /** 1234.5 -> "1234.50", the exact text PayHere hashes. */

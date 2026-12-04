@@ -241,10 +241,10 @@ class PhysicalSale extends Model
         try {
             $db->beginTransaction();
 
-            $payment = $this->fetchOne(
-                "SELECT payment_status FROM payments WHERE physical_order_id = :order_id",
-                ['order_id' => $orderId]
-            );
+            // Lock the sale and its payment: a second cancel (double click, or
+            // another pharmacist) waits here, then sees Refunded and stops, so
+            // the stock is never returned twice.
+            $payment = $this->lockSalePayment($orderId);
             if ($payment === null) {
                 throw new RuntimeException('That sale was not found.');
             }
@@ -253,7 +253,7 @@ class PhysicalSale extends Model
             }
 
             $items = $this->fetchAll(
-                "SELECT batch_id, quantity FROM physical_order_items WHERE order_id = :order_id",
+                "SELECT batch_id, quantity FROM physical_order_items WHERE order_id = :order_id FOR UPDATE",
                 ['order_id' => $orderId]
             );
 
@@ -294,10 +294,9 @@ class PhysicalSale extends Model
         try {
             $db->beginTransaction();
 
-            $payment = $this->fetchOne(
-                "SELECT payment_status FROM payments WHERE physical_order_id = :order_id",
-                ['order_id' => $orderId]
-            );
+            // Same lock as cancelSale(): two edits (or an edit and a cancel)
+            // run one after the other, each from the quantities saved by the last.
+            $payment = $this->lockSalePayment($orderId);
             if ($payment === null) {
                 throw new RuntimeException('That sale was not found.');
             }
@@ -309,7 +308,8 @@ class PhysicalSale extends Model
                 $item = $this->fetchOne(
                     "SELECT item_id, batch_id, quantity, unit_price
                        FROM physical_order_items
-                      WHERE item_id = :item_id AND order_id = :order_id",
+                      WHERE item_id = :item_id AND order_id = :order_id
+                        FOR UPDATE",
                     ['item_id' => $itemId, 'order_id' => $orderId]
                 );
                 if ($item === null) {
@@ -411,6 +411,22 @@ class PhysicalSale extends Model
         );
 
         return $done > 0;
+    }
+
+    /** Lock the sale row, then its payment row, and return the payment (or null). */
+    private function lockSalePayment(int $orderId): ?array
+    {
+        $sale = $this->fetchOne(
+            'SELECT order_id FROM physical_orders WHERE order_id = :order_id FOR UPDATE',
+            ['order_id' => $orderId]
+        );
+        if ($sale === null) {
+            return null;
+        }
+        return $this->fetchOne(
+            'SELECT payment_id, payment_status FROM payments WHERE physical_order_id = :order_id FOR UPDATE',
+            ['order_id' => $orderId]
+        );
     }
 
     private function returnStock(int $batchId, int $qty): void

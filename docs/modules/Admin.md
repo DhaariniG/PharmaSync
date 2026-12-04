@@ -68,6 +68,7 @@ browser -> public/index.php -> app/core/Router.php (config/routes/admin.php)
 | Expiry | GET `/reports/expiry` (+ `/csv`) | Report::expiry / expiryCsv | InventoryReport (reused), SystemSetting | stock_batches |
 | User activity | GET `/reports/user-activity` (+ `/csv`) | Report::userActivity / ...Csv | AdminReport | audit_log, users |
 | Delivery report | GET `/reports/delivery` (+ `/csv`) | Report::delivery / deliveryCsv | AdminReport | deliveries, users |
+| Payment issues (029) | GET `/payment-issues`, POST `/payment-issues/resolve` | PaymentIssue::index / resolve | PaymentIssue, AuditLog | payment_issues, online_orders, users, audit_log |
 | Settings | GET/POST `/settings` | Settings::index / update | SystemSetting | system_settings, audit_log |
 | My Profile | GET/POST `/profile`, POST `/profile/password` | Profile::index / update / changePassword | User (shared) | users, audit_log |
 | Feedback & Complaints | GET `/feedback`, POST `/feedback/resolve` | Feedback::index / resolve | AdminFeedback | feedback, users, online_orders, audit_log |
@@ -107,9 +108,16 @@ A Delivery Partner holding a delivery in Assigned, Accepted or In_transit cannot
 be deactivated (`AdminDelivery::countActiveForPartner()`); the account page links
 to those deliveries on the Deliveries list ("Active" filter).
 
-**Refund due.** The Payments panel on the order detail shows any "Refund due"
-line a Pharmacist's reduction wrote in `payments.notes`. The Admin returns the
-money by hand: nothing in the project moves money.
+**Payment issues (migration 029).** Every amount the pharmacy must settle by
+hand is a `payment_issues` row: refunds due (cancel/reject/reduction after an
+online payment, a PayHere payment for a closed order, a second PayHere
+charge, extra paid during a reduction, COD overpayment) and COD shortfalls.
+Admin > Payment Issues lists them (Open first) and "Mark resolved" needs a
+note saying what was done; it is a conditional UPDATE (`WHERE status =
+'Open'`), so two Admins cannot both resolve one, and it is audit logged. The
+order detail shows the issues of that order. Older "Refund due" lines in
+`payments.notes` (before 029) are still shown. Nothing in the project moves
+money.
 
 **Purchase order approval.** The Inventory Manager raises a PO (`Pending`).
 The Admin approves it or rejects it with a required reason, in **one

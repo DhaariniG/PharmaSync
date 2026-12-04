@@ -76,6 +76,7 @@ require __DIR__ . '/../partials/layout_top.php';
                 <div class="detail-row"><span class="k">Items</span><span class="v"><?= money($itemsTotal) ?></span></div>
                 <div class="detail-row"><span class="k">Subtotal (order)</span><span class="v"><?= money($order['subtotal']) ?></span></div>
                 <div class="detail-row"><span class="k">Delivery fee</span><span class="v"><?= money($order['delivery_fee']) ?></span></div>
+                <?php if ((float) $order['discount'] > 0): ?><div class="detail-row"><span class="k">Promo discount (<?= e($order['promo_code']) ?>)</span><span class="v">- <?= e(money($order['discount'])) ?></span></div><?php endif; ?>
                 <div class="detail-row"><span class="k">Tax</span><span class="v"><?= money($order['tax']) ?></span></div>
                 <div class="detail-row grand"><span class="k">Total</span><span class="v"><?= money($order['total_amount']) ?></span></div>
             </div>
@@ -117,6 +118,10 @@ require __DIR__ . '/../partials/layout_top.php';
                     <p class="refund-due"><b><?= e($refundLine) ?></b></p>
                 <?php endforeach; ?>
             <?php endforeach; ?>
+            <?php foreach ($paymentIssues as $issue): ?>
+                <p class="refund-due"><b><?= e(str_replace('_', ' ', $issue['issue_type']) . ' ' . money($issue['amount']) . ' (' . $issue['status'] . ')') ?></b>
+                    <?= e($issue['details']) ?> <a href="<?= url('/admin/payment-issues') ?>">Payment Issues</a></p>
+            <?php endforeach; ?>
         </section>
     </div>
 
@@ -149,6 +154,8 @@ require __DIR__ . '/../partials/layout_top.php';
             <div class="panel-header"><h2><i data-lucide="truck"></i> Delivery</h2></div>
             <div class="detail-section">
                 <?php if ($order['delivery_method'] !== Status::METHOD_DELIVERY): ?>
+                    <?php if (pickup_label($order) !== null): ?><p><strong>Scheduled pickup:</strong> <?= e(pickup_label($order)) ?></p><?php endif; ?>
+                    <?php if (!empty($order['pickup_verified_at'])): ?><p><strong>Collection verified:</strong> <?= e(dt($order['pickup_verified_at'])) ?></p><?php endif; ?>
                     <p class="muted-note">Pickup order: collected at the pharmacy, no delivery.</p>
                 <?php else: ?>
                     <div class="detail-row"><span class="k">Address</span><span class="v"><?= e($order['delivery_address'] ?? '-') ?></span></div>

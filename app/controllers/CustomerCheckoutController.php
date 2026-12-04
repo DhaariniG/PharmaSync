@@ -63,6 +63,7 @@ class CustomerCheckoutController extends Controller
         $usable = $plan['prescriptions'] ?? [];
 
         $this->render('checkout.index', [
+            'pickupSlots'    => (new PickupBooking())->slots(),
             'lines'          => $lines,
             'totals'         => $cart->totals($customerId),
             'problems'       => $cart->problems($customerId),
@@ -120,6 +121,7 @@ class CustomerCheckoutController extends Controller
             'address_id'      => (string) $this->input('address_id', ''),
             'prescription_id' => (string) $this->input('prescription_id', ''),
             'payment_method'  => (string) $this->input('payment_method', ''),
+            'pickup_slot'     => (string) $this->input('pickup_slot', ''),
         ]);
 
         // Who the order is for: one of THIS customer's family members.
@@ -164,6 +166,7 @@ class CustomerCheckoutController extends Controller
             $orderId = (new CustomerOrder())->place($customerId, [
                 'member_id'       => $memberId,
                 'method'          => $method,
+                'pickup_slot'     => (string) $this->input('pickup_slot', ''),
                 'address'         => $addressText,
                 'prescription_id' => (int) $this->input('prescription_id', 0),
                 'payment_method'  => $paymentMethod,

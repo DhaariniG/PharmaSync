@@ -229,6 +229,7 @@ class AdminDelivery extends Model
                JOIN users c ON c.user_id = o.customer_id
           LEFT JOIN users p ON p.user_id = d.delivery_agent_id
               WHERE d.status IN (:pending, :failed, :assigned, :accepted)
+                AND o.status = \'Ready_for_dispatch\'
               ORDER BY d.status IN (:assigned2, :accepted2), d.created_at, d.delivery_id',
             [
                 'pending'   => Status::DELIVERY_PENDING,
@@ -341,6 +342,11 @@ class AdminDelivery extends Model
             if (in_array($delivery['order_status'], self::CLOSED_ORDER_STATUSES, true)) {
                 throw new RuntimeException('Order ' . $reference . ' is ' . $delivery['order_status']
                     . ', so its delivery cannot be assigned.');
+            }
+
+            // Only a packed order waiting for dispatch can get a partner.
+            if ($delivery['order_status'] !== Status::ORDER_READY_FOR_DISPATCH) {
+                throw new RuntimeException('Order ' . $reference . ' is not Ready for dispatch, so its delivery cannot be assigned.');
             }
 
             $partner = $this->fetchOne(

@@ -33,6 +33,7 @@ class CustomerPrescriptionController extends Controller
         $page  = min(max(1, (int) $this->input('page', 1)), $pages);
 
         $this->render('prescription.index', [
+            'expiringPrescriptions' => $model->expiringSoon($customerId),
             'prescriptions' => $model->listForCustomer($customerId, CustomerPrescription::PER_PAGE, ($page - 1) * CustomerPrescription::PER_PAGE),
             'page'          => $page,
             'pages'         => $pages,

@@ -39,6 +39,7 @@ $o = $order;
         <tr><th>Customer</th><td><?= e(Session::name() ?? '') ?></td></tr>
         <tr><th>For</th><td><?= e(CustomerOrder::whoFor($o)) ?></td></tr>
         <tr><th>Received by</th><td><?= e($o['delivery_method'] === Status::METHOD_DELIVERY ? 'Home delivery: ' . ($o['delivery_address'] ?? '') : 'Store pickup') ?></td></tr>
+        <?php if (pickup_label($o) !== null): ?><tr><th>Scheduled pickup</th><td><?= e(pickup_label($o)) ?></td></tr><?php endif; ?>
         <tr><th>Order status</th><td><?= e(CustomerOrder::label($o['status'])) ?></td></tr>
         <tr><th>Payment</th><td><?= e(CustomerOrder::paymentMethodLabel($o)) ?> &middot; <?= e(CustomerOrder::paymentLabel($o['payment_status'], $o['payment_method'])) ?></td></tr>
         <?php if (!empty($o['transaction_reference'])): ?>
@@ -69,6 +70,7 @@ $o = $order;
         <tfoot>
             <tr><td colspan="3">Subtotal</td><td class="num"><?= e(money($o['subtotal'])) ?></td></tr>
             <tr><td colspan="3">Delivery fee</td><td class="num"><?= e(money($o['delivery_fee'])) ?></td></tr>
+            <?php if ((float) $o['discount'] > 0): ?><tr><td colspan="3">Promo discount (<?= e($o['promo_code']) ?>)</td><td class="num">- <?= e(money($o['discount'])) ?></td></tr><?php endif; ?>
             <tr><td colspan="3">Tax</td><td class="num"><?= e(money($o['tax'])) ?></td></tr>
             <tr class="total"><td colspan="3">Total</td><td class="num"><?= e(money($o['total_amount'])) ?></td></tr>
         </tfoot>

@@ -64,6 +64,14 @@ class CustomerPrescription extends Model
      * Reading (always scoped to the customer)
      * ================================================================== */
 
+    public function expiringSoon(int $customerId): array
+    {
+        return $this->fetchAll(self::SELECT_SQL . ' WHERE p.customer_id = :customer AND p.status = :approved
+            AND p.valid_until > :now AND p.valid_until <= :cutoff ORDER BY p.valid_until',
+            ['customer' => $customerId, 'approved' => Status::RX_APPROVED, 'now' => date('Y-m-d H:i:s'),
+             'cutoff' => date('Y-m-d H:i:s', time() + 72 * 3600)]);
+    }
+
     /** One page of the customer's prescriptions, newest first. */
     public function listForCustomer(int $customerId, int $limit, int $offset): array
     {

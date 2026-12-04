@@ -332,3 +332,41 @@ if (!function_exists('status_badge')) {
         return '<span class="ui-badge ui-badge-' . $tone . '">' . e($text) . '</span>';
     }
 }
+
+if (!function_exists('pickup_slots')) {
+    // Pickup slots for the next few days. Sundays are shorter (store closes at
+    // 5 PM) and same-day slots less than the prep time away are skipped.
+    // Each slot: ['value' => 'Y-m-d H:i', 'label' => 'Mon, 21 Jul — 11:00 AM'].
+    function pickup_slots(int $days = 7): array
+    {
+        $slots   = [];
+        $prepEnd = time() + STORE_PICKUP_PREP_HOURS * 3600;
+
+        for ($i = 0; $i < $days; $i++) {
+            $day   = strtotime("+$i day");
+            $date  = date('Y-m-d', $day);
+            $hours = date('w', $day) == 0 ? STORE_PICKUP_HOURS_SUN : STORE_PICKUP_HOURS;
+
+            foreach ($hours as $h) {
+                $start = strtotime("$date " . sprintf('%02d:00', $h));
+                if ($start < $prepEnd) {
+                    continue;
+                }
+                $slots[] = [
+                    'value' => date('Y-m-d H:i', $start),
+                    'label' => date('D, j M', $start) . ' — ' . date('g:i A', $start),
+                ];
+            }
+        }
+        return $slots;
+    }
+}
+
+// A saved slot is a requested collection time, not a guarantee of readiness.
+function pickup_label(array $order): ?string
+{
+    if (empty($order['pickup_date']) || empty($order['pickup_time'])) {
+        return null;
+    }
+    return dt($order['pickup_date'] . ' ' . $order['pickup_time']);
+}

@@ -94,9 +94,13 @@ optional. Both go into `deliveries.notes` ("Received by: ...",
   different (compared in cents), a discrepancy note is required and is
   saved in `deliveries.notes` ("COD discrepancy: collected Rs. 80.00,
   order total Rs. 87.72. ...");
-- the payment becomes `Successful` with the amount, `collected_by` = the
-  partner and `collected_at` = now; the delivery gets
-  `is_payment_collected = 1` and `payment_amount`.
+- the amount must be more than 0 (no cash = do not hand over the parcel;
+  report an issue instead);
+- the payment becomes `Successful` with the cash really collected,
+  `collected_by` = the partner and `collected_at` = now; the delivery gets
+  `is_payment_collected = 1` and `payment_amount`;
+- a difference opens a `payment_issues` row for the Admin (migration 029):
+  less cash = `Cod_shortfall`, more cash = `Refund_due`.
 A Card / PayHere order shows "Nothing to collect".
 
 **Report issue.** From Assigned, Accepted or In_transit. Type (one of the
@@ -107,6 +111,11 @@ delivery `Failed` with `issue_description`, the order back from
 and notifications for the customer, every Pharmacist and every Admin
 (`sendToRole`). The Pharmacist sees the issue on the order details; the
 Admin sees it on the delivery details and re-assigns the Failed delivery.
+`Package_damaged` is different (migration 029): the damaged medicines are
+written off (`InventoryBatch::releaseOrderAllocation(..., damaged: true)`),
+and the order goes back to `Approved` so the Pharmacist packs fresh stock
+before it can be assigned again. A delivery the pharmacy cancelled shows as
+`Cancelled` in History and cannot be accepted.
 
 **Only my own data.** Every query in `DeliveryPartnerDelivery` has
 `delivery_agent_id = :partner` with the id from the session. Another

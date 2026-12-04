@@ -28,14 +28,29 @@ class CustomerCartController extends Controller
         $totals     = $cart->totals($customerId);
 
         $this->render('cart.index', [
+            'offers'     => (new PromoCode())->availableOffers(),
             'lines'      => $lines,
             'subtotal'   => $totals['subtotal'],
             'tax'        => $totals['tax'],
+            'discount'   => $totals['discount'],
+            'promoCode'  => $totals['promo_code'],
+            'invalidPromo' => $totals['invalid_promo'],
             'cartTotal'  => $totals['total'],
             'hasRxItem'  => $cart->hasRxItem($customerId),
             // [medicine_id => usable prescription that covers it, or null]
             'rxCoverage' => (new CustomerPrescription())->cartCoverage($customerId, $cart->rxLines($customerId)),
         ]);
+    }
+
+    public function applyPromo(): void
+    {
+        $this->verifyCsrf();
+        $this->requireRole(Status::ROLE_CUSTOMER);
+        $code = strtoupper(trim((string) $this->input('promo_code', '')));
+        $error = (new CustomerCart())->applyPromo((int) Session::id(), $code);
+        $this->flash($error === null ? 'success' : 'error',
+            $error ?? ($code === '' ? 'Promo code removed.' : 'Promo code applied.'));
+        $this->redirect('/customer/cart');
     }
 
     public function add(): void

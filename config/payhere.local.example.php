@@ -21,6 +21,8 @@ return [
 
     // DEMO ONLY. PayHere cannot call notify_url on localhost, so when this is
     // true (and sandbox is true) a payment is marked paid when the customer
-    // comes back from PayHere. Must be false on a real, public server.
+    // comes back from PayHere. It only works for a browser on the same
+    // computer as XAMPP (127.0.0.1); everywhere else it is ignored and only
+    // PayHere's signed notify counts. Set it to false on a real server.
     'trust_return_in_sandbox' => true,
 ];

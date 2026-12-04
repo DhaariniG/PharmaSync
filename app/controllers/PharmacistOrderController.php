@@ -66,6 +66,7 @@ class PharmacistOrderController extends PharmacistBaseController
             'flags'           => (new PharmacistPrescription())->healthFlags($order),
             'rxLines'         => $model->prescriptionLines($order['prescription_id'] === null ? null : (int) $order['prescription_id']),
             'issues'          => $model->deliveryIssues($order['delivery_id'] === null ? null : (int) $order['delivery_id']),
+            'paymentIssues'   => (new PaymentIssue())->forOrder((int) $order['order_id']),
             'page_title'      => 'Order ' . $order['order_reference'],
             'active_page'     => 'orders',
             'page_css'        => 'orderDetails.css',
@@ -226,7 +227,7 @@ class PharmacistOrderController extends PharmacistBaseController
         $representative = mb_substr($this->text('representative'), 0, 100);
 
         try {
-            $result = (new PharmacistOrder())->handover((int) $order['order_id'], (int) Session::id(), $representative);
+            $result = (new PharmacistOrder())->handover((int) $order['order_id'], (int) Session::id(), $representative, $this->text('pickup_code'));
         } catch (RuntimeException $e) {
             $this->flash('error', $e->getMessage());
             $this->redirect('/pharmacist/pickup');
@@ -250,6 +251,52 @@ class PharmacistOrderController extends PharmacistBaseController
     /* ------------------------------------------------------------------ */
 
     /** A paid order's payment does not change: a refund is flagged instead. */
+    /**
+     * POST /pharmacist/orders/{id}/repick (reason, damaged)
+     * Undo the packing of an order still in the pharmacy and send it back
+     * to Approved, so "Start preparing" picks fresh batches. Used when a
+     * handover or dispatch was blocked by the shelf-life check, or the pack
+     * is damaged ("damaged" ticked = the medicines are written off).
+     */
+    public function repick($id): void
+    {
+        $this->requireRole(Status::ROLE_PHARMACIST);
+        $this->verifyCsrf();
+
+        $order   = $this->findOr404(new PharmacistOrder(), $id);
+        $reason  = $this->text('reason');
+        $damaged = $this->text('damaged') === '1';
+        $this->run($order, function () use ($order, $reason, $damaged) {
+            $result = (new PharmacistOrder())->repick((int) $order['order_id'], (int) Session::id(), $damaged, $reason);
+            $this->audit(Status::ACTION_UPDATE, 'Re-pick of ' . $order['order_reference'] . ' (' . $result['units']
+                . ' units ' . ($damaged ? 'written off' : 'returned to stock') . '): ' . $reason);
+            return 'The packed medicines were ' . ($damaged ? 'written off' : 'returned to stock')
+                . '. The order is Approved again: press "Start preparing" to pick fresh stock.';
+        });
+    }
+
+    /**
+     * POST /pharmacist/orders/{id}/cancel-packed (reason, damaged)
+     * Cancel a packed order that is still in the pharmacy (e.g. the
+     * customer never collected it). Stock is released, the payment settled.
+     */
+    public function cancelPacked($id): void
+    {
+        $this->requireRole(Status::ROLE_PHARMACIST);
+        $this->verifyCsrf();
+
+        $order   = $this->findOr404(new PharmacistOrder(), $id);
+        $reason  = $this->text('reason');
+        $damaged = $this->text('damaged') === '1';
+        $this->run($order, function () use ($order, $reason, $damaged) {
+            $result = (new PharmacistOrder())->cancelPacked((int) $order['order_id'], (int) Session::id(), $damaged, $reason);
+            $this->audit(Status::ACTION_UPDATE, 'Cancelled packed order ' . $order['order_reference'] . ' (' . $result['units']
+                . ' units ' . ($damaged ? 'written off' : 'returned to stock') . '): ' . $reason);
+            return 'Order cancelled. The medicines were ' . ($damaged ? 'written off' : 'returned to stock') . '.'
+                . ($result['refunded'] > 0 ? ' A refund of ' . money($result['refunded']) . ' is now on Admin > Payment Issues.' : '');
+        });
+    }
+
     private function lineChangedMessage(array $order, string $text): string
     {
         if ($order['payment_status'] === Status::PAYMENT_SUCCESSFUL) {

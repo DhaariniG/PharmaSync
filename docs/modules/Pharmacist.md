@@ -150,6 +150,24 @@ it becomes `Prepared`.
 touched: the screen says "Paid online, nothing to collect" and the audit row
 says "Order handed over (paid online)". If someone else collects it, their name
 is added to `online_orders.notes` ("Collected by: ...").
+Before the code is checked, the packed batches are re-checked exactly as at
+a delivery dispatch (`InventoryBatch::requireDispatchStock($id, 'Handover')`):
+still within the minimum shelf life and matching the stock ledger. If not,
+handover is refused and no code attempt is used.
+
+**Return packed medicines (migration 029).** For `Preparing`,
+`Ready_for_pickup` or `Ready_for_dispatch` (not when the parcel is In
+transit), with a required reason:
+- **Return medicines and re-pick** (`repick()`): the allocation is released
+  (`InventoryBatch::releaseOrderAllocation()`: a `Return` row per line for the
+  order, stock back on the batch, or written off with an `Adjustment` row when
+  "damaged" is ticked), the collection code is cleared, an unstarted delivery
+  goes back to `Pending` without a partner, a `Prepared` prescription goes
+  back to `Approved`, and the order is `Approved`: press Start preparing again.
+- **Cancel order** (`cancelPacked()`): the same release, then `Cancelled`; an
+  unstarted delivery becomes `Cancelled` (kept in the partner's history) and
+  the payment is settled by `PaymentIssue::settleCancelledOrder()` (Pending ->
+  Failed; paid online -> Refunded + a Refund_due issue for the Admin).
 
 **POS counter sale.** The pharmacist chooses medicines; the server chooses the
 batches, earliest expiry first, with the same FEFO code as online preparing, so
@@ -186,10 +204,10 @@ unread count on every page.
 | Start preparing | `PharmacistOrder::startPreparing()` | the order row, then every sellable batch of each medicine `FOR UPDATE` |
 | Reduce / remove line | `reduceLine()` / `removeLine()` | the order row |
 | Mark ready | `markReady()` | the order row |
-| Handover | `handover()` | the order row |
+| Handover | `handover()` | the order row, then the packed lines and batches |
+| Re-pick / cancel packed | `repick()` / `cancelPacked()` | the order row, then the packed lines and batches |
 | POS sale | `PhysicalSale::createSale()` | every sellable batch of each medicine `FOR UPDATE` |
-| POS edit (raising a quantity) | `PhysicalSale::updateQuantities()` | that batch `FOR UPDATE` |
-| POS cancel | `PhysicalSale::cancelSale()` | none |
+| POS edit / cancel | `PhysicalSale::updateQuantities()` / `cancelSale()` | the sale row, then its payment and item rows `FOR UPDATE` (029 fix: a double cancel used to return stock twice) |
 
 **Why two "Start preparing" clicks can never take stock twice.** Both
 requests begin a transaction and ask for the order row `FOR UPDATE`. MySQL

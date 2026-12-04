@@ -163,7 +163,7 @@ Linux / macOS:
 mysql -u root -e "CREATE DATABASE IF NOT EXISTS pharmasync CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
 ```
 
-### Step 5. Import the migrations 001 to 022, in this order
+### Step 5. Import the migrations 001 to 029, in this order
 
 `001_schema`, `001a_seed_demo_users`, `002_add_cart_tables`,
 `003_add_customer_profile_tables`, `004_link_prescriptions_to_family_members`,
@@ -174,7 +174,9 @@ mysql -u root -e "CREATE DATABASE IF NOT EXISTS pharmasync CHARACTER SET utf8mb4
 `014_deliveries_nullable_partner`, `015_prescription_customer_notes`,
 `016_payment_notes`, `017_min_shelf_life_setting`, `018_notification_link`,
 `019_nic_users_columns`, `020_otp_codes_and_sms_outbox`,
-`021_counter_prescriptions`, `022_walk_in_customer`.
+`021_counter_prescriptions`, `022_walk_in_customer`, `023_promotions_and_pickup`,
+`024_promo_management`, `025_customer_pickup_enhancements`, `026_delivery_preferences`, `027_delivery_proposal_approval`,
+`028_remove_delivery_scheduling`, `029_order_payment_safety`.
 
 The loops below stop at the first file that fails and print its name.
 
@@ -190,7 +192,7 @@ $files = '001_schema', '001a_seed_demo_users', '002_add_cart_tables',
          '013_system_settings', '014_deliveries_nullable_partner',
          '015_prescription_customer_notes', '016_payment_notes',
          '017_min_shelf_life_setting', '018_notification_link', '019_nic_users_columns',
-         '020_otp_codes_and_sms_outbox', '021_counter_prescriptions', '022_walk_in_customer'
+         '020_otp_codes_and_sms_outbox', '021_counter_prescriptions', '022_walk_in_customer', '023_promotions_and_pickup', '024_promo_management', '025_customer_pickup_enhancements', '026_delivery_preferences', '027_delivery_proposal_approval', '028_remove_delivery_scheduling', '029_order_payment_safety'
 foreach ($f in $files) {
     & $mysql -u root --abort-source-on-error -e "source $f.sql"
     if ($LASTEXITCODE -ne 0) { Write-Host "STOPPED: $f.sql failed"; break }
@@ -209,14 +211,14 @@ for f in 001_schema 001a_seed_demo_users 002_add_cart_tables \
          013_system_settings 014_deliveries_nullable_partner \
          015_prescription_customer_notes 016_payment_notes \
          017_min_shelf_life_setting 018_notification_link 019_nic_users_columns \
-         020_otp_codes_and_sms_outbox 021_counter_prescriptions 022_walk_in_customer
+         020_otp_codes_and_sms_outbox 021_counter_prescriptions 022_walk_in_customer 023_promotions_and_pickup 024_promo_management 025_customer_pickup_enhancements 026_delivery_preferences 027_delivery_proposal_approval 028_remove_delivery_scheduling 029_order_payment_safety
 do
     mysql -u root < "$f.sql" || { echo "STOPPED: $f.sql failed"; break; }
     echo "ok  $f.sql"
 done
 cd ..
 ```
-You should see 23 `ok` lines. 019-022 (the NIC login change) are safe to
+You should see 29 `ok` lines. 019-022 (the NIC login change) are safe to
 run twice.
 
 ### Step 6. Give every user a NIC (one-time backfill)
@@ -334,3 +336,50 @@ SQL in models with prepared statements, views only print through `e()`,
 every form has `csrf_field()`, status words come from `app/core/Status.php`,
 soft delete only (Inactive), and every schema change is a NEW numbered file
 in `database/`. Details: `CLAUDE.md`.
+
+## Promo codes and scheduled pickup (migrations 023–024)
+
+Existing installations: back up the database. Import any missing migrations 023 through 029 in sequence (028 needs 026 and 027 first; it removes what they added). Do not rerun the initial schema or demo data. Fresh installations: apply migrations in the order above.
+
+- Admin → Promo Codes: create, edit discount/date/limit/activation settings, activate/deactivate, delete (permanently retire) and inspect usage history. All writes require the Admin role and CSRF protection; changes are recorded in the Order audit module.
+- Dates are optional and inclusive in Asia/Colombo time. Usage limits are optional and apply globally to all customers; each successfully placed order consumes one use, including orders later cancelled, rejected or left unpaid. Applying a code to a cart does not reserve a use. Checkout locks and revalidates the promotion in its transaction. A failed transaction does not consume a use.
+- Existing usage is backfilled from order snapshots. Deletion is soft, code text cannot be renamed or reused, and old orders retain their discounts. Usage history includes order status and the current recorded order discount after any pharmacist adjustments, not necessarily paid revenue.
+- Enter `HEALTH30` in the cart for 30% off the medicine subtotal before tax. Codes are stored in `promo_codes`; the applied code is stored on the customer's cart and snapshotted on the order. Adjusting quantities preserves the order's original percentage. No delivery fee is added.
+- Select store pickup and choose a **mandatory** date/time at checkout. Slots cover today and the next six days, 9 AM–7 PM Mon–Sat and 9 AM–4 PM Sunday, with two hours of lead time (Asia/Colombo). A slot is a requested pickup time; staff still review and prepare orders through the original workflow. No automatic recurring orders or new order statuses. Pickup slots have no capacity limit.
+- Old orders retain their existing prices and have no scheduled pickup.
+- Run `php tests/promo_pickup_test.php` for a database-free check of the pricing, promo validation, and pickup-slot logic.
+
+## Customer and pickup enhancements (migration 025)
+
+After backing up your database, import `database/025_customer_pickup_enhancements.sql` once you have applied 024. Do not reimport the base schema. If you rerun 025, rerun 028 afterwards (025 would bring the removed capacity setting back). It adds collection-verification fields to `online_orders`; its original capacity setting and booking index are removed by migration 026. Existing records are retained.
+
+- **Available offers:** signed-in customers see all currently available promo codes on Dashboard and Cart; apply directly from Cart. Inactive, scheduled, expired, deleted or exhausted codes are hidden. Existing checkout validation remains authoritative.
+- **Prescription expiry warnings:** Dashboard and My Prescriptions show approved prescriptions expiring within 72 hours. This is an on-screen warning, not a background notification or an extension of validity.
+- **Reschedule pickup:** My Orders > order details allows owners of pending-review, approved, preparing or ready-for-pickup orders to choose another slot. The same seven-day window and two-hour lead time apply. Pharmacists receive an in-app notification. No delivery or terminal orders can be rescheduled. Existing legacy pickup orders can also choose a valid slot if still active.
+- **Collection verification:** When staff mark a pickup order ready, a six-digit collection code becomes visible only to its owner on My Orders > order details. Older ready orders and expired codes have a Generate collection code button. Codes expire seven days after the later of readiness and scheduled collection; valid codes may be extended on rescheduling. Five incorrect attempts lock verification for 15 minutes. Staff must verify the code and check the customer's photo ID before handing over. Successful collection invalidates the code and records `pickup_verified_at`. The code is never written to order notes, audit logs or notifications. Home delivery does not require a collection code.
+- **Local key:** `storage/pickup-code.key` is generated automatically on first use and is ignored by Git. PHP/Apache must be able to write in `storage/`, which is outside public/ and denied by `.htaccess`. Keep this key private and preserve it together with database and prescription backups when updating the project. If lost, previously generated codes will need regeneration by their owners. Never commit or distribute this key.
+- Store pickup scheduling remains **mandatory**.
+
+### Verification before demo
+
+Run `php tests/promo_pickup_test.php` and `php tests/pickup_enhancements_test.php` for database-free checks. For live testing, see `docs/PICKUP_ENHANCEMENTS_TEST_PLAN.md`.
+
+## Scheduled home delivery removed (migration 028)
+
+Migrations 026 and 027 added a preferred delivery date/time window and pharmacist rescheduling proposals. That feature has been removed: home delivery is always "as soon as possible" again, exactly as before 026. Back up the database, then apply `database/028_remove_delivery_scheduling.sql` after 027. It drops the ten scheduling columns and their indexes from `online_orders` (orders, payments and deliveries are kept) and clears the old pickup-capacity setting/index again. The checkout, My Orders, Pharmacist dashboard/order pages, Admin assignment and Delivery Partner steps no longer read or show any delivery preference, and `tools/expire_delivery_proposals.php` and its scheduled task are gone (delete the Windows Task Scheduler / cron entry if you created one). Store pickup scheduling is unchanged.
+
+## Order and payment safety (migration 029)
+
+Apply `database/029_order_payment_safety.sql` after 028. It adds two tables and one ENUM value; no existing row changes.
+
+- **Packed stock is checked at pickup too.** Handover runs the same check as a delivery dispatch: every packed batch must still meet the minimum shelf life and match the stock ledger. A customer cannot reschedule a packed pickup beyond the day its medicines are still safe to hand over.
+- **Return packed medicines.** On a packed order still in the pharmacy (Preparing, Ready for pickup, Ready for dispatch) the Pharmacist can **Return medicines and re-pick** (back to Approved, then Start preparing again) or **Cancel order** (e.g. never collected). Stock goes back to its batch with a `Return` ledger row, or is written off when "damaged" is ticked. An online payment becomes a refund to settle (below). A delivery not yet on the road is reset (re-pick) or marked `Cancelled` (cancel).
+- **Damaged parcels are never re-sent.** When a Delivery Partner reports `Package damaged`, the pack is written off and the order goes back to Approved for a fresh FEFO pick.
+- **No stray delivery records.** If an order that went back to Approved (re-pick or damaged parcel) is then cancelled by the customer or rejected by the Pharmacist, its delivery record is marked `Cancelled`, so it no longer counts as an open delivery.
+- **Admin > Payment Issues.** Money the pharmacy must settle by hand is now a row instead of a note: refunds owed after a cancel/reject/reduction, a PayHere payment that arrived for a cancelled order, a second PayHere charge, the extra paid when the pharmacist reduced the order during payment, and cash-on-delivery differences. The Admin marks each one resolved with a note (e.g. the bank reference). PayHere money is never thrown away any more; the same PayHere message twice is recorded once. Chargebacks notify every Admin.
+- **Cash on Delivery** must be more than 0; a shortfall or overpayment opens a payment issue instead of only a note.
+- **Counter sales**: cancelling or editing a sale locks it, so a double click can no longer return the stock twice.
+- **Login**: 5 wrong passwords for an account (or 20 from one computer) within 15 minutes pause logging in for 15 minutes. The message is the same for every failed login.
+- **Settings**: `DB_*`, `APP_ENV` and `BASE_URL` can now be set in `config/local.php` (see `config/local.example.php`). Use `APP_ENV = 'prod'` and a non-root database user on any server other people can reach. The PayHere sandbox "trust the return page" demo switch now only works for a browser on the same computer as XAMPP.
+
+Run `php tests/order_safety_test.php` for the database-free checks of 028/029.

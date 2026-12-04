@@ -26,7 +26,8 @@ Built from these files, in this order:
 `015_prescription_customer_notes.sql`, `016_payment_notes.sql`,
 `017_min_shelf_life_setting.sql`, `018_notification_link.sql`,
 `019_nic_users_columns.sql`, `020_otp_codes_and_sms_outbox.sql`,
-`021_counter_prescriptions.sql`, `022_walk_in_customer.sql`.
+`021_counter_prescriptions.sql`, `022_walk_in_customer.sql`, then 023 to 029
+(see "Migrations 023-029" at the end of this file).
 
 After the migrations, give every existing user a NIC (one-time, safe to run
 twice): `C:\xampp\php\php.exe database\backfill_nic.php`.
@@ -128,6 +129,14 @@ linked to it. It is not a demo account.
   assigns a partner: delivery `Assigned`, `assigned_at = NOW()`
   -> `Accepted` -> `In_transit` (order `Dispatched`) -> `Delivered` (order
   `Delivered`). Pickup: `Preparing` -> `Ready_for_pickup` -> `Completed`.
+  Home delivery is always "as soon as possible": the scheduled-delivery
+  columns of 026/027 were dropped by 028.
+- **Undoing a pack (029).** A packed order still in the pharmacy can be
+  re-picked (back to `Approved`) or cancelled by the Pharmacist. Each
+  released unit gets a `Return` row for the order; a damaged pack also gets
+  an `Adjustment` row of the same size (written off, batch unchanged). A
+  delivery reported `Package_damaged` does the same and the order goes back
+  to `Approved`.
 - **Prescription files:** `prescriptions.image_path` holds only the file
   name (e.g. `rx_101.jpg`); the file is in `storage/prescriptions/`.
 - **Supplier returns** write `stock_changes` with `change_type = 'Return'`,
@@ -157,7 +166,7 @@ linked to it. It is not a demo account.
 |---|---|
 | `audit_log.action` | `Create`, `Update`, `Delete`, `Login`, `Logout`, `Approve`, `Reject`, `Assign`, `Generate_report`, `Other` |
 | `audit_log.module` | `Authentication`, `Inventory`, `Prescription`, `Order`, `Delivery`, `Supplier`, `Report`, `User_management` |
-| `deliveries.status` | `Pending`, `Assigned`, `Accepted`, `In_transit`, `Delivered`, `Failed` |
+| `deliveries.status` | `Pending`, `Assigned`, `Accepted`, `In_transit`, `Delivered`, `Failed`, `Cancelled` (029) |
 | `delivery_issues.issue_type` | `Wrong_address`, `Customer_unavailable`, `Package_damaged`, `Other` |
 | `delivery_partner_profiles.vehicle_type` | `Motorcycle`, `Three_wheeler`, `Car`, `Van`, `Other` |
 | `delivery_partner_profiles.availability_status` | `Available`, `Unavailable`, `On_delivery` |
@@ -326,7 +335,7 @@ the Admin's assign sets them with `status = 'Assigned'` and `assigned_at`.
 | `delivery_agent_id` | int(10) unsigned | yes |  | index |
 | `assigned_by` | int(10) unsigned | yes |  | index |
 | `contact_number` | varchar(20) | no |  |  |
-| `status` | enum('Pending','Assigned','Accepted','In_transit','Delivered','Failed') | no | 'Pending' | index |
+| `status` | enum('Pending','Assigned','Accepted','In_transit','Delivered','Failed','Cancelled') | no | 'Pending' | index |
 | `notes` | text | yes |  |  |
 | `issue_description` | text | yes |  |  |
 | `is_payment_collected` | tinyint(1) | no | 0 |  |
@@ -933,3 +942,52 @@ Migration 019 (NIC login change):
 - `must_change_password`: 1 = temporary password; every page sends the user
   to "Change password" first.
 - `is_walk_in`: 1 only on the single "Walk-in Customer" row (migration 022).
+
+## Migrations 023-029
+
+- **023/024** `promo_codes` table; `carts.promo_code`; `online_orders`
+  gains `promo_code`, `discount_pct`, `discount`, `pickup_date`, `pickup_time`.
+- **025** `online_orders` gains the pickup collection code columns
+  `pickup_code_nonce`, `pickup_code_hash`, `pickup_code_expires_at`,
+  `pickup_code_attempts`, `pickup_code_locked_until`, `pickup_verified_at`.
+- **026/027** added scheduled home delivery (preferred date/window, notes,
+  rescheduling proposals). **028 removes all of it**: the columns
+  `delivery_type`, `preferred_date`, `preferred_slot`, `customer_note`,
+  `delivery_status`, `pharmacist_note`, `proposed_date`, `proposed_slot`,
+  `proposal_expires_at`, `reschedule_count` and their indexes are dropped,
+  and the obsolete pickup-capacity setting/index are cleared again.
+- **029** adds:
+
+### `payment_issues`
+Money the pharmacy settles by hand. Written by the order code, resolved on
+Admin > Payment Issues.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| `issue_id` | int unsigned | no | auto | PK |
+| `online_order_id` | int unsigned | no |  | FK online_orders |
+| `payment_id` | int unsigned | yes |  | FK payments (NULL = money that arrived separately, e.g. a second PayHere charge) |
+| `issue_type` | enum('Refund_due','Cod_shortfall') | no |  |  |
+| `amount` | decimal(12,2) | no |  |  |
+| `details` | varchar(255) | no |  |  |
+| `gateway_reference` | varchar(100) | yes |  | UNIQUE (PayHere payment id) |
+| `status` | enum('Open','Resolved') | no | 'Open' | index |
+| `created_at` | datetime | no | current_timestamp() |  |
+| `resolved_by` | int unsigned | yes |  | FK users |
+| `resolved_at` | datetime | yes |  |  |
+| `resolution_note` | varchar(255) | yes |  |  |
+
+### `login_attempts`
+One row per failed login. 5 per account or 20 per IP address within 15
+minutes pause logging in. A successful login deletes that account's rows.
+
+| Column | Type | Null | Default | Key |
+|---|---|---|---|---|
+| `attempt_id` | int unsigned | no | auto | PK |
+| `user_id` | int unsigned | yes |  | index (NULL = NIC matched no account) |
+| `ip_address` | varchar(45) | no |  | index |
+| `attempted_at` | datetime | no | current_timestamp() |  |
+
+`deliveries.status` also gains `Cancelled` (the pharmacy cancelled a packed
+order; not a failed delivery).
+

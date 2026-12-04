@@ -100,7 +100,7 @@ require __DIR__ . '/../partials/layout_top.php';
                         <div class="u-sub">for <?= e($order['family_member_name']) ?></div>
                     <?php endif; ?>
                 </td>
-                <td><?= e($order['delivery_method']) ?></td>
+                <td><?= e($order['delivery_method']) ?><?php if (pickup_label($order) !== null): ?><div class="u-sub"><?= e(pickup_label($order)) ?></div><?php endif; ?></td>
                 <td class="nowrap"><?= money($order['total_amount']) ?></td>
                 <td>
                     <?php if ($order['payment_status']): ?>

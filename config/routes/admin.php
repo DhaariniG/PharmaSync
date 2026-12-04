@@ -26,6 +26,14 @@ return [
     'GET  /orders/detail'       => ['AdminOrderController', 'detail'],
     'GET  /orders'              => ['AdminOrderController', 'index'],
 
+    // Promo code management (Admin only).
+    'GET  /promo-codes/detail' => ['AdminPromoCodeController', 'detail'],
+    'POST /promo-codes/create' => ['AdminPromoCodeController', 'create'],
+    'POST /promo-codes/update' => ['AdminPromoCodeController', 'update'],
+    'POST /promo-codes/toggle' => ['AdminPromoCodeController', 'toggle'],
+    'POST /promo-codes/delete' => ['AdminPromoCodeController', 'delete'],
+    'GET  /promo-codes'        => ['AdminPromoCodeController', 'index'],
+
     // Prescriptions: view only (no POST route). Only the Pharmacist approves or rejects.
     'GET  /prescriptions/show'  => ['AdminPrescriptionController', 'show'],
     'GET  /prescriptions/file'  => ['AdminPrescriptionController', 'file'],
@@ -82,4 +90,8 @@ return [
     // Feedback: read, and mark resolved. Nothing is deleted.
     'POST /feedback/resolve'    => ['AdminFeedbackController', 'resolve'],
     'GET  /feedback'            => ['AdminFeedbackController', 'index'],
+
+    // Payment issues (migration 029): refunds due and cash shortfalls.
+    'POST /payment-issues/resolve' => ['AdminPaymentIssueController', 'resolve'],
+    'GET  /payment-issues'         => ['AdminPaymentIssueController', 'index'],
 ];

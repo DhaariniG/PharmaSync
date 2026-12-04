@@ -16,7 +16,7 @@ $selectedRx = (int) ($plan['selected'] ?? 0);
 $canPayOnline = $onlineReady && $hasEmail;
 $oldPay     = $canPayOnline ? ($old['payment_method'] ?? Status::PAY_CASH) : Status::PAY_CASH;
 $noFullRx   = !empty($rxNames) && !empty($prescriptions) && !$plan['anyCoversAll'];
-$blocked    = !empty($problems) || (!empty($rxNames) && empty($prescriptions)) || $noFullRx;
+$blocked    = $totals['invalid_promo'] || !empty($problems) || (!empty($rxNames) && empty($prescriptions)) || $noFullRx;
 ?>
 <nav aria-label="breadcrumb">
   <ol class="crumbs small">
@@ -69,8 +69,19 @@ $blocked    = !empty($problems) || (!empty($rxNames) && empty($prescriptions)) |
         </div>
       </div>
 
+      <div class="ps-card p-4 mb-3" id="pickupBlock" <?= $oldMethod === Status::METHOD_PICKUP ? '' : 'hidden' ?>>
+        <h6 class="bold mb-2">Pickup date &amp; time</h6>
+        <label for="pickupSlot" class="field-label small">Choose a collection slot</label>
+        <select id="pickupSlot" name="pickup_slot" class="field" <?= $oldMethod === Status::METHOD_PICKUP ? 'required' : 'disabled' ?>>
+          <option value="">Choose a date and time</option>
+          <?php foreach ($pickupSlots as $slot): ?>
+            <option value="<?= e($slot['value']) ?>" <?= ($old['pickup_slot'] ?? '') === $slot['value'] ? 'selected' : '' ?>><?= e($slot['label']) ?></option>
+          <?php endforeach; ?>
+        </select>
+        <p class="muted small mt-2 mb-0"><?= e(STORE_HOURS) ?>. Allow at least <?= (int) STORE_PICKUP_PREP_HOURS ?> hours for preparation. Please wait for the ready-for-pickup notification and bring a valid photo ID.</p>
+      </div>
       <!-- 3. Address (home delivery only) -->
-      <div class="ps-card p-4 mb-3">
+      <div class="ps-card p-4 mb-3" id="deliveryAddressBlock" <?= $oldMethod === Status::METHOD_DELIVERY ? '' : 'hidden' ?>>
         <h6 class="bold mb-1">3. Delivery address</h6>
         <p class="muted small mb-3">Only needed for home delivery.</p>
         <?php if (empty($addresses)): ?>
@@ -176,7 +187,7 @@ $blocked    = !empty($problems) || (!empty($rxNames) && empty($prescriptions)) |
     </form>
 
     <!-- Add an address (a separate form: forms cannot be inside each other) -->
-    <details class="ps-card p-4 mb-3">
+    <details class="ps-card p-4 mb-3" id="addDeliveryAddress" <?= $oldMethod === Status::METHOD_DELIVERY ? '' : 'hidden' ?>>
       <summary class="semibold">Add a new delivery address</summary>
       <form method="POST" action="<?= e(url('/customer/checkout/add-address')) ?>" class="mt-3">
         <?= csrf_field() ?>
@@ -222,6 +233,8 @@ $blocked    = !empty($problems) || (!empty($rxNames) && empty($prescriptions)) |
       <?php endforeach; ?>
       <hr>
       <div class="flex between small mb-2"><span class="muted">Subtotal</span><span><?= e(money($totals['subtotal'])) ?></span></div>
+      <?php if ($totals['discount'] > 0): ?><div class="flex between small mb-2"><span class="muted">Promo discount (<?= e($totals['promo_code']) ?>)</span><span class="text-success">- <?= e(money($totals['discount'])) ?></span></div><?php endif; ?>
+      <?php if ($totals['invalid_promo']): ?><p class="note note-danger small">Promo code unavailable (inactive, expired or usage limit reached). <a href="<?= e(url('/customer/cart')) ?>">Return to cart</a> to remove or replace it.</p><?php endif; ?>
       <div class="flex between small mb-2"><span class="muted">Delivery fee</span><span><?= e(money(0)) ?></span></div>
       <div class="flex between small mb-2"><span class="muted">Tax (<?= e(rtrim(rtrim(number_format(TAX_RATE * 100, 2), '0'), '.')) ?>%)</span><span><?= e(money($totals['tax'])) ?></span></div>
       <hr>
@@ -249,3 +262,23 @@ $blocked    = !empty($problems) || (!empty($rxNames) && empty($prescriptions)) |
   });
 </script>
 <?php endif; ?>
+
+<script>
+(function () {
+  const pickup = document.getElementById('mPickup');
+  const delivery = document.getElementById('mDelivery');
+  const slot = document.getElementById('pickupSlot');
+  const address = document.getElementById('deliveryAddressBlock');
+  const addAddress = document.getElementById('addDeliveryAddress');
+  function update() {
+    document.getElementById('pickupBlock').hidden = !pickup.checked;
+    slot.disabled = !pickup.checked; slot.required = pickup.checked;
+    const home = delivery.checked;
+    address.hidden = !home; addAddress.hidden = !home;
+    address.querySelectorAll('input').forEach(i => { i.disabled = !home; i.required = home; });
+    addAddress.querySelectorAll('input,select,button').forEach(i => i.disabled = !home);
+  }
+  pickup.addEventListener('change', update); delivery.addEventListener('change', update);
+  update();
+})();
+</script>

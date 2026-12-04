@@ -93,7 +93,7 @@ class AdminOrder extends Model
 
         // LIMIT/OFFSET are cast to int, so gluing them into the SQL is safe.
         return $this->fetchAll(
-            'SELECT o.order_id, o.order_reference, o.delivery_method, o.status, o.total_amount, o.created_at,
+            'SELECT o.order_id, o.order_reference, o.delivery_method, o.status, o.total_amount, o.created_at, o.pickup_date, o.pickup_time,
                     u.full_name AS customer_name, u.nic AS customer_nic, fm.name AS family_member_name,
                     ' . self::LATEST_PAYMENT_STATUS . ' AS payment_status'
             . self::LIST_FROM . $where .

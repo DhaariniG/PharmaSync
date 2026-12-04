@@ -23,6 +23,7 @@ $o = $order;
       <?php endforeach; ?>
       <hr>
       <div class="flex between small mb-1"><span class="muted">Subtotal</span><span><?= e(money($o['subtotal'])) ?></span></div>
+      <?php if ((float) $o['discount'] > 0): ?><div class="flex between small mb-1"><span class="muted">Promo discount (<?= e($o['promo_code']) ?>)</span><span class="text-success">- <?= e(money($o['discount'])) ?></span></div><?php endif; ?>
       <div class="flex between small mb-1"><span class="muted">Tax</span><span><?= e(money($o['tax'])) ?></span></div>
       <div class="flex between bold mt-2"><span>Total</span><span><?= e(money($o['total_amount'])) ?></span></div>
     </div>
@@ -30,6 +31,7 @@ $o = $order;
   <div class="col-lg-4">
     <div class="ps-card p-4">
       <div class="small mb-2"><span class="muted">For:</span> <?= e(CustomerOrder::whoFor($o)) ?></div>
+      <?php if (pickup_label($o) !== null): ?><div class="small mb-2"><strong>Scheduled pickup:</strong> <?= e(pickup_label($o)) ?></div><?php endif; ?>
       <?php if ($o['delivery_method'] === Status::METHOD_DELIVERY): ?>
         <div class="small mb-2"><span class="muted">Home delivery to:</span><br><?= e($o['delivery_address'] ?? '') ?></div>
       <?php else: ?>

@@ -70,7 +70,21 @@ class CustomerOrderController extends Controller
     {
         $this->requireRole(Status::ROLE_CUSTOMER);
 
-        $this->render('order.show', $this->orderData((int) $id));
+        $data = $this->orderData((int) $id);
+        $order = $data['order'];
+        $data['rescheduleSlots'] = PickupBooking::canReschedule($order) ? (new PickupBooking())->slots() : [];
+        // Refunds owed to the customer (cash shortfalls are internal, not shown).
+        $data['refunds'] = [];
+        foreach ((new PaymentIssue())->forOrder((int) $order['order_id']) as $issue) {
+            if ($issue['issue_type'] === Status::PAYMENT_ISSUE_REFUND_DUE) {
+                $data['refunds'][] = $issue;
+            }
+        }
+        $data['collectionCode'] = null;
+        try { $data['collectionCode'] = (new PickupCode())->reveal($order); }
+        catch (Throwable $e) { error_log($e->getMessage()); }
+        header('Cache-Control: no-store, private');
+        $this->render('order.show', $data);
     }
 
     public function confirmation($id): void
@@ -92,6 +106,34 @@ class CustomerOrderController extends Controller
 
         // A page of its own (no sidebar), made to be printed.
         $this->renderBare('order.receipt', $data);
+    }
+
+    public function reschedule($id): void
+    {
+        $this->requireRole(Status::ROLE_CUSTOMER);
+        $this->verifyCsrf();
+        $customerId = (int) Session::id();
+        if (!(new CustomerOrder())->find($customerId, (int) $id)) $this->notFound();
+        try {
+            (new PickupBooking())->reschedule($customerId, (int) $id, $this->text('pickup_slot'));
+            $this->flash('success', 'Pickup rescheduled. The pharmacy has been notified.');
+        } catch (RuntimeException $e) { $this->flash('error', $e->getMessage()); }
+        catch (Throwable $e) { error_log($e->getMessage()); $this->flash('error', 'Could not reschedule pickup. Try again.'); }
+        $this->redirect('/customer/orders/' . (int) $id);
+    }
+
+    public function renewPickupCode($id): void
+    {
+        $this->requireRole(Status::ROLE_CUSTOMER);
+        $this->verifyCsrf();
+        $customerId = (int) Session::id();
+        if (!(new CustomerOrder())->find($customerId, (int) $id)) $this->notFound();
+        try {
+            (new PickupCode())->renew($customerId, (int) $id);
+            $this->flash('success', 'Your collection code is available below.');
+        } catch (RuntimeException $e) { $this->flash('error', $e->getMessage()); }
+        catch (Throwable $e) { error_log($e->getMessage()); $this->flash('error', 'Could not generate a collection code. Contact the pharmacy.'); }
+        $this->redirect('/customer/orders/' . (int) $id);
     }
 
     public function cancel($id): void

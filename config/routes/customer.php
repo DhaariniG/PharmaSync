@@ -37,6 +37,7 @@ return [
     'POST /cart/add'              => ['CustomerCartController', 'add'],
     'POST /cart/update'           => ['CustomerCartController', 'update'],
     'POST /cart/remove'           => ['CustomerCartController', 'remove'],
+    'POST /cart/apply-promo'      => ['CustomerCartController', 'applyPromo'],
     'POST /cart/clear'            => ['CustomerCartController', 'clear'],
 
     // --- Checkout ---
@@ -50,6 +51,8 @@ return [
     'GET  /orders/receipt/{id}'         => ['CustomerOrderController', 'receipt'],
     'GET  /orders/counter/{id}'         => ['CustomerOrderController', 'counter'],   // own counter purchase (NIC change, D11)
     'GET  /orders/{id}'                 => ['CustomerOrderController', 'show'],
+    'POST /orders/reschedule/{id}'      => ['CustomerOrderController', 'reschedule'],
+    'POST /orders/pickup-code/{id}'     => ['CustomerOrderController', 'renewPickupCode'],
     'POST /orders/cancel/{id}'          => ['CustomerOrderController', 'cancel'],
     'POST /orders/confirm-receipt/{id}' => ['CustomerOrderController', 'confirmReceipt'],
     'POST /orders/reorder/{id}'         => ['CustomerOrderController', 'reorder'],

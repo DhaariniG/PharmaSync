@@ -40,7 +40,7 @@ class AuthenticationController extends Controller
      * or the Walk-in row. One message means the page never tells a stranger
      * which NICs exist or which part was wrong.
      */
-    private const LOGIN_FAILED = 'Invalid NIC or password.';
+    private const LOGIN_FAILED = 'Invalid NIC or password. After 5 wrong attempts, logging in is paused for 15 minutes.';
 
     /** The one password rule (register, claim, reset, forced change). */
     private const PASSWORD_MIN = 8;
@@ -95,17 +95,27 @@ class AuthenticationController extends Controller
         $hash  = $user['password_hash'] ?? null;
         $valid = password_verify($password, $hash ?? self::DUMMY_HASH);
 
-        // 3. Every condition for a successful login, in one place.
+        // 3. Too many recent failures for this account or this computer?
+        //    Checked after password_verify, so the time taken stays the same.
+        $attempts = new LoginAttempt();
+        $ip       = (string) ($_SERVER['REMOTE_ADDR'] ?? 'unknown');
+        $userId   = $user !== null ? (int) $user['user_id'] : null;
+        $blocked  = $attempts->isBlocked($userId, $ip);
+
+        // 4. Every condition for a successful login, in one place.
         $isWalkIn = $user !== null && (int) $user['is_walk_in'] === 1;
         $isActive = $user !== null && $user['status'] === Status::USER_ACTIVE;
-        $canLogIn = $user !== null && $hash !== null && $valid && !$isWalkIn && $isActive;
+        $canLogIn = $user !== null && $hash !== null && $valid && !$isWalkIn && $isActive && !$blocked;
 
         if (!$canLogIn) {
+            $attempts->recordFailure($userId, $ip);
             // Only a known, real person can be audited (audit_log.user_id is
             // required). The reason goes to the audit log for the Admin, never
             // to the screen, and the typed NIC is never written down.
             if ($user !== null && !$isWalkIn) {
-                if ($hash === null) {
+                if ($blocked) {
+                    $reason = 'too many failed attempts (paused for ' . LoginAttempt::WINDOW_MINUTES . ' minutes)';
+                } elseif ($hash === null) {
                     $reason = 'no password set';
                 } elseif (!$valid) {
                     $reason = 'wrong password';
@@ -118,6 +128,7 @@ class AuthenticationController extends Controller
             $this->loginFailed();
         }
 
+        $attempts->clearFor((int) $user['user_id']);
         Session::login(User::toSessionUser($user));
         $userModel->recordLogin((int) $user['user_id']);
         (new AuditLog())->record(Status::ACTION_LOGIN, Status::MODULE_AUTHENTICATION, 'Logged in');

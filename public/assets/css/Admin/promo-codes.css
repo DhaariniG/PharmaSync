@@ -1,0 +1,6 @@
+.promo-form, .promo-list { margin-bottom: 20px; }
+.promo-form h2, .promo-list h2 { font-size: 17px; margin: 0 0 16px; }
+.promo-list .form-panel p { margin: 0; font-size: 13px; color: var(--ink-500); }
+.promo-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.promo-actions form { margin: 0; }
+@media (max-width: 640px) { .promo-form .form-grid { grid-template-columns: 1fr; } }
