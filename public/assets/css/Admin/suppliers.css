@@ -1,0 +1,13 @@
+/* =====================================================================
+   Suppliers screens (suppliers/index.php, detail.php) - read only.
+   Base look comes from tokens.css, chrome.css and pages.css.
+   ===================================================================== */
+
+.u-name { font-weight: 700; font-size: 13.5px; }
+.u-sub  { font-size: 12px; color: var(--ink-400); margin-top: 2px; }
+
+.detail-header .avatar { background: var(--teal-100); color: var(--teal-700); border-radius: 9px; }
+.detail-header .avatar svg { width: 22px; height: 22px; }
+
+.readonly-note { padding-bottom: 6px; }
+.section-gap { margin-top: 20px; }

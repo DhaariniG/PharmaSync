@@ -1,0 +1,17 @@
+/* =====================================================================
+   Inventory screens (inventory/index.php, detail.php) - read only.
+   Base look comes from tokens.css, chrome.css and pages.css.
+   ===================================================================== */
+
+.u-name { font-weight: 700; font-size: 13.5px; }
+.u-sub  { font-size: 12px; color: var(--ink-400); margin-top: 2px; }
+
+/* Stock below the reorder level / stock going out */
+.stock-low { color: var(--red-600); font-weight: 700; }
+.stock-in  { color: var(--green-600); font-weight: 700; }
+
+/* The low-stock card is a link */
+a.stat-card { display: block; color: inherit; }
+
+.section-gap { margin-top: 20px; }
+.readonly-note { padding: 16px 0 0; }

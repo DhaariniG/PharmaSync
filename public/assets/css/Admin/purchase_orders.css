@@ -1,0 +1,25 @@
+/* =====================================================================
+   PO Approvals screen (purchase-orders/index.php).
+   Base look comes from tokens.css, chrome.css and pages.css.
+   ===================================================================== */
+
+/* Status tabs are links here */
+.tabs a.tab { gap: 6px; }
+
+/* Approve button and Reject box side by side */
+.po-actions { align-items: flex-start; }
+
+/* The Reject reason box (<details>, no JavaScript needed) */
+.reject-box summary { list-style: none; cursor: pointer; }
+.reject-box summary::-webkit-details-marker { display: none; }
+.reject-box[open] summary { background: var(--ink-100); }
+.reject-box form {
+  margin-top: 8px; padding: 12px; width: 260px;
+  border: 1px solid var(--ink-200); border-radius: var(--radius-sm); background: var(--white);
+  display: flex; flex-direction: column; gap: 8px;
+}
+.reject-box label { font-size: 12px; font-weight: 600; color: var(--ink-500); }
+.reject-box textarea {
+  min-height: 70px; padding: 8px; resize: vertical;
+  border: 1px solid var(--ink-200); border-radius: var(--radius-sm); font: inherit; font-size: 13px;
+}
