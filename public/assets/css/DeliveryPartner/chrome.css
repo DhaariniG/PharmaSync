@@ -17,12 +17,6 @@
 }
 .sidebar-top{ display:flex; flex-direction:column; gap:2rem; flex:1; min-height:0; }
 .brand{ padding:0 1rem; }
-.brand h1{ font-size:1.5rem; font-weight:700; letter-spacing:-0.015em; color:var(--color-teal); }
-.brand p{
-  margin-top:.25rem;
-  font-size:.75rem; font-weight:600; letter-spacing:.05em; text-transform:uppercase;
-  color:var(--color-body); opacity:.7;
-}
 .nav-group{ display:flex; flex-direction:column; gap:.25rem; }
 .nav-group.with-border{ border-top:1px solid var(--color-border-soft); padding-top:1.5rem; margin-top:.5rem; }
 .nav-link{
@@ -32,7 +26,7 @@
   font-size:.875rem; color:var(--color-body);
   border-radius:0 6px 6px 0;
 }
-.nav-link .icon{ width:18px; height:18px; flex-shrink:0; fill:currentColor; }
+.nav-link svg{ width:18px; height:18px; flex-shrink:0; }
 .nav-link:hover{ background: rgba(0,106,102,0.06); }
 /* Logout is a POST form, so its button needs the link look. */
 .sidebar-logout-form .nav-link{ width:100%; text-align:left; }
@@ -42,16 +36,6 @@
   color: var(--color-teal);
   font-weight:600;
 }
-.go-online-btn{
-  margin:0 1rem;
-  display:flex; align-items:center; justify-content:center; gap:.5rem;
-  padding:.6rem 0;
-  background: var(--color-accent);
-  color: var(--color-accent-text);
-  font-weight:700; font-size:1rem;
-  border-radius:8px;
-}
-.go-online-btn .icon{ width:14px; height:14px; fill:currentColor; }
 .profile-card{
   margin:0 1rem;
   display:flex; align-items:center; gap:1rem;
@@ -112,10 +96,13 @@
 }
 .icon-btn:hover{ background:var(--color-track); }
 .icon-btn .icon{ width:18px; height:18px; fill:var(--color-body); }
-.icon-btn .dot{
-  position:absolute; top:6px; right:6px;
-  width:8px; height:8px; border-radius:50%;
-  background:var(--color-red); border:2px solid #fff;
+/* Unread notifications on the bell */
+.icon-btn .count-badge{
+  position:absolute; top:2px; right:0;
+  min-width:18px; height:18px; padding:0 4px;
+  border-radius:var(--radius-pill);
+  background:var(--color-red); color:#fff;
+  font-size:.625rem; font-weight:700; line-height:18px; text-align:center;
 }
 .divider-v{ width:1px; height:32px; background:var(--color-border); }
 .user-chip{ display:flex; align-items:center; gap:.5rem; }
@@ -143,6 +130,4 @@
 }
 .app-footer .footer-left{ display:flex; align-items:center; gap:.5rem; }
 .app-footer .footer-dot{ width:6px; height:6px; border-radius:50%; background:var(--color-teal); }
-.app-footer a{ color:var(--color-teal); font-weight:600; }
-.app-footer .footer-links{ display:flex; gap:1.25rem; }
 

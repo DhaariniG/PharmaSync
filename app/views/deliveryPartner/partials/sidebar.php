@@ -1,50 +1,44 @@
-<div class="sidebar-scrim" id="sidebarScrim"></div>
+<?php
+// The signed-in partner's name for the card at the bottom (from the session).
+$sidebarName = (string) Session::name();
+?>
+<div class="sidebar-scrim" id="sidebarScrim" data-ui-own-scrim></div>
 
-<aside class="sidebar" id="sidebar">
+<aside class="sidebar" id="sidebar" data-ui-own-drawer>
   <div class="sidebar-top">
     <div class="brand">
-      <h1>PharmaSync</h1>
-      <p>Driver Logistics</p>
+      <?php $brand_sub = 'Delivery Partner'; require APP_PATH . '/views/partials/brand.php'; ?>
     </div>
 
     <nav class="nav-group sidebar-nav">
-      <a href="<?= url('/deliveryPartner/dashboard') ?>" class="nav-link" data-nav="dashboard">
-        <svg class="icon" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/></svg>
+      <a href="<?= e(url('/deliveryPartner/dashboard')) ?>" class="nav-link<?= $active_page === 'dashboard' ? ' active' : '' ?>">
+        <?= icon('layout-grid') ?>
         Dashboard
       </a>
-      <a href="<?= url('/deliveryPartner/deliveries') ?>" class="nav-link" data-nav="deliveries">
-        <svg class="icon" viewBox="0 0 24 24"><path d="M3 12h18M3 6h18M3 18h18"/></svg>
+      <a href="<?= e(url('/deliveryPartner/deliveries')) ?>" class="nav-link<?= $active_page === 'deliveries' ? ' active' : '' ?>">
+        <?= icon('truck') ?>
         Deliveries
       </a>
-      <a href="<?= url('/deliveryPartner/earnings') ?>" class="nav-link" data-nav="earnings">
-        <svg class="icon" viewBox="0 0 24 24"><path d="M4 4h16v16H4z"/></svg>
-        Earnings
+      <a href="<?= e(url('/deliveryPartner/history')) ?>" class="nav-link<?= $active_page === 'history' ? ' active' : '' ?>">
+        <?= icon('clock') ?>
+        History
       </a>
-      <a href="<?= url('/deliveryPartner/profile') ?>" class="nav-link" data-nav="profile">
-        <svg class="icon" viewBox="0 0 24 24"><path d="M4 4h16v16H4z"/></svg>
+      <a href="<?= e(url('/deliveryPartner/notifications')) ?>" class="nav-link<?= $active_page === 'notifications' ? ' active' : '' ?>">
+        <?= icon('bell') ?>
+        Notifications
+      </a>
+      <a href="<?= e(url('/deliveryPartner/profile')) ?>" class="nav-link<?= $active_page === 'profile' ? ' active' : '' ?>">
+        <?= icon('user') ?>
         Profile
       </a>
     </nav>
 
-    <a href="<?= url('/deliveryPartner/new-delivery') ?>" class="go-online-btn">
-      <svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/></svg>
-      New Delivery
-    </a>
-
     <nav class="nav-group with-border sidebar-nav">
-      <a href="<?= url('/deliveryPartner/settings') ?>" class="nav-link" data-nav="settings">
-        <svg class="icon" viewBox="0 0 24 24"><path d="M12 2a5 5 0 015 5v3a5 5 0 01-10 0V7a5 5 0 015-5z"/></svg>
-        Settings
-      </a>
-      <a href="<?= url('/deliveryPartner/support') ?>" class="nav-link" data-nav="support">
-        <svg class="icon" viewBox="0 0 24 24"><path d="M12 16v-4M12 8h.01"/><circle cx="12" cy="12" r="9"/></svg>
-        Support
-      </a>
       <?php /* Logout is POST-only + CSRF (a GET link could be triggered by another site). */ ?>
-      <form method="post" action="<?= url('/' . AUTH_SLUG . '/logout') ?>" class="sidebar-logout-form">
+      <form method="post" action="<?= e(url('/' . AUTH_SLUG . '/logout')) ?>" class="sidebar-logout-form">
         <?= csrf_field() ?>
         <button type="submit" class="nav-link">
-          <svg class="icon" viewBox="0 0 24 24"><path d="M17 7l-1.41 1.41L18.17 11H8v2h10.17l-2.58 2.58L17 17l5-5zM4 5h8V3H4v18h8v-2H4V5z"/></svg>
+          <?= icon('log-out') ?>
           Logout
         </button>
       </form>
@@ -52,10 +46,10 @@
   </div>
 
   <div class="profile-card">
-    <div class="profile-avatar" id="sidebarAvatarInitials">AU</div>
+    <div class="profile-avatar"><?= e(mb_strtoupper(mb_substr($sidebarName, 0, 1))) ?></div>
     <div class="profile-meta">
-      <p id="sidebarUserName">Admin User</p>
-      <p id="sidebarUserRole">Dispatcher ID: 9402</p>
+      <p><?= e($sidebarName) ?></p>
+      <p>Delivery Partner</p>
     </div>
   </div>
 </aside>
