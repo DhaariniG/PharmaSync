@@ -1,0 +1,21 @@
+/* =====================================================================
+   Accounts screens (accounts/index.php, create.php, detail.php).
+   Base look comes from tokens.css, chrome.css and pages.css.
+   ===================================================================== */
+
+/* Second line under the email in the list */
+.u-sub { font-size: 12px; color: var(--ink-400); margin-top: 2px; }
+
+/* Plain initials avatar in the list */
+.user-cell .avatar { background: var(--teal-100); color: var(--teal-700); }
+
+/* Deactivate / Reactivate are POST forms inside the action list */
+.action-list form { margin: 0; }
+.action-list form .btn { width: 100%; justify-content: center; }
+.readonly-note { padding-bottom: 20px; }
+
+/* Role-only fields on the create form, shown by JavaScript */
+.role-fields[hidden] { display: none; }
+
+/* A disabled input (the fixed role) */
+.form-group input:disabled { background: var(--ink-100); color: var(--ink-500); }
